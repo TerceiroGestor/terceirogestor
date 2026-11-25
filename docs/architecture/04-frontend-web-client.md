@@ -82,9 +82,9 @@ específico de endpoint.
   função por módulo. **Este arquivo (e os irmãos em `rest/`) é o lugar
   legítimo onde `web-client` importa `@/modules/*/api`** — ver exceção
   acima.
-- `rest/{people,projects,programs,occurrences,attendances,people-groups,
-  tasks,actions}.ts` — um adaptador por módulo, traduz `SearchArgs`/
-  `Domain` pra assinatura REST daquele módulo.
+- `rest/{people,projects,programs,occurrences,attendances,referrals,
+  cases,people-groups,tasks,actions}.ts` — um adaptador por módulo,
+  traduz `SearchArgs`/`Domain` pra assinatura REST daquele módulo.
 - `filtering/advanced-filters.ts` — tipo `AdvancedFilter`, formato de
   fio que esses adaptadores (e vários `modules/*/api/*.ts` direto)
   serializam a partir de condições `Domain` antes de chamar o backend.

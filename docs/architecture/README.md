@@ -29,7 +29,9 @@ no topo de cada arquivo.
 | Programa → Projeto → Atividade → Encontro | [02-backend-modules.md](02-backend-modules.md) §programs/projects/actions |
 | Matrícula (quem está em qual projeto) | [02-backend-modules.md](02-backend-modules.md) §project-structure |
 | Ocorrência (incidente) | [02-backend-modules.md](02-backend-modules.md) §occurrences |
-| Atendimento (social/psicológico) | [02-backend-modules.md](02-backend-modules.md) §attendances |
+| Atendimento (social/psicológico), Evolução, Benefício | [02-backend-modules.md](02-backend-modules.md) §attendances |
+| Encaminhamento, Rede de destino (cadastro) | [02-backend-modules.md](02-backend-modules.md) §referrals |
+| Caso (agrupador de Ocorrência/Atendimento, relatório) | [02-backend-modules.md](02-backend-modules.md) §cases |
 | Doações (Pantry/Deposit) | [02-backend-modules.md](02-backend-modules.md) §pantry/deposit |
 | Tarefas internas da equipe | [02-backend-modules.md](02-backend-modules.md) §tasks |
 | Dashboard/indicadores | [02-backend-modules.md](02-backend-modules.md) §dashboard |
@@ -48,7 +50,7 @@ no topo de cada arquivo.
 
 1. [00-overview.md](00-overview.md) — visão geral: stack, camadas, fluxo de uma requisição, convenções inter-arquivo (AGENTS.md resumido com ponteiros).
 2. [01-backend-core.md](01-backend-core.md) — infraestrutura transversal do backend (`backend/src/core/`): auth, authorization, tenancy, pii, audit, files, rate-limit, config, email, cep.
-3. [02-backend-modules.md](02-backend-modules.md) — módulos de domínio do backend (`backend/src/modules/`): people, people-groups, programs, projects, project-structure, actions, occurrences, attendances, pantry, deposit, tasks, dashboard, registration, permissions, roles, tenants, users.
+3. [02-backend-modules.md](02-backend-modules.md) — módulos de domínio do backend (`backend/src/modules/`): people, people-groups, programs, projects, project-structure, actions, occurrences, attendances, referrals, cases, pantry, deposit, tasks, dashboard, registration, permissions, roles, tenants, users.
 4. [03-database.md](03-database.md) — modelo de dados Prisma: famílias de tabelas, relações, enums, convenções de migration.
 5. [04-frontend-web-client.md](04-frontend-web-client.md) — infraestrutura de UI reutilizável (`frontend/src/web-client/`): List, Detail, Relation, registry de contratos, data-provider.
 6. [05-frontend-modules.md](05-frontend-modules.md) — telas de cada módulo (`frontend/src/modules/`) e o que resta do legado (`frontend/src/features/`).

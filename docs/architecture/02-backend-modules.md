@@ -18,6 +18,9 @@ escopa por `user.tenantId`).*
 | Chamada/presença (`MeetingAttendance`), contagem de presença diária errada | `actions/actions.service.ts` (`upsertProjectActionAttendances`, `syncDailyAttendanceForPersonDate`) |
 | Status de Ocorrência (incidente) | `occurrences/occurrence-status.ts` |
 | Status de Atendimento (sessão de trabalho social) | `attendances/attendance-status.ts` |
+| Encaminhamento: vínculo errado com Evolução/Rede de destino, status | `referrals/referrals.service.ts` + `referral-status.ts` |
+| Rede de destino (cadastro) | `referrals/referral-destinations.service.ts` |
+| Caso: relatório consolidado, pessoas vinculadas | `cases/cases.service.ts` (`getReport`) |
 | Prontuário de Pessoa (saúde, renda, educação, família, documentos) | `people/people.service.ts` + `people.filters.ts` (checar `core/pii` se for documento sensível) |
 | Membro de Grupo não alimenta matrícula/presença | `people-groups/people-groups.service.ts` |
 | Estoque geral vs. despensa de alimentos | `deposit/` vs `pantry/` (estruturalmente idênticos — confirmar qual domínio o relato descreve) |
@@ -38,8 +41,18 @@ Um vertical **separado e sem relação direta** reaproveita vocabulário
 parecido para gestão de casos:
 
 ```
-Occurrence (caso "Ocorrência") → Attendance (caso "Atendimento", estilo PAIF/PAEFI)
+Case (agrupador opcional, reabrível, N:N pessoas)
+ ├─ Occurrence [caseId opcional]
+ └─ Attendance [caseId opcional]
+     └─ AttendanceEvolution (ponto de rastreio real)
+         ├─ Referral (avanço-só; destinationId → ReferralDestination)
+         └─ AttendanceBenefit
 ```
+
+`caseId` existe só em `Occurrence`/`Attendance` (pontos de entrada);
+`Referral`/`AttendanceBenefit` nascem de uma `AttendanceEvolution`
+específica, nunca do `Attendance` direto — ver `## referrals`/`## cases`
+abaixo e `03-database.md` §7.1 para o porquê dessas duas decisões.
 
 **Não confundir** `Meeting` (Encontro de uma Atividade) com `Occurrence`
 (registro de trabalho social) — são models independentes em módulos
@@ -207,12 +220,13 @@ citam "2026-11-24"/"2026-11-21"/"Fase 3 do plano mestre"):
 **Negócio:** "Ocorrência" de gestão de caso — um incidente/registro de
 trabalho social, opcionalmente ligado a um `Meeting` (ex.: algo notável
 que aconteceu num Encontro), que pode escalar pra um `Attendance`
-formal.
+formal. Desde a Fase 8, opcionalmente ligada a um `Case` (`caseId`).
 
 - `occurrences.controller.ts` — CRUD + adicionar/remover pessoas
   vinculadas (`/occurrences/:id/people`).
 - `occurrences.service.ts` — CRUD, `buildOccurrenceWhere`, aplicação das
-  regras de transição de status.
+  regras de transição de status, `ensureCaseExists` (valida `caseId`
+  contra o tenant antes de vincular).
 - `occurrence-status.ts` — `assertOccurrenceStatusTransition` (só avança:
   REGISTRADA → EM_ANALISE → DESFECHO_DEFINIDO, nunca volta) e
   `assertOutcomeNotesRequiredForClosing`.
@@ -220,8 +234,8 @@ formal.
 **Models:** `Occurrence` + tabela de junção de pessoas.
 
 **Relações:** referencia opcionalmente `Meeting` (de `actions`,
-`meetingId`); é referenciado opcionalmente por `attendances`
-(`Attendance.occurrenceId`).
+`meetingId`) e opcionalmente `Case` (`caseId`, ver `## cases` abaixo); é
+referenciado opcionalmente por `attendances` (`Attendance.occurrenceId`).
 
 **Gotcha:** ciclo de vida "Fase 5" é monotônico/só avança — diferente do
 ciclo reabrível de `attendances` (abaixo). Não copiar a guarda de
@@ -232,28 +246,105 @@ transição de um módulo pro outro.
 **Negócio:** "Atendimento" formal de trabalho social (sessão de caso,
 estilo PAIF/PAEFI), feito por um `professional` (uma `Person`), com
 evoluções (notas de progresso) e benefícios concedidos, opcionalmente
-originado de uma `Occurrence`.
+originado de uma `Occurrence`. Desde a Fase 8, opcionalmente ligado a um
+`Case` (`caseId`).
 
 - `attendances.controller.ts` — CRUD + sub-recursos de pessoas,
   evoluções, benefícios.
-- `attendances.service.ts` — CRUD + `buildAttendanceWhere`.
+- `attendances.service.ts` — CRUD + `buildAttendanceWhere`,
+  `ensureCaseExists` (mesmo padrão de `occurrences.service.ts`);
+  `addBenefit` valida que o `evolutionId` do benefício pertence ao
+  atendimento (Fase 7: benefício nasce de uma evolução, não do
+  atendimento direto — ver `## referrals`).
 - `attendance-status.ts` — `assertClosingNotesRequiredForClosing`;
   comentário explícito: diferente de Occurrence, esse ciclo de vida
   ("Fase 6") **pode ser reaberto** depois de encerrado (ENCERRADO) —
   "prontuário técnico real tem esse fluxo" — não assumir avanço único
-  aqui.
+  aqui. `Case` (Fase 8) segue o mesmo princípio reabrível.
 
 **Models:** `Attendance` + evoluções, benefícios, tabelas de junção de
 pessoas.
 
 **Relações:** `professionalId` → `people` (`Person`); `occurrenceId` →
-`occurrences`.
+`occurrences`; `caseId` → `cases` (opcional, ver `## cases` abaixo).
+Evoluções (`AttendanceEvolution`) são a origem real de `referrals` e de
+`AttendanceBenefit` desde a Fase 7 — ver `## referrals`.
 
 **Armadilha de nome importante:** isto NÃO é o mesmo que
 `MeetingAttendance` do módulo `actions`. "Atendimento" aqui = sessão de
 trabalho de caso; "Attendance"/presença em `actions`/`MeetingAttendance`
 = chamada/presença num Encontro. Mesma palavra em inglês, dois models
 diferentes.
+
+## referrals
+
+**Negócio:** "Encaminhamento" (Fase 7) — registro de um encaminhamento
+de um atendido a uma rede externa (saúde, educação, conselho tutelar,
+assistência social, jurídico, outro), nascendo de uma
+`AttendanceEvolution` específica (não do `Attendance` direto — ver
+"Armadilha" abaixo). Ciclo de vida avanço-só (ABERTO →
+EM_ACOMPANHAMENTO → ENCERRADO): encerrar sem solução não reabre, abre
+um **segundo** `Referral` pra mesma situação. Inclui também o cadastro
+de `ReferralDestination` ("Rede de destino"), um catálogo próprio do
+tenant (nome, contato, responsável, endereço) no mesmo padrão de
+`PantryDonor`/`DepositDonor`.
+
+- `referrals.controller.ts` — CRUD de `Referral` + anexos
+  (`/referrals/:id/attachments`); `ReferralDestinationsController` —
+  CRUD de `ReferralDestination`.
+- `referrals.service.ts` — CRUD, `buildReferralWhere`,
+  `ensureEvolutionExists`/`ensureDestinationExists`, aplicação da
+  guarda de transição de status.
+- `referral-destinations.service.ts` — CRUD simples do catálogo de
+  redes de destino (`isActive` pra soft-disable sem apagar histórico).
+- `referral-status.ts` — `assertReferralStatusTransition` (só avança,
+  mesmo princípio de `occurrence-status.ts`) +
+  `assertOutcomeNotesRequiredForClosing`.
+
+**Models:** `Referral`, `ReferralAttachment`, `ReferralDestination`.
+
+**Relações:** `evolutionId` → `AttendanceEvolution` (FK real/origem);
+`attendanceId` é **denormalizado** (conveniência de consulta, derivado
+do `evolutionId` na criação, nunca a fonte de verdade); `destinationId`
+→ `ReferralDestination`.
+
+**Armadilha de nome importante:** `Referral.attendanceId` existe só
+pra evitar join extra em listas — a FK real é `evolutionId`. Nunca
+valide ou atualize um `Referral` a partir de `attendanceId` sem também
+confirmar que a evolução pertence a esse atendimento; use
+`ensureEvolutionExists` como ponto único dessa checagem.
+
+## cases
+
+**Negócio:** "Caso" (Fase 8) — agrupador transversal que pode reunir
+várias `Occurrence`/`Attendance` da mesma situação/família ao longo do
+tempo, com pessoas vinculadas (N:N) e relatório consolidado. Ciclo de
+vida **reabrível**, mesmo princípio de `attendances` (Fase 6).
+
+- `cases.controller.ts` — CRUD + `/cases/:id/people` + `GET
+  /cases/:id/report` (agregação).
+- `cases.service.ts` — CRUD, `buildCaseWhere`, `getReport` (conta
+  `occurrencesCount`/`attendancesCount`/`evolutionsCount`/
+  `referralsCount`/`benefitsCount` do caso, atravessando os joins — ver
+  "Armadilha" abaixo).
+- `case-status.ts` — `assertClosingNotesRequiredForClosing` (mesmo
+  padrão de `attendance-status.ts`, sem guarda de não-regressão).
+
+**Models:** `Case`, `CasePeople` (junção N:N com `Person`).
+
+**Relações:** referenciado opcionalmente por `occurrences.caseId` e
+`attendances.caseId`.
+
+**Armadilha de nome importante:** `caseId` existe **só** em
+`Occurrence` e `Attendance` (os dois pontos de entrada reais da
+hierarquia) — nunca em `AttendanceEvolution`, `Referral` ou
+`AttendanceBenefit`. Isso é deliberado: evita duas fontes de verdade
+pra "este registro pertence a este Caso". `getReport` herda o
+pertencimento dos filhos (evolução/encaminhamento/benefício)
+transitivamente via join pelo `Attendance`/`Occurrence` pai, nunca por
+uma FK própria. Ao adicionar um novo tipo de registro à hierarquia,
+pergunte "isto é um ponto de entrada novo ou um filho de
+Occurrence/Attendance?" antes de decidir se ele ganha `caseId` próprio.
 
 ## people
 

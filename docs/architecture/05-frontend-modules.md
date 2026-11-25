@@ -28,9 +28,9 @@ fluxos de autenticação sem login; `app/register` + `app/register/confirm`
 tratam auto-cadastro de tenant novo (via `core/features/registration`).
 Toda tela de negócio autenticada vive sob o grupo de rota
 `app/[tenant]/(modules)/`, uma pasta por chave de módulo (`actions`,
-`attendances`, `deposit`, `occurrences`, `pantry`, `people`,
-`people-groups`, `programs`, `projects`, `tasks`, mais `admin` e
-`dashboard`), cada uma com `page.tsx` (lista), `new/page.tsx` (criar),
+`attendances`, `cases`, `deposit`, `occurrences`, `pantry`, `people`,
+`people-groups`, `programs`, `projects`, `referrals`, `tasks`, mais
+`admin` e `dashboard`), cada uma com `page.tsx` (lista), `new/page.tsx` (criar),
 `[id]/page.tsx` (detail). Cada `page.tsx` é um wrapper fino renderizando
 `<ScreenHost actionId="..."/>` — a pasta de rota mapeia 1:1 pra chave de
 módulo, mas o código real que um bug deveria apontar está sempre em
@@ -71,20 +71,32 @@ são comparados (lista com `all: true`, diálogo único pra relation etc.).
 ## attendances ("Atendimentos")
 
 Rastreia registros de atendimento de pessoa (benefícios concedidos,
-notas de evolução, profissional e pessoa vinculados).
+notas de evolução, profissional e pessoa vinculados). Desde a revisão
+da Fase 7, o header do Detail do Atendimento **não tem mais ação pra
+criar Benefício/Encaminhamento diretamente** — isso agora nasce do
+Detail da Evolução (ver abaixo), porque a origem real de ambos é a
+Evolução, não o Atendimento. As abas "Benefícios" e "Encaminhamentos"
+do Atendimento ficaram **somente leitura** (agregados pra visão geral),
+mais um campo "Caso" (opcional, picker) desde a Fase 8.
 
-- `api/`: `attendances.ts`, `types.ts`.
-- `config/`: `attendances-detail-layout-contract.tsx`,
-  `attendances-module-contract.tsx`.
+- `api/`: `attendances.ts`, `types.ts` (inclui `caseId`/`case`).
+- `config/`: `attendances-detail-layout-contract.tsx` (campo "Caso" no
+  `AttendanceDetailMain`; aba "Encaminhamentos" somente leitura; sem
+  `header.actions`), `attendances-module-contract.tsx`.
 - `features/`: `list/ui/attendances-list-module-client-page.tsx`;
-  `detail/ui/` com `attendances-detail-engine-client-page.tsx`,
+  `detail/ui/` com `attendances-detail-engine-client-page.tsx` (busca a
+  lista de `referrals` pra aba nova; `handlePickCase` + `CasePickerDialog`),
   `attendance-benefit-detail-page.tsx` + `attendance-benefit-dialog.tsx`,
-  `attendance-evolution-detail-page.tsx` + `attendance-evolution-dialog.tsx`,
+  `attendance-evolution-detail-page.tsx` + `attendance-evolution-dialog.tsx`
+  — **ganhou os header actions "Lançar benefício"/"Registrar
+  encaminhamento"** (Fase 7: é aqui, não no Atendimento, que esses dois
+  fluxos nascem de fato, via `evolutionId`),
   `attendance-people-picker-dialog.tsx`,
   `attendance-professional-picker-dialog.tsx`.
 - `shared/`: `domain/attendances.constants.ts`,
   `domain/attendance-relation-routes.ts`,
-  `ui/attendance-relation-detail-shell.tsx`.
+  `ui/attendance-relation-detail-shell.tsx` (ganhou prop
+  `headerActionsSlot` pra suportar os novos botões da Evolução).
 
 **Desvio conhecido** (documentado em `docs/canonical-web-client-standard.md`):
 **não segue a regra de 4 abas do `sideSlot`** (não passa `tags`/
@@ -92,6 +104,28 @@ notas de evolução, profissional e pessoa vinculados).
 no fallback legado Histórico+Contexto em vez de Tags/Notas/Anexos/
 Auditoria) — correção exige schema novo no backend, rastreado em
 `docs/backlog.md` ("Fase B" do plano de Atendimento).
+
+## cases ("Casos")
+
+Agrupador transversal (Fase 8) pra várias Ocorrências/Atendimentos da
+mesma situação/família, com pessoas vinculadas e relatório consolidado.
+Lista é **Tabela só** (sem Kanban/Calendário/Gráfico — não há campo de
+data/categoria natural pra essas views ainda).
+
+- `api/`: `cases.ts`, `types.ts`.
+- `config/`: `cases-detail-layout-contract.tsx` (form principal + aba
+  "Pessoas" + aba "Relatório", que chama `GET /cases/:id/report`),
+  `cases-module-contract.tsx`.
+- `features/`: `list/ui/cases-list-module-client-page.tsx`; `detail/ui/`
+  com `cases-detail-engine-client-page.tsx`, `case-people-section.tsx`
+  + `case-people-picker-dialog.tsx` (N:N de pessoas, sem papel/role —
+  mais simples que `occurrence-people-section.tsx`), e
+  `case-picker-dialog.tsx` (usado pelo campo "Caso" de `attendances` —
+  ver nota em `## occurrences` abaixo: `Occurrence` já tem `caseId` no
+  backend, mas ainda sem campo/picker na tela).
+- `shared/`: `domain/cases.constants.ts`.
+
+**Sem desvio óbvio** — usa `mainTab: true` padrão.
 
 ## core — não é domínio, é chrome de plataforma
 
@@ -167,7 +201,10 @@ envolvidas.
   canônico pra um diálogo de vínculo "fica aberto entre seleções").
 
 **Desvio conhecido:** mesmo gap de `sideSlot` de Attendances (sem Tags/
-Notas/Anexos/Auditoria, mostra Histórico+Contexto legado).
+Notas/Anexos/Auditoria, mostra Histórico+Contexto legado). Também:
+`Occurrence.caseId` existe no backend desde a Fase 8 (ver
+`02-backend-modules.md`), mas **ainda não tem campo/picker nesta
+tela** — só `attendances` ganhou o campo "Caso" até agora.
 
 ## people ("Pessoas")
 
@@ -289,6 +326,31 @@ Programs/Tasks/Pantry/Deposit. Além disso, as abas "Equipe"/"Metas"/
 `RelationListHost` (decisão aceita do usuário por ora, ver
 `docs/backlog.md`).
 
+## referrals ("Encaminhamentos")
+
+Encaminhamentos de atendido a redes externas (Fase 7), nascendo de uma
+Evolução de Atendimento (não há botão "Novo" genérico na lista — o
+`canCreate` é hardcoded `false`; a criação real é via deep-link
+`/referrals/new?evolutionId=...` a partir do header da Evolução em
+`attendances`, com fallback explicativo se alguém abrir a rota sem o
+query param). A lista tem Tabela, Kanban (por status), Calendário (por
+`createdAt`) e Gráfico — **sem** `ModuleMetricsStrip`: esse card foi
+removido de propósito (repetia um padrão já rejeitado no projeto, ver
+`docs/backlog.md`/precedente de Pantry/Deposit).
+
+- `api/`: `types.ts`, `referrals.ts`, `referral-destinations.ts`,
+  `index.ts`.
+- `config/`: `referrals-module-contract.tsx` (inclui as views
+  Kanban/Calendário/Gráfico), `referrals-detail-layout-contract.tsx`.
+- `features/`: `detail/ui/referral-destination-picker-dialog.tsx`
+  (diálogo com quick-create inline pra `ReferralDestination`, mesmo
+  padrão de `PantryDonor`/`DepositDonor`),
+  `referrals-detail-engine-client-page.tsx`;
+  `list/ui/referrals-list-module-client-page.tsx`.
+- `shared/`: `domain/referrals.constants.ts`.
+
+**Sem desvio óbvio** — usa `mainTab: true` padrão.
+
 ## tasks — não é módulo de negócio real
 
 **Importante pra triagem:** comentário em
@@ -366,17 +428,16 @@ instituição), core/features/profile — ou seja, o fluxo compartilhado de
 upload de avatar/anexo usado pelo header de Detail e pela aba Anexos de
 todo módulo.
 
-### features/contacts/ — morto, confirmado
+### features/contacts/ — removido (2026-11-25)
 
-Grep na árvore inteira de `frontend/src` por imports de
-`@/features/contacts/*` só encontra imports **internos,
-autorreferentes** (`ContactsList.tsx` importando `ContactForm` e
-`contacts-service` de dentro da própria pasta `features/contacts`).
-Nenhum módulo, nenhuma rota `app/`, nenhum outro `features/*` importa
-daqui. A feature real e viva de "contatos" já vive em
+Era um cluster morto (`config/contact-form-config.ts`,
+`data/contacts-service.ts`, `domain/types.ts`, `ui/ContactForm.tsx`,
+`ui/ContactsList.tsx`) só com imports internos autorreferentes —
+confirmado via grep que nenhum módulo, rota `app/` ou outro `features/*`
+importava daqui. A feature real e viva de "contatos" sempre foi
 `frontend/src/modules/people/features/contacts/ui/person-contacts-panel.tsx`,
-conectada de fato pela aba "Contatos" em `people-detail-layout-contract.tsx`.
-**`features/contacts/` é legado superado, removível sem impacto** — não
-referenciado nem por `frontend/src/app/` (não existe segmento de rota
-`contacts` sob `app/`). Candidato a entrar em `docs/backlog.md` como
-item de limpeza (Parte 1) se ainda não estiver listado lá.
+conectada pela aba "Contatos" em `people-detail-layout-contract.tsx`.
+Removido com `rm -rf src/features/contacts`; `tsc --noEmit` e
+`npm run build` limpos depois da remoção. `frontend/src/features/` hoje
+só tem `admin`, `auth`, `uploads` — a lista "legado válido" documentada
+no `AGENTS.md`.

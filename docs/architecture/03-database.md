@@ -125,8 +125,9 @@ negócio e dos arquivos de serviço: `02-backend-modules.md`.
 `Occurrence`, `OccurrencePeople`.
 
 Registro de um incidente/ocorrência envolvendo uma ou mais pessoas,
-opcionalmente ligado a um `Meeting`. Ver nota sobre colisão de nome de
-enum acima.
+opcionalmente ligado a um `Meeting` e, desde a Fase 8, opcionalmente a
+um `Case` (`caseId`, nullable). Ver nota sobre colisão de nome de enum
+acima.
 
 ### 7. Atendimento (social/psicológico) — Fase 6
 `Attendance`, `AttendancePeople`, `AttendanceEvolution`,
@@ -135,9 +136,58 @@ enum acima.
 Registro de atendimento técnico (social ou psicológico,
 `AttendanceType`) a uma pessoa, com evolução (`AttendanceEvolution`) e
 benefícios concedidos (`AttendanceBenefit`). Ver nota sobre colisão de
-nome de enum acima. **Gap conhecido:** ainda sem Tags/Notas/Anexos
+nome de enum acima. Desde a Fase 8, `Attendance` também tem `caseId`
+opcional (nullable) — ver seção 7.1 abaixo pra como isso se encaixa com
+Encaminhamento/Caso. **Gap conhecido:** ainda sem Tags/Notas/Anexos
 próprios (Fase B do plano do Atendimento, pendente — ver
 `docs/backlog.md`).
+
+### 7.1 Encaminhamento (`Referral`) e Caso (`Case`) — Fases 7 e 8
+
+`Referral`, `ReferralAttachment`, `ReferralDestination`, `Case`,
+`CasePeople`.
+
+**Encaminhamento** (`Referral`) nasceu na Fase 7 vinculado direto ao
+`Attendance`, mas foi **revisado em 2026-11-25** pra rastreio melhor: o
+vínculo de origem real agora é `evolutionId` (FK obrigatória em
+`AttendanceEvolution`, nunca editável depois de criado) — captura o
+momento exato da decisão, não só "em algum momento deste atendimento".
+`attendanceId` continua no model, mas como campo **denormalizado**
+(derivado de `evolution.attendanceId` na criação, só pra evitar join
+extra em consultas tipo "todos os encaminhamentos deste atendimento").
+Mesmo princípio de rastreio aplicado a `AttendanceBenefit`: ganhou
+`evolutionId` obrigatório (uma evolução pode gerar mais de um
+benefício). `destinationId` substitui o que antes era um campo de texto
+livre (`destinationName`) — `ReferralDestination` é um cadastro próprio
+(nome, contatos, responsável, endereço), mesmo papel que `PantryDonor`/
+`DepositDonor` já cumprem noutros módulos. Ciclo de status do
+`Referral` é **avanço-só** (não reabre — um encaminhamento sem resposta
+vira um segundo `Referral`, não reabre o primeiro).
+
+**Caso** (`Case`, Fase 8) é o agrupador consolidado: N:N com pessoas via
+`CasePeople`, ciclo **reabrível** (mesmo princípio do `Attendance`).
+`caseId` só existe como FK opcional em `Occurrence` e `Attendance` — os
+pontos de entrada reais da hierarquia. `AttendanceEvolution`/`Referral`/
+`AttendanceBenefit` **não têm `caseId` próprio**: chegam ao Caso só por
+transitividade via `Attendance` (`evolution.attendance.caseId`), decisão
+deliberada pra não existir duas fontes de verdade que podem discordar
+(ex.: um Encaminhamento apontando pra um Caso diferente do Atendimento-
+pai). `GET /cases/:id/report` agrega essas contagens (atendimentos,
+ocorrências, evoluções, encaminhamentos, benefícios) sem precisar de
+FK redundante.
+
+```
+Caso (agrupador, N:N pessoas, reabrível)
+ ├─ Ocorrência  [caseId opcional]
+ └─ Atendimento [caseId opcional]
+     └─ Evolução (ponto de rastreio real)
+         ├─ Encaminhamento (avanço-só, Rede de destino = cadastro próprio)
+         └─ Benefício
+```
+
+Detalhe completo da decisão de arquitetura:
+`docs/terceiro-gestor-plano-de-desenvolvimento-modulos-atendimento-e-projetos.md`,
+seção "Revisão da Fase 7".
 
 ### 8. Pantry e Deposit — dois módulos de doação em paralelo
 **Pantry:** `PantryItem`, `PantrySector`, `PantryDonor`, `PantryEntry`,
