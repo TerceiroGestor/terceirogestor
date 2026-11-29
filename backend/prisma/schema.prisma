@@ -369,6 +369,7 @@ model Tenant {
   referralDestinations              ReferralDestination[]
   cases                              Case[]
   casePeople                         CasePeople[]
+  eixos                              Eixo[]
 
   @@index([status])
 }
@@ -1508,6 +1509,28 @@ model ActivityType {
   @@index([name])
   @@index([isActive])
   @@map("ActionType")
+}
+
+/// Fase 5 (plano Oficinas/Percursos): catalogo de Eixos, mesmo padrao de
+/// ActivityType. Sera referenciado por Percurso.eixoId na Fase 6 - quando
+/// essa FK existir, o delete aqui precisa ganhar a mesma checagem de uso
+/// que ActivityType.delete ja tem (bloquear exclusao se houver Percurso
+/// vinculado), hoje nao ha nada pra checar.
+model Eixo {
+  id          String   @id @default(uuid()) @db.Char(36)
+  tenantId    String   @db.Char(36)
+  name        String
+  description String?  @db.Text
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([name])
+  @@index([isActive])
 }
 
 model Activity {

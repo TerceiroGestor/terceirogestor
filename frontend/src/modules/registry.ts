@@ -11,6 +11,7 @@ import { pantryManifest } from "@/modules/pantry/manifest";
 import { depositManifest } from "@/modules/deposit/manifest";
 import { programsManifest } from "@/modules/programs/manifest";
 import { projectsManifest } from "@/modules/projects/manifest";
+import { eixosManifest } from "@/modules/eixos/manifest";
 import { tasksManifest } from "@/modules/tasks/manifest";
 import { NAV_GROUP_ORDER } from "@/modules/nav/groups";
 
@@ -20,6 +21,7 @@ export const moduleManifests: ModuleManifest[] = [
   peopleGroupsManifest,
   programsManifest,
   projectsManifest,
+  eixosManifest,
   actionsManifest,
   occurrencesManifest,
   attendancesManifest,

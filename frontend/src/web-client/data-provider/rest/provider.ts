@@ -67,6 +67,13 @@ import {
   updateCaseRecord,
 } from "@/web-client/data-provider/rest/cases";
 import {
+  createEixoRecord,
+  deleteEixoRecord,
+  readEixo,
+  searchEixos,
+  updateEixoRecord,
+} from "@/web-client/data-provider/rest/eixos";
+import {
   createProjectRecord,
   deleteProjectRecord,
   readProject,
@@ -346,6 +353,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
             return (await searchReferrals(authToken, args)) as unknown as SearchResult<T>;
           case "cases.list":
             return (await searchCases(authToken, args)) as unknown as SearchResult<T>;
+          case "eixos.list":
+            return (await searchEixos(authToken, args)) as unknown as SearchResult<T>;
           case "projects.list":
             return (await searchProjects(authToken, args)) as unknown as SearchResult<T>;
           case "actions.list":
@@ -502,6 +511,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
             return (await readReferral(authToken, id)) as unknown as T;
           case "cases.detail":
             return (await readCase(authToken, id)) as unknown as T;
+          case "eixos.detail":
+            return (await readEixo(authToken, id)) as unknown as T;
           case "projects.detail":
             return (await readProject(authToken, id)) as unknown as T;
           case "tasks.detail":
@@ -548,6 +559,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return (await createReferralRecord(authToken, payload as never)) as unknown as T;
         case "cases.detail":
           return (await createCaseRecord(authToken, payload as never)) as unknown as T;
+        case "eixos.detail":
+          return (await createEixoRecord(authToken, payload as never)) as unknown as T;
         case "projects.detail":
           return (await createProjectRecord(authToken, payload as never)) as unknown as T;
         case "tasks.detail":
@@ -595,6 +608,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return (await updateReferralRecord(authToken, id, payload as never)) as unknown as T;
         case "cases.detail":
           return (await updateCaseRecord(authToken, id, payload as never)) as unknown as T;
+        case "eixos.detail":
+          return (await updateEixoRecord(authToken, id, payload as never)) as unknown as T;
         case "projects.detail":
           return (await updateProjectRecord(authToken, id, payload as never)) as unknown as T;
         case "tasks.detail":
@@ -656,6 +671,9 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return;
         case "cases.detail":
           await deleteCaseRecord(authToken, id);
+          return;
+        case "eixos.detail":
+          await deleteEixoRecord(authToken, id);
           return;
         case "projects.detail":
           await deleteProjectRecord(authToken, id);

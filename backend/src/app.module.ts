@@ -27,6 +27,7 @@ import { OccurrencesModule } from './modules/occurrences/occurrences.module';
 import { AttendancesModule } from './modules/attendances/attendances.module';
 import { ReferralsModule } from './modules/referrals/referrals.module';
 import { CasesModule } from './modules/cases/cases.module';
+import { EixosModule } from './modules/eixos/eixos.module';
 import { PrismaModule } from './core/prisma/prisma.module';
 import { FilesModule } from './core/files/files.module';
 import { existsSync } from 'fs';
@@ -75,6 +76,7 @@ const rootEnvFilePaths = [
     AttendancesModule,
     ReferralsModule,
     CasesModule,
+    EixosModule,
     RegistrationModule,
     DashboardModule,
     TasksModule,

@@ -441,7 +441,7 @@ Evidência completa em `PLAN.md`.
   escolhido como sugestão (cópia congelada, decisão 1).
 - **Esforço:** baixo. **Risco:** baixo. **Depende de:** decisão 1.
 
-### Fase 5 — Eixo (catálogo)
+### Fase 5 — Eixo (catálogo) — `[x]` concluída (2026-11-29)
 
 - Schema: novo model `Eixo` (tenant, nome único, descrição), mesmo
   padrão de `ActivityType`.
@@ -449,6 +449,26 @@ Evidência completa em `PLAN.md`.
 - Frontend: tela de catálogo (lista + form), no padrão canônico; usado
   como seletor na criação de Percurso (Fase 6).
 - **Esforço:** baixo. **Risco:** baixo. **Depende de:** nada.
+- **Implementação:** módulo novo e isolado (`backend/src/modules/eixos/`,
+  `frontend/src/modules/eixos/`), espelhando exatamente o módulo
+  Ocorrências (List + Detail simples, sem sub-abas) e o CRUD de
+  `ActivityType` (hard delete, sem soft delete — catálogo de
+  referência, não registro "vivo" editado pelo usuário final, mesma
+  categoria que `Goal` na regra de soft-delete do padrão canônico).
+  `isActive` é o campo de desativação (não aparece mais como opção em
+  novos cadastros, mas o histórico de quem já usa continua). Permissões
+  `eixos.read/create/update/delete` novas; Admin automático, Gestor
+  com os 4, Leitor só `read` (Atendimento não ganhou, mesmo critério de
+  `programs`/`projects`/`project-structure`, que também não estão no
+  papel Atendimento). Nota pra Fase 6: quando `Percurso.eixoId` existir,
+  `EixosService.delete` precisa ganhar a mesma checagem de uso que
+  `deleteActionType` já tem (hoje não há nada que referencie Eixo, não
+  faz sentido checar um relacionamento que não existe ainda).
+  Encontrado no teste manual: criar um Eixo com nome duplicado retorna
+  `500` genérico (constraint do banco sem captura amigável) — mesmo
+  comportamento de `ActivityType` hoje, não é regressão desta fase;
+  registrado em `docs/backlog.md` como melhoria sistêmica (não é só
+  deste módulo). Evidência completa em `PLAN.md`.
 
 ### Fase 6 — Percurso (núcleo)
 

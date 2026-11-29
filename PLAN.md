@@ -4,6 +4,67 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 5 do plano de Oficinas/Percursos — catálogo de Eixo (2026-11-29)
+
+Novo módulo isolado, de ponta a ponta (schema → backend → frontend →
+registry), sem tocar em nenhum arquivo de módulo existente além dos
+pontos de registro mecânicos (`app.module.ts`, `core-permissions.ts`,
+`modules/registry.ts`, `web-client/registry/index.ts`,
+`web-client/data-provider/rest/provider.ts`).
+
+- **Schema:** `model Eixo` (`backend/prisma/schema.prisma`) — tenant,
+  `name` (único por tenant), `description` opcional, `isActive`
+  (default `true`), mesmo padrão de `ActivityType`. Migration
+  `20261129150951_add_eixo`, aplicada sem drift.
+- **Backend:** módulo novo `backend/src/modules/eixos/` (DTOs,
+  `eixos.service.ts`, `eixos.controller.ts`, `eixos.module.ts`,
+  `eixos.service.spec.ts`), registrado em `app.module.ts`. CRUD
+  completo com paginação (`resolvePagination`/`buildPaginationMeta`,
+  mesmo helper de Occurrences), busca livre em nome/descrição
+  (`contains`/`insensitive`). `delete` é hard delete direto — sem
+  checagem de uso porque hoje nada referencia `Eixo` (Percurso só
+  chega na Fase 6); nota deixada no código e no plano pra adicionar a
+  checagem (mesmo padrão de `deleteActionType`) quando
+  `Percurso.eixoId` existir.
+- **Permissões:** `eixos.read/create/update/delete` novas em
+  `core-permissions.ts` — Admin automático (spread), Gestor com os 4,
+  Leitor só `read`, Atendimento não ganhou (mesmo critério de
+  `programs`/`projects`). `npm run build:seed && npm run db:seed`
+  rodado no banco local pra sincronizar os papéis existentes.
+- **Frontend:** módulo novo `frontend/src/modules/eixos/` espelhando
+  Occurrences (List simples em tabela + Detail sem sub-abas: Nome,
+  Descrição, Status ativo/inativo via `Select`, auto-save por campo).
+  Rotas `/eixos`, `/eixos/new`, `/eixos/[id]`. Registrado em
+  `modules/registry.ts` (grupo "Gestão", ordem 35),
+  `web-client/registry/index.ts` (actions + search views) e
+  `web-client/data-provider/rest/provider.ts` (5 `case` novos).
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 35 suítes/191 testes (era 34/187, +1 suíte nova de
+    `eixos.service.spec.ts` com 4 testes), nenhuma regressão;
+    `npx eslint` nos arquivos novos → limpo após `--fix` (1 problema de
+    formatação).
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo,
+    as 3 rotas `/eixos*` aparecem no output; `npx eslint` nos arquivos
+    novos → só o `react-hooks/set-state-in-effect` já tolerado no
+    projeto (idêntico ao mesmo padrão em `occurrences`, confirmado
+    linha a linha).
+  - **Teste manual de ponta a ponta (API real, servidor local):** login
+    como `admin@seed.local` via `/t/instituicao-exemplo/auth/login` →
+    `GET /eixos` (vazio) → `POST /eixos` (criado) → `GET /eixos/:id` →
+    `PATCH /eixos/:id` (renomear + `isActive:false`) → `GET
+    /eixos?isActive=false` e `GET /eixos?q=...` (ambos filtram
+    corretamente) → `DELETE /eixos/:id` → `GET /eixos/:id` (`404`
+    confirmado). Permissões confirmadas: `atendimento@seed.local` →
+    `403` em `GET /eixos` (sem a permissão); `gestor@seed.local` →
+    `200`. Dados de teste removidos ao final (confirmado `GET
+    /eixos?all=true` vazio). **Achado (não é regressão desta fase):**
+    nome duplicado retorna `500` genérico em vez de `400` amigável —
+    mesmo comportamento hoje de `ActivityType`; registrado em
+    `docs/backlog.md` como melhoria sistêmica.
+  - Navegador real (telas `/eixos`, `/eixos/new`, `/eixos/[id]`) não
+    testado nesta rodada — só API.
+
 ## Contador de aba "autocontida" — padrão `useLazyTabCount` (2026-11-29)
 
 Resolve a avaliação registrada mais cedo nesta mesma data (contador de

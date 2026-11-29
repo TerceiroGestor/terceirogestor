@@ -1113,3 +1113,23 @@ confirmar que nada mais referencia esse feature e, se não houver, apagar
 `features/benefits/`, as rotas Next.js e os endpoints/DTOs específicos de
 `:id/benefits` do backend (mantendo o endpoint genérico de
 `financial-entries` com `entryType: "BENEFIT"`, que é o caminho real hoje).
+
+## Nome duplicado em catálogo (`ActivityType`/`Eixo`) retorna 500 genérico em vez de 400 amigável (achado na Fase 5 do plano de Oficinas/Percursos, 2026-11-29)
+
+Nenhum dos módulos de catálogo simples (`ActivityType` em
+`actions.service.ts`, `Eixo` em `eixos.service.ts`) captura a violação
+de constraint única do Postgres (`P2002`) no `create`/`update` - o
+Nest deixa vazar como `500 Internal server error` em vez de um `400`
+com mensagem tipo "Já existe um eixo com esse nome". Testado manualmente
+na Fase 5: criar dois Eixos com o mesmo nome reproduz o 500. Não é
+regressão desta fase - é o comportamento já existente de `ActivityType`,
+só ficou mais visível porque `Eixo` é a primeira tela nova que expõe
+esse CRUD de catálogo direto pro usuário final (`ActivityType` nunca
+teve tela própria). O único módulo que já trata isso hoje é
+`registration.service.ts` (cadastro público de instituição). **Gatilho:**
+quando outro catálogo simples ganhar tela própria (ex.: `Percurso` na
+Fase 6) ou se um usuário real reportar o 500 - criar um helper
+compartilhado (`core/utils/`) que envolve `create`/`update` desses
+serviços e traduz `P2002` em `BadRequestException` amigável, aplicado
+de uma vez em `ActivityType`, `Eixo` e qualquer catálogo seguinte, em
+vez de corrigir um por um.

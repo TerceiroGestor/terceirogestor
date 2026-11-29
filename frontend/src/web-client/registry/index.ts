@@ -25,6 +25,11 @@ import {
   casesListAction,
 } from "@/web-client/registry/actions/cases";
 import {
+  eixosCreateAction,
+  eixosDetailAction,
+  eixosListAction,
+} from "@/web-client/registry/actions/eixos";
+import {
   meetingsCreateAction,
   meetingsDetailAction,
 } from "@/web-client/registry/actions/meetings";
@@ -118,6 +123,10 @@ import {
   casesSearchView,
 } from "@/web-client/registry/searchViews/cases";
 import {
+  eixosDetailSearchView,
+  eixosSearchView,
+} from "@/web-client/registry/searchViews/eixos";
+import {
   pantryDonorsSearchView,
   pantryEntriesSearchView,
   pantryExitsSearchView,
@@ -174,6 +183,9 @@ const WINDOW_ACTIONS: WindowAction[] = [
   casesListAction,
   casesDetailAction,
   casesCreateAction,
+  eixosListAction,
+  eixosDetailAction,
+  eixosCreateAction,
   meetingsDetailAction,
   meetingsCreateAction,
   adminOverviewAction,
@@ -238,6 +250,8 @@ const SEARCH_VIEWS: SearchViewDefinition[] = [
   referralsDetailSearchView,
   casesSearchView,
   casesDetailSearchView,
+  eixosSearchView,
+  eixosDetailSearchView,
   adminSingletonSearchView,
   adminUsersSearchView,
   adminRolesSearchView,
