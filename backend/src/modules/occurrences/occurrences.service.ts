@@ -10,6 +10,7 @@ import {
   buildPaginationMeta,
   resolvePagination,
 } from '../../core/utils/pagination';
+import { PendenciasService } from '../pendencias/pendencias.service';
 import { AddOccurrencePersonDto } from './dto/add-occurrence-person.dto';
 import { CreateOccurrenceDto } from './dto/create-occurrence.dto';
 import { ListOccurrencesQueryDto } from './dto/list-occurrences-query.dto';
@@ -72,7 +73,10 @@ export function buildOccurrenceWhere({
 
 @Injectable()
 export class OccurrencesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pendencias: PendenciasService,
+  ) {}
 
   async list(user: JwtUser, query: ListOccurrencesQueryDto) {
     const { page, limit, skip, take, isAll } = resolvePagination({
@@ -130,8 +134,18 @@ export class OccurrencesService {
         description: dto.description?.trim() ? dto.description.trim() : null,
         status,
         outcomeNotes: dto.outcomeNotes?.trim() ? dto.outcomeNotes.trim() : null,
+        requiresSocialAttention: dto.requiresSocialAttention ?? false,
       },
     });
+
+    if (created.requiresSocialAttention) {
+      await this.pendencias.createFromTrigger(user.tenantId, {
+        tipo: 'OCORRENCIA_REQUER_ATENCAO_SOCIAL',
+        entity: 'Occurrence',
+        entityId: created.id,
+        title: `Ocorrencia "${created.title}" marcada para atencao social`,
+      });
+    }
 
     return this.get(user, created.id);
   }
@@ -176,8 +190,18 @@ export class OccurrencesService {
               ? dto.outcomeNotes.trim()
               : null
             : undefined,
+        requiresSocialAttention: dto.requiresSocialAttention,
       },
     });
+
+    if (dto.requiresSocialAttention) {
+      await this.pendencias.createFromTrigger(user.tenantId, {
+        tipo: 'OCORRENCIA_REQUER_ATENCAO_SOCIAL',
+        entity: 'Occurrence',
+        entityId: occurrenceId,
+        title: `Ocorrencia "${dto.title?.trim() || existing.title}" marcada para atencao social`,
+      });
+    }
 
     return this.get(user, occurrenceId);
   }

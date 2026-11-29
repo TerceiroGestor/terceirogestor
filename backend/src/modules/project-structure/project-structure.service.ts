@@ -1,4 +1,4 @@
-﻿import {
+import {
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -21,6 +21,7 @@ import {
   buildPeopleWhere,
   parseAdvancedFilters,
 } from '../people/people.filters';
+import { CreateEtapaDto } from './dto/create-etapa.dto';
 import { CreateGoalDto } from './dto/create-goal.dto';
 import { CreateProjectEnrollmentDto } from './dto/create-project-enrollment.dto';
 import { CreateProjectFundingSourceDto } from './dto/create-project-funding-source.dto';
@@ -30,13 +31,29 @@ import { EndProjectTeamParticipationDto } from './dto/end-project-team-participa
 import { ListEligibleProjectPeopleQueryDto } from './dto/list-eligible-project-people-query.dto';
 import { ListProjectEnrollmentsQueryDto } from './dto/list-project-enrollments-query.dto';
 import { ListProjectPeopleGroupsQueryDto } from './dto/list-project-people-groups-query.dto';
+import { ListProjectTeamParticipationsQueryDto } from './dto/list-project-team-participations-query.dto';
 import { SyncPeopleGroupEnrollmentsDto } from './dto/sync-people-group-enrollments.dto';
+import { UpdateEtapaDto } from './dto/update-etapa.dto';
 import { UpdateGoalDto } from './dto/update-goal.dto';
 import { UpdateProjectEnrollmentDto } from './dto/update-project-enrollment.dto';
 import { UpdateProjectFundingSourceDto } from './dto/update-project-funding-source.dto';
+import { UpdateProjectTeamParticipationDto } from './dto/update-project-team-participation.dto';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 200;
+
+const projectTeamParticipationPersonSelect = {
+  id: true,
+  fullName: true,
+  avatarUrl: true,
+  status: true,
+  peopleGroupParticipations: {
+    where: { isActive: true, deletedAt: null },
+    select: {
+      peopleGroup: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.PersonSelect;
 
 function ensureValidPeriod(params: {
   startsAt?: Date | null;
@@ -332,20 +349,128 @@ export class ProjectStructureService {
   }
 
   /**
+   * Fase 8 (plano Oficinas/Percursos): bloco de calendario do Projeto,
+   * so o "quando" - mesmo padrao de Goal (hard delete, bloqueado por
+   * contagem de Activities vinculadas).
+   */
+  async listEtapas(tenantId: string, projectId: string) {
+    await this.ensureProjectExists(tenantId, projectId);
+    return this.prisma.etapa.findMany({
+      where: { tenantId, projectId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async createEtapa(tenantId: string, projectId: string, dto: CreateEtapaDto) {
+    await this.ensureProjectExists(tenantId, projectId);
+    const name = (dto.name ?? '').trim();
+    if (!name) throw new BadRequestException('Nome da etapa e obrigatorio');
+
+    const startsAt = parseDateInput(dto.startsAt);
+    const endsAt = parseDateInput(dto.endsAt, { endOfDay: true });
+    ensureValidPeriod({ startsAt, endsAt });
+
+    return this.prisma.etapa.create({
+      data: {
+        tenantId,
+        projectId,
+        name,
+        startsAt,
+        endsAt,
+      },
+    });
+  }
+
+  async updateEtapa(
+    tenantId: string,
+    projectId: string,
+    etapaId: string,
+    dto: UpdateEtapaDto,
+  ) {
+    const existing = await this.prisma.etapa.findFirst({
+      where: { id: etapaId, tenantId, projectId },
+    });
+    if (!existing) throw new NotFoundException('Etapa nao encontrada');
+
+    const name = dto.name !== undefined ? (dto.name ?? '').trim() : undefined;
+    if (name !== undefined && !name) {
+      throw new BadRequestException('Nome da etapa e obrigatorio');
+    }
+
+    const startsAt =
+      dto.startsAt === undefined
+        ? existing.startsAt
+        : (parseDateInput(dto.startsAt) ?? null);
+    const endsAt =
+      dto.endsAt === undefined
+        ? existing.endsAt
+        : (parseDateInput(dto.endsAt, { endOfDay: true }) ?? null);
+    ensureValidPeriod({ startsAt, endsAt });
+
+    return this.prisma.etapa.update({
+      where: { id: existing.id },
+      data: {
+        ...(name !== undefined ? { name } : {}),
+        ...(dto.startsAt !== undefined ? { startsAt } : {}),
+        ...(dto.endsAt !== undefined ? { endsAt } : {}),
+      },
+    });
+  }
+
+  async deleteEtapa(tenantId: string, projectId: string, etapaId: string) {
+    const existing = await this.prisma.etapa.findFirst({
+      where: { id: etapaId, tenantId, projectId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Etapa nao encontrada');
+
+    const activitiesCount = await this.prisma.activity.count({
+      where: { tenantId, etapaId: existing.id, deletedAt: null },
+    });
+    if (activitiesCount > 0) {
+      throw new BadRequestException(
+        'Nao e possivel remover a etapa: existem atividades vinculadas',
+      );
+    }
+
+    await this.prisma.etapa.delete({ where: { id: existing.id } });
+    return { ok: true as const };
+  }
+
+  /**
    * Equipe individual do Projeto (revisão da hierarquia de equipe,
    * 2026-11-21) - mesmo padrão de
    * ActionsService#ensurePersonOnProjectTeam/#ensurePersonOnActivityTeam:
    * cadastro direto aqui continua funcionando como hoje, independente da
    * cadeia automática que o Encontro também pode disparar.
    */
-  async listTeamParticipations(tenantId: string, projectId: string) {
+  async listTeamParticipations(
+    tenantId: string,
+    projectId: string,
+    query: ListProjectTeamParticipationsQueryDto = {},
+  ) {
     await this.ensureProjectExists(tenantId, projectId);
     return this.prisma.projectTeamParticipation.findMany({
-      where: { tenantId, projectId, deletedAt: null },
+      where: {
+        tenantId,
+        projectId,
+        deletedAt: null,
+        ...(query.peopleGroupId
+          ? {
+              person: {
+                peopleGroupParticipations: {
+                  some: {
+                    peopleGroupId: query.peopleGroupId,
+                    isActive: true,
+                    deletedAt: null,
+                  },
+                },
+              },
+            }
+          : {}),
+      },
       include: {
-        person: {
-          select: { id: true, fullName: true, avatarUrl: true, status: true },
-        },
+        person: { select: projectTeamParticipationPersonSelect },
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -396,9 +521,59 @@ export class ProjectStructureService {
         internalNotes: normalizeString(dto.internalNotes),
       },
       include: {
-        person: {
-          select: { id: true, fullName: true, avatarUrl: true, status: true },
-        },
+        person: { select: projectTeamParticipationPersonSelect },
+      },
+    });
+  }
+
+  async updateTeamParticipation(
+    tenantId: string,
+    projectId: string,
+    participationId: string,
+    dto: UpdateProjectTeamParticipationDto,
+  ) {
+    await this.ensureProjectExists(tenantId, projectId);
+
+    const existing = await this.prisma.projectTeamParticipation.findFirst({
+      where: { id: participationId, tenantId, projectId, deletedAt: null },
+      select: { id: true, personId: true, role: true },
+    });
+    if (!existing)
+      throw new NotFoundException('Participacao do projeto nao encontrada');
+
+    if (dto.role === existing.role) {
+      return this.prisma.projectTeamParticipation.findUniqueOrThrow({
+        where: { id: existing.id },
+        include: { person: { select: projectTeamParticipationPersonSelect } },
+      });
+    }
+
+    const collision = await this.prisma.projectTeamParticipation.findFirst({
+      where: {
+        tenantId,
+        projectId,
+        personId: existing.personId,
+        role: dto.role,
+        isActive: true,
+        deletedAt: null,
+        id: { not: existing.id },
+      },
+      select: { id: true },
+    });
+    if (collision) {
+      throw new BadRequestException(
+        'Pessoa ja esta vinculada a este projeto com esse papel.',
+      );
+    }
+
+    return this.prisma.projectTeamParticipation.update({
+      where: { id: existing.id },
+      data: {
+        role: dto.role,
+        activeKey: `${projectId}:${existing.personId}:${dto.role}`,
+      },
+      include: {
+        person: { select: projectTeamParticipationPersonSelect },
       },
     });
   }

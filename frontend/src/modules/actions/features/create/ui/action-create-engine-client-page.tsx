@@ -61,6 +61,7 @@ export function ActionCreateEngineClientPage() {
         status: normalized.status,
         peopleGroupIds: normalized.peopleGroupIds,
         goalId: normalized.goalId || null,
+        etapaId: normalized.etapaId || null,
         description: normalized.description || null,
         plannedStartAt: normalized.plannedStartAt || null,
         plannedEndAt: normalized.plannedEndAt || null,

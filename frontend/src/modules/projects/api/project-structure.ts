@@ -1,5 +1,6 @@
 import { apiRequest, buildQuery } from "@/lib/api";
 import type {
+  ApiEtapa,
   ApiGoal,
   ApiProjectEnrollment,
   ApiProjectFundingSource,
@@ -7,6 +8,7 @@ import type {
   ApiProjectTeamParticipation,
   EligibleProjectPeopleListResponse,
   EndProjectTeamParticipationInput,
+  EtapaInput,
   GoalInput,
   ProjectEnrollmentInput,
   ProjectEnrollmentsListResponse,
@@ -15,6 +17,7 @@ import type {
   ProjectTeamParticipationInput,
   SyncPeopleGroupEnrollmentsInput,
   SyncPeopleGroupEnrollmentsResponse,
+  UpdateProjectTeamParticipationInput,
 } from "./types";
 import type { AdvancedFilter } from "@/web-client/filtering/advanced-filters";
 import { collectAndConditions } from "@/web-client/domain/conditions";
@@ -308,12 +311,55 @@ export async function deleteProjectGoal(
   );
 }
 
+export async function listProjectEtapas(token: string, projectId: string) {
+  return apiRequest<ApiEtapa[]>(`/projects/${projectId}/etapas`, {}, token);
+}
+
+export async function createProjectEtapa(
+  token: string,
+  projectId: string,
+  payload: EtapaInput,
+) {
+  return apiRequest<ApiEtapa>(
+    `/projects/${projectId}/etapas`,
+    { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export async function updateProjectEtapa(
+  token: string,
+  projectId: string,
+  etapaId: string,
+  payload: Partial<EtapaInput>,
+) {
+  return apiRequest<ApiEtapa>(
+    `/projects/${projectId}/etapas/${etapaId}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export async function deleteProjectEtapa(
+  token: string,
+  projectId: string,
+  etapaId: string,
+) {
+  return apiRequest<{ ok: true }>(
+    `/projects/${projectId}/etapas/${etapaId}`,
+    { method: "DELETE" },
+    token,
+  );
+}
+
 export async function listProjectTeamParticipations(
   token: string,
   projectId: string,
+  params?: { peopleGroupId?: string },
 ) {
+  const query = buildQuery(params);
   return apiRequest<ApiProjectTeamParticipation[]>(
-    `/projects/${projectId}/team-participations`,
+    `/projects/${projectId}/team-participations${query}`,
     {},
     token,
   );
@@ -327,6 +373,19 @@ export async function createProjectTeamParticipation(
   return apiRequest<ApiProjectTeamParticipation>(
     `/projects/${projectId}/team-participations`,
     { method: "POST", body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export async function updateProjectTeamParticipation(
+  token: string,
+  projectId: string,
+  participationId: string,
+  payload: UpdateProjectTeamParticipationInput,
+) {
+  return apiRequest<ApiProjectTeamParticipation>(
+    `/projects/${projectId}/team-participations/${participationId}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
     token,
   );
 }

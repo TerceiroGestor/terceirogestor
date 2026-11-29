@@ -298,6 +298,7 @@ const projectActionInclude = {
   project: { select: { id: true, name: true } },
   actionType: { select: { id: true, name: true, target: true } },
   goal: { select: { id: true, title: true } },
+  etapa: { select: { id: true, name: true } },
   createdByUser: { select: { id: true, name: true, email: true } },
   peopleGroups: {
     where: { participationKind: 'PARTICIPANT' },
@@ -547,6 +548,18 @@ export class ActionsService {
     if (!goal) throw new BadRequestException('Meta invalida');
   }
 
+  private async ensureEtapaBelongsToProject(
+    tenantId: string,
+    projectId: string,
+    etapaId: string,
+  ) {
+    const etapa = await this.prisma.etapa.findFirst({
+      where: { id: etapaId, tenantId, projectId },
+      select: { id: true },
+    });
+    if (!etapa) throw new BadRequestException('Etapa invalida');
+  }
+
   // Fase 3 do plano mestre: uma pessoa pode ter presenca em N encontros
   // (Meeting) no mesmo dia, mas conta como 1 unico dia de permanencia no
   // servico. Reavalia do zero (nao incrementa/decrementa) para que
@@ -633,6 +646,7 @@ export class ActionsService {
       include: {
         actionType: { select: { id: true, name: true, target: true } },
         goal: { select: { id: true, title: true } },
+        etapa: { select: { id: true, name: true } },
         createdByUser: { select: { id: true, name: true, email: true } },
         peopleGroups: {
           where: { participationKind: 'PARTICIPANT' },
@@ -830,6 +844,7 @@ export class ActionsService {
                 tenantId: params.tenantId,
                 actionId: params.actionId,
                 personId,
+                participationKind: 'PARTICIPANT',
                 role: 'PARTICIPANTE',
                 isActive: true,
                 deletedAt: null,
@@ -845,7 +860,7 @@ export class ActionsService {
               enrollmentId,
               participationKind: 'PARTICIPANT',
               role: 'PARTICIPANTE',
-              activeKey: `${params.actionId}:${personId}:PARTICIPANTE`,
+              activeKey: `${params.actionId}:${personId}:PARTICIPANT:PARTICIPANTE`,
               isActive: true,
               startsAt: new Date(),
             },
@@ -1115,6 +1130,13 @@ export class ActionsService {
         dto.goalId,
       );
     }
+    if (dto.etapaId) {
+      await this.ensureEtapaBelongsToProject(
+        user.tenantId,
+        projectId,
+        dto.etapaId,
+      );
+    }
 
     const plannedStartAt = parseDateInput(dto.plannedStartAt);
     const plannedEndAt = parseDateInput(dto.plannedEndAt, { endOfDay: true });
@@ -1141,6 +1163,7 @@ export class ActionsService {
         targetEnrollmentId: scope.targetEnrollmentId,
         actionTypeId: dto.actionTypeId,
         goalId: dto.goalId ?? null,
+        etapaId: dto.etapaId ?? null,
         title,
         description: dto.description?.trim() ? dto.description.trim() : null,
         pedagogicalPlanHtml: normalizeHtml(dto.pedagogicalPlanHtml) ?? null,
@@ -1225,6 +1248,13 @@ export class ActionsService {
         dto.goalId,
       );
     }
+    if (dto.etapaId) {
+      await this.ensureEtapaBelongsToProject(
+        user.tenantId,
+        projectId,
+        dto.etapaId,
+      );
+    }
 
     const plannedStartAt =
       dto.plannedStartAt === undefined
@@ -1298,6 +1328,7 @@ export class ActionsService {
           ? { actionTypeId: resolvedActionTypeId }
           : {}),
         ...(dto.goalId !== undefined ? { goalId: dto.goalId ?? null } : {}),
+        ...(dto.etapaId !== undefined ? { etapaId: dto.etapaId ?? null } : {}),
         ...(dto.actionTypeId !== undefined ||
           dto.peopleGroupIds !== undefined ||
           dto.targetEnrollmentId !== undefined
@@ -2356,6 +2387,9 @@ export class ActionsService {
       actionId,
       isActive: true,
       deletedAt: null,
+      ...(query.participationKind
+        ? { participationKind: query.participationKind }
+        : {}),
       ...(query.role ? { role: query.role } : {}),
       ...(q
         ? {
@@ -2634,7 +2668,9 @@ export class ActionsService {
     }
 
     const role: ActionPeopleParticipationRole = dto.role ?? 'PARTICIPANTE';
-    const activeKey = `${actionId}:${dto.personId}:${role}`;
+    const participationKind: ParticipationKind =
+      dto.participationKind ?? 'TEAM';
+    const activeKey = `${actionId}:${dto.personId}:${participationKind}:${role}`;
     const startsAt = parseDateInput(dto.startsAt) ?? new Date();
 
     const existing =
@@ -2643,6 +2679,7 @@ export class ActionsService {
           tenantId: user.tenantId,
           actionId,
           personId: dto.personId,
+          participationKind,
           role,
           isActive: true,
           deletedAt: null,
@@ -2655,14 +2692,14 @@ export class ActionsService {
       );
     }
 
-    return this.prisma.projectActionPeopleParticipation
+    const created = await this.prisma.projectActionPeopleParticipation
       .create({
         data: {
           tenantId: user.tenantId,
           actionId,
           personId: dto.personId,
           enrollmentId,
-          participationKind: dto.participationKind ?? 'TEAM',
+          participationKind,
           role,
           activeKey,
           isActive: true,
@@ -2743,6 +2780,17 @@ export class ActionsService {
           ? this.serializeEnrollment(row.enrollment as any)
           : null,
       }));
+
+    if (participationKind === 'TEAM') {
+      await this.ensurePersonOnProjectTeam(
+        user.tenantId,
+        projectId,
+        dto.personId,
+        role,
+      );
+    }
+
+    return created;
   }
 
   async endProjectActionPeopleParticipation(
@@ -2806,6 +2854,7 @@ export class ActionsService {
           tenantId,
           actionId,
           personId,
+          participationKind: 'TEAM',
           role,
           isActive: true,
           deletedAt: null,
@@ -2819,8 +2868,9 @@ export class ActionsService {
         tenantId,
         actionId,
         personId,
+        participationKind: 'TEAM',
         role,
-        activeKey: `${actionId}:${personId}:${role}`,
+        activeKey: `${actionId}:${personId}:TEAM:${role}`,
         isActive: true,
         startsAt: new Date(),
       },

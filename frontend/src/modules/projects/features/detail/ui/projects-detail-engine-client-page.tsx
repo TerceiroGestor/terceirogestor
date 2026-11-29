@@ -18,6 +18,7 @@ import {
   deleteProjectComment,
   deleteProjectEnrollment,
   listProjectEnrollments,
+  listProjectEtapas,
   listProjectFundingSources,
   listProjectGoals,
   listProjectPeopleGroups,
@@ -156,6 +157,13 @@ export function ProjectsDetailEngineClientPage() {
   const [goalsCount, reportGoalsCount] = useLazyTabCount(
     React.useCallback(
       () => listProjectGoals(token ?? "", id).then((rows) => rows.length),
+      [token, id],
+    ),
+    Boolean(token && id),
+  );
+  const [etapasCount, reportEtapasCount] = useLazyTabCount(
+    React.useCallback(
+      () => listProjectEtapas(token ?? "", id).then((rows) => rows.length),
       [token, id],
     ),
     Boolean(token && id),
@@ -668,6 +676,7 @@ export function ProjectsDetailEngineClientPage() {
       actionRows,
       teamCount,
       goalsCount,
+      etapasCount,
       fundingSourcesCount,
       relationsLoading,
       mentionableUsers,
@@ -713,6 +722,7 @@ export function ProjectsDetailEngineClientPage() {
       onCreateAction: () => setActionDialogOpen(true),
       onTeamCountChange: reportTeamCount,
       onGoalsCountChange: reportGoalsCount,
+      onEtapasCountChange: reportEtapasCount,
       onFundingSourcesCountChange: reportFundingSourcesCount,
       auditVisibleCount,
       onAuditVisibleCountChange: setAuditVisibleCount,
@@ -735,9 +745,11 @@ export function ProjectsDetailEngineClientPage() {
       enrollmentRows,
       teamCount,
       goalsCount,
+      etapasCount,
       fundingSourcesCount,
       reportTeamCount,
       reportGoalsCount,
+      reportEtapasCount,
       reportFundingSourcesCount,
       id,
       mode,

@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEnum,
   IsOptional,
   IsString,
@@ -32,4 +33,8 @@ export class CreateOccurrenceDto {
   @IsOptional()
   @IsString()
   outcomeNotes?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  requiresSocialAttention?: boolean;
 }

@@ -4,6 +4,219 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 8 do plano de Oficinas/Percursos — Etapa (2026-11-29)
+
+Decisão 6 confirmada com o usuário antes de implementar (Etapa e Meta
+são conceitos distintos: Meta = o quê, Etapa = quando, Percurso = sobre
+o quê — sem sobreposição). Model `Etapa` novo (tenant, projectId, name,
+startsAt, endsAt opcionais), `Activity.etapaId` opcional ao lado do já
+existente `goalId` — módulo espelhando `Goal` em todos os pontos.
+
+- **Schema:** `model Etapa` (migration `20261129172213_add_etapa`,
+  aplicada sem drift) + `Activity.etapaId`/`etapa` + relações em
+  `Tenant`/`Project`.
+- **Backend (`project-structure.service.ts`/`.controller.ts`):**
+  `listEtapas`/`createEtapa`/`updateEtapa`/`deleteEtapa`, mesmo padrão
+  de `Goal` — hard delete bloqueado por contagem de `Activity.etapaId`
+  vinculada (`"Nao e possivel remover a etapa: existem atividades
+  vinculadas"`), `ensureValidPeriod` reaproveitado pra rejeitar
+  `startsAt > endsAt`. Rotas `GET/POST /projects/:id/etapas`,
+  `PATCH/DELETE /projects/:id/etapas/:etapaId`, mesmas permissões
+  `project-structure.*` já usadas por `Goal`/`FundingSource` — nenhuma
+  permissão nova no catálogo.
+- **Backend (`actions.service.ts`):** novo
+  `ensureEtapaBelongsToProject` (mesmo padrão de
+  `ensureGoalBelongsToProject`), chamado em `createProjectAction` e
+  `updateProjectAction` — rejeita `etapaId` de outro Projeto. `etapa:
+  {id, name}` incluído nas 2 respostas de Activity (`projectActionInclude`
+  e o include inline de `getProjectAction`). DTOs
+  `CreateProjectActionDto`/`UpdateProjectActionDto` ganharam
+  `etapaId?: string | null`.
+- **Frontend:** `ProjectEtapasSection` (aba nova "Etapas" no Detail do
+  Projeto, mesmo padrão autocontido de `ProjectGoalsSection` — fetch
+  próprio, dialog de criação com Nome + De/Até opcionais) e um terceiro
+  `Select` ("Etapa") no form da Oficina
+  (`actions-detail-layout-contract.tsx`), ao lado de "Meta" (grid de 2
+  pra 3 colunas). `buildDraft`/`normalizeDraft`/payload de
+  create/update da Oficina ganharam `etapaId`, espelhando `goalId`
+  linha a linha nos 2 engines (`action-detail-engine-client-page.tsx`,
+  `action-create-engine-client-page.tsx`).
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 36 suítes/196 testes, nenhuma regressão (nenhuma
+    suíte nova — módulo espelha `Goal`, que também não tem spec hoje,
+    consistente com o que já existia); `npx eslint` → comparado linha
+    a linha com o baseline conhecido antes de editar (82 problemas
+    pré-existentes em `project-structure.service.ts`, 330 em
+    `actions.service.ts`) — 1 formatação nova minha corrigida na hora
+    (ternário colapsado numa linha só), resultado final igual ao
+    baseline, zero debt novo.
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo;
+    `npx eslint` → só `react-hooks/set-state-in-effect` (tolerado) e o
+    1 aviso pré-existente de `preserve-manual-memoization` em
+    `projects-detail-engine-client-page.tsx` (já confirmado em sessão
+    anterior como não relacionado a nenhuma edição deste projeto).
+  - **Teste manual de ponta a ponta (API real, servidor local,
+    `admin@seed.local`), projeto/oficina reais do seed:**
+    1. Criar Etapa "1 Semestre" (`startsAt`/`endsAt`) → `201`.
+    2. Criar Etapa com `startsAt > endsAt` → `400` ("Periodo invalido").
+    3. Criar Etapa sem nome (só espaços) → `400`.
+    4. Renomear a Etapa → `200`, persistido.
+    5. Vincular a Etapa a uma Oficina existente (`PATCH .../actions/:id`)
+       → `200`, resposta já traz `etapa: {id, name}`.
+    6. Tentar excluir a Etapa em uso → `400` ("existem atividades
+       vinculadas").
+    7. Tentar vincular essa Etapa a uma Oficina de **outro** Projeto →
+       `400` ("Etapa invalida") — confirma o isolamento por projeto.
+    8. Desvincular (`etapaId: null`) e excluir a Etapa → `200`/`200`,
+       lista volta a vazio.
+    9. Nenhum dado de teste restante ao final.
+
+## Fase 9 do plano de Oficinas/Percursos — faixa etária na entrada do Grupo (2026-11-29)
+
+Validação nova, isolada em `backend/src/modules/people-groups/people-groups.service.ts`:
+`createPeopleGroupParticipation` passa a rejeitar (`400`) a entrada de
+uma pessoa num Grupo quando a idade dela (calculada a partir de
+`Person.birthDate`, na data de `startsAt` do vínculo) está fora de
+`PeopleGroup.ageMin`/`ageMax`. Só roda quando o Grupo tem faixa
+definida e a pessoa tem `birthDate` — nos outros casos, passa direto
+(nada muda). Escopo é só a entrada; não houve nenhuma mudança
+retroativa em dado já existente nem bloqueio de quem já está dentro e
+sai da faixa depois (isso é a decisão 2 do plano, que fica pra quando
+a Fase 16/Pendências existir).
+
+- **`backend/src/core/utils/age.ts`** (novo) — `calculateAge(birthDate, atDate?)`,
+  mesma lógica do `getAgeFromBirthDate` que já existia só no frontend
+  (`frontend/src/modules/people/shared/domain/people.helpers.ts`), com
+  spec próprio (`age.spec.ts`, 5 testes: antes/depois do aniversário no
+  ano, no próprio dia, nascimento no futuro não fica negativo, default
+  de `atDate`).
+- **`people-groups.service.ts`:** nova função pura
+  `assertPersonFitsAgeRange` (curto-circuita se `ageMin`/`ageMax` e
+  `birthDate` não estiverem presentes); `assertPeopleGroupExists`
+  passou a selecionar também `name`/`ageMin`/`ageMax` (os outros 3
+  call-sites que já usavam essa função ignoram os campos extras, sem
+  impacto); `createPeopleGroupParticipation` passa a buscar
+  `person.birthDate` e chamar a validação antes do `create`.
+- **Risco (pedido explícito do plano — "rodar relatório de violações
+  antes de ativar o bloqueio"):** rodado contra o banco de dev real
+  (script descartável, só leitura, removido depois). Resultado: **85
+  de 379** participações ativas com `birthDate` já violam a faixa do
+  Grupo a que pertencem hoje (dado de seed aleatório, sem respeitar
+  `ageMin`/`ageMax` na geração). Confirma o risco descrito no plano —
+  mas não é um problema porque a validação só bloqueia entrada **nova**,
+  nunca re-valida ou desfaz as 85 já existentes.
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 36 suítes/196 testes (era 35/191, +1 suíte nova
+    `age.spec.ts` com 5 testes), nenhuma regressão; `npx eslint` →
+    comparado linha a linha com `git show HEAD:...` antes de editar,
+    mesma contagem de problemas pré-existentes em
+    `people-groups.service.ts` (36 antes e depois) — nenhum novo
+    introduzido; os 2 arquivos novos (`age.ts`/`age.spec.ts`) ficaram
+    limpos depois de um `--fix` neles (sem debt pré-existente pra
+    misturar).
+  - **Teste manual de ponta a ponta (API real, servidor local,
+    `admin@seed.local`):**
+    1. Adicionar uma pessoa de 45 anos ao Grupo "C1M" (faixa 6-8) →
+       `400`, mensagem `"Pessoa tem 45 anos; o Grupos \"C1M\" exige no
+       maximo 8."`.
+    2. Adicionar uma criança de 8 anos ao mesmo Grupo → `201`,
+       aceito (dentro da faixa).
+    3. Adicionar a mesma pessoa de 45 anos a um Grupo sem
+       `ageMin`/`ageMax` definido ("Doadores") → `201`, aceito (sem
+       faixa, nada a validar).
+    4. Ambos os vínculos de teste encerrados ao final
+       (`PATCH .../end`), confirmado `200` nos dois.
+
+## Fase 1 do plano de Oficinas/Percursos — padrão único de Equipe (2026-11-29)
+
+Investigação em código (antes de qualquer alteração) confirmou que a
+causa raiz do "bug de duplicação" relatado (seção 2.2 ponto 3 do plano)
+é o **inverso** do que o documento supunha: `listProjectActionPeopleParticipations`
+(`backend/src/modules/actions/actions.service.ts`), que alimenta a aba
+Equipe da Oficina, nunca filtrava por `participationKind` — qualquer
+Participante também aparecia na aba Equipe. A aba Participantes
+(`listProjectActionAttendanceSummary`) já filtrava estrito por
+`participationKind: 'PARTICIPANT'` e estava correta. Achado registrado
+e corrigido na mesma rodada; evidência de reprodução/correção abaixo.
+
+- **Backend (`actions.service.ts`):**
+  - `ListProjectActionPeopleParticipationsQueryDto` ganhou
+    `participationKind?: 'PARTICIPANT' | 'TEAM'`; aplicado no `where`
+    de `listProjectActionPeopleParticipations`. O loader da aba Equipe
+    (`action-detail-engine-client-page.tsx`, `loadTeamParticipations`)
+    passa `participationKind: "TEAM"` explicitamente.
+  - As 3 checagens de deduplicação de `ProjectActionPeopleParticipation`
+    que ignoravam `participationKind` (`createProjectActionPeopleParticipation`,
+    `ensurePersonOnActivityTeam`, o fan-out de Grupo em
+    `syncParticipantPeopleGroupScope`) passaram a incluir
+    `participationKind` no `where` e no formato do `activeKey`
+    (`actionId:personId:participationKind:role`) — sem migration,
+    coluna é `String? @db.VarChar(120)` sem geração automática.
+  - `createProjectActionPeopleParticipation` agora chama
+    `ensurePersonOnProjectTeam` quando `participationKind === 'TEAM'`
+    — adicionar alguém à Equipe da Oficina direto também garante Equipe
+    do Projeto, paridade com a cadeia que o Encontro já tinha.
+- **Backend (`project-structure.service.ts`/`.controller.ts`):**
+  - `listTeamParticipations` ganhou filtro opcional `peopleGroupId`
+    (DTO novo `ListProjectTeamParticipationsQueryDto`) e passou a
+    incluir `person.peopleGroupParticipations` na resposta.
+  - Endpoint novo `PATCH /projects/:projectId/team-participations/:id`
+    (`updateTeamParticipation`) — troca o papel de um vínculo já
+    existente, com a mesma checagem de colisão do `create`; antes só
+    existia encerrar + readicionar.
+- **Frontend — componente único de Equipe:** `meeting-team-picker-dialog.tsx`
+  removido; novo `team-member-picker-dialog.tsx`
+  (`TeamMemberPickerDialog`) com 2 abas (Equipe do Projeto via
+  `listProjectTeamParticipations`, default; busca livre via `listPeople`
+  em segundo) e o mesmo `onConfirm(personIds, role)` de sempre. Usado
+  nos 3 pontos do plano: Equipe da Oficina
+  (`action-detail-engine-client-page.tsx`, substituindo o modo TEAM de
+  `ActionPeopleParticipationPickerDialog` — o modo PARTICIPANT
+  continua igual, escopo por matrícula elegível é o certo pra esse
+  caso), Responsáveis do Encontro no diálogo de agendamento em lote
+  (`action-occurrences-section.tsx`) e Responsáveis no Detail do
+  Encontro (`meeting-responsibles-section.tsx`).
+- **Frontend — Equipe do Projeto (`project-team-section.tsx`):** filtro
+  por Grupo (`Select` com `listPeopleGroups`, filtragem client-side
+  sobre a lista já carregada — sem round-trip extra, contador da aba
+  continua refletindo o total real mesmo com filtro aplicado) e papel
+  agora editável direto na célula (`Select` chamando
+  `updateProjectTeamParticipation`, auto-save por campo).
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 35 suítes/191 testes, nenhuma regressão; `npx eslint`
+    nos arquivos tocados → limpo (confirmado que os ~82 problemas
+    pré-existentes em `project-structure.service.ts` e ~330 em
+    `actions.service.ts` já existiam antes desta fase — comparado
+    linha a linha com `git show HEAD:...`; nenhum novo problema
+    introduzido, e o diff final ficou restrito só às linhas
+    funcionais novas, sem reformatação em massa misturada).
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo;
+    `npx eslint` nos arquivos tocados → só `react-hooks/set-state-in-effect`
+    já tolerado no projeto.
+  - **Teste manual de ponta a ponta (API real, servidor local,
+    `admin@seed.local`), projeto/oficina reais do seed:**
+    1. Adicionar Pessoa A como Participante da Oficina
+       (`participationKind: PARTICIPANT`) → confirmado que **não**
+       aparece em `?participationKind=TEAM` (bug corrigido).
+    2. Adicionar Pessoa B (sem vínculo prévio) à Equipe da Oficina
+       (`participationKind: TEAM`) → confirmado que passou a constar
+       em `GET /projects/:id/team-participations` (cascata pra Equipe
+       do Projeto funcionando).
+    3. Filtro por Grupo: `?peopleGroupId=<grupo da Pessoa B>` → 1
+       resultado certo; `?peopleGroupId=<outro grupo>` → 0 resultados.
+    4. Trocar papel da Pessoa B (`FACILITADOR` → `APOIO`) → `200`,
+       persistido (confirmado em refetch); reenviar o mesmo papel →
+       `200` sem erro (caminho de no-op); papel inválido → `400` com
+       mensagem de validação do enum.
+    5. Dados de teste encerrados ao final (`end` nos 3 vínculos
+       criados), confirmado que nenhum sobrou nas listagens.
+  - Fluxo do `TeamMemberPickerDialog` em si (as 2 abas, busca, seleção
+    combinada) **não testado no navegador** nesta rodada — só os
+    endpoints que ele chama, já testados ponta a ponta acima.
+
 ## Fase 5 do plano de Oficinas/Percursos — catálogo de Eixo (2026-11-29)
 
 Novo módulo isolado, de ponta a ponta (schema → backend → frontend →

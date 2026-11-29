@@ -156,6 +156,28 @@ export type GoalInput = {
 };
 
 /**
+ * Fase 8 (plano Oficinas/Percursos): bloco de calendario do Projeto, so
+ * o "quando" - nao compete com Goal (o "o que") nem com Percurso (o
+ * "sobre o que", Fase 6).
+ */
+export type ApiEtapa = {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  name: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type EtapaInput = {
+  name: string;
+  startsAt?: string | null;
+  endsAt?: string | null;
+};
+
+/**
  * Equipe individual do Projeto (revisão da hierarquia de equipe,
  * 2026-11-21): mesmo papel usado pela Oficina (ActionPeopleParticipationRole)
  * - decisão do usuário de ter um único enum de papel nos 3 níveis
@@ -180,6 +202,9 @@ export type ApiProjectTeamParticipation = {
     fullName: string;
     avatarUrl: string | null;
     status: string | null;
+    peopleGroupParticipations?: {
+      peopleGroup: { id: string; name: string };
+    }[];
   };
 };
 
@@ -193,4 +218,8 @@ export type ProjectTeamParticipationInput = {
 export type EndProjectTeamParticipationInput = {
   endsAt?: string | null;
   internalNotes?: string | null;
+};
+
+export type UpdateProjectTeamParticipationInput = {
+  role: ActionPeopleParticipationRole;
 };

@@ -22,6 +22,7 @@ import {
 import type { ApiActivity, ActionStatus } from "@/modules/actions/api";
 import { ACTION_STATUS_LABELS } from "@/modules/actions/shared/domain/actions.constants";
 import { ProjectActionsSection } from "@/modules/projects/features/detail/ui/project-actions-section";
+import { ProjectEtapasSection } from "@/modules/projects/features/detail/ui/project-etapas-section";
 import { ProjectFundingSourcesSection } from "@/modules/projects/features/detail/ui/project-funding-sources-section";
 import { ProjectGoalsSection } from "@/modules/projects/features/detail/ui/project-goals-section";
 import { ProjectParticipantsSection } from "@/modules/projects/features/detail/ui/project-participants-section";
@@ -201,6 +202,7 @@ export type ProjectsDetailLayoutContext = DetailShellAuditContext & {
   actionRows: ApiActivity[];
   teamCount: number;
   goalsCount: number;
+  etapasCount: number;
   fundingSourcesCount: number;
   relationsLoading: boolean;
   mentionableUsers: Array<{
@@ -241,6 +243,7 @@ export type ProjectsDetailLayoutContext = DetailShellAuditContext & {
   onCreateAction: () => void;
   onTeamCountChange: (count: number) => void;
   onGoalsCountChange: (count: number) => void;
+  onEtapasCountChange: (count: number) => void;
   onFundingSourcesCountChange: (count: number) => void;
   auditVisibleCount: number;
   onAuditVisibleCountChange: React.Dispatch<React.SetStateAction<number>>;
@@ -694,6 +697,21 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
           />
         ) : null,
       emptyLabel: "Sem metas.",
+    },
+    {
+      key: "etapas",
+      label: "Etapas",
+      visible: ({ mode }) => mode === "edit",
+      badge: ({ etapasCount }) => etapasCount || undefined,
+      content: ({ project, readOnly, onEtapasCountChange }) =>
+        project ? (
+          <ProjectEtapasSection
+            projectId={project.id}
+            readOnly={readOnly}
+            onCountChange={onEtapasCountChange}
+          />
+        ) : null,
+      emptyLabel: "Sem etapas.",
     },
     {
       key: "fundingSources",

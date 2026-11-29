@@ -33,7 +33,7 @@ import {
   OCCURRENCE_STATUS_OPTIONS,
   WEEK_DAY_OPTIONS,
 } from "@/modules/actions/shared/domain/actions.constants";
-import { MeetingTeamPickerDialog } from "@/modules/actions/features/manage/ui/meeting-team-picker-dialog";
+import { TeamMemberPickerDialog } from "@/modules/actions/features/manage/ui/team-member-picker-dialog";
 import { MultiSelectBadges } from "@/web-client/ui/MultiSelectBadges";
 import { TruncatedTextCell } from "@/web-client/ui/TruncatedTextCell";
 import { CalendarView } from "@/web-client/views/CalendarView";
@@ -533,10 +533,13 @@ function BulkScheduleOccurrencesDialog({
         </div>
       )}
     </SectionDialog>
-    <MeetingTeamPickerDialog
+    <TeamMemberPickerDialog
       open={teamPickerOpen}
       onOpenChange={setTeamPickerOpen}
+      projectId={projectId}
+      excludePersonIds={teamParticipants.map((participant) => participant.personId)}
       maxSelectable={10}
+      title="Adicionar responsável pelo encontro"
       onConfirm={handleAddResponsibles}
     />
     </>

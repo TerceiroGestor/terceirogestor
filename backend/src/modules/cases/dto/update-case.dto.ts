@@ -1,4 +1,10 @@
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { CaseStatus } from '../../../generated/prisma';
 
 export class UpdateCaseDto {
@@ -18,4 +24,8 @@ export class UpdateCaseDto {
   @IsOptional()
   @IsString()
   closingNotes?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  requiresSocialAttention?: boolean;
 }

@@ -61,6 +61,10 @@ export class CreateProjectActionDto {
   goalId?: string | null;
 
   @IsOptional()
+  @IsUUID('4')
+  etapaId?: string | null;
+
+  @IsOptional()
   @IsString()
   plannedStartAt?: string | null;
 

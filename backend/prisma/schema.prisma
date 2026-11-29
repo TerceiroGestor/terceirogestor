@@ -370,6 +370,8 @@ model Tenant {
   cases                              Case[]
   casePeople                         CasePeople[]
   eixos                              Eixo[]
+  etapas                             Etapa[]
+  pendencias                         Pendencia[]
 
   @@index([status])
 }
@@ -435,6 +437,7 @@ model User {
   assignedTaskOrganizerSubtasks       TaskOrganizerSubtask[]       @relation("TaskOrganizerSubtaskAssignedUser")
   taskOrganizerComments               TaskOrganizerComment[]
   taskOrganizerAttachments            TaskOrganizerAttachment[]
+  assignedPendencias                  Pendencia[]               @relation("PendenciaAssignedUser")
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -1280,6 +1283,7 @@ model Project {
   attachments    ProjectAttachment[]
   fundingSources ProjectFundingSource[]
   goals          Goal[]
+  etapas         Etapa[]
   teamParticipations ProjectTeamParticipation[]
 
   @@index([tenantId])
@@ -1321,6 +1325,69 @@ model Goal {
 
   @@index([tenantId])
   @@index([projectId])
+}
+
+/// Fase 8 (plano Oficinas/Percursos): bloco de calendario do Projeto, so
+/// o "quando" - decisao 6 confirmada com o usuario, Etapa nao compete
+/// com Goal (o "o que") nem com Percurso (o "sobre o que", Fase 6).
+model Etapa {
+  id        String    @id @default(uuid()) @db.Char(36)
+  tenantId  String    @db.Char(36)
+  projectId String    @db.Char(36)
+  name      String
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  project    Project    @relation(fields: [projectId], references: [id])
+  activities Activity[]
+
+  @@index([tenantId])
+  @@index([projectId])
+}
+
+enum PendenciaTipo {
+  PARTICIPANTE_FAIXA_VENCIDA
+  OCORRENCIA_REQUER_ATENCAO_SOCIAL
+}
+
+enum PendenciaStatus {
+  ABERTA
+  EM_ANDAMENTO
+  RESOLVIDA
+}
+
+/// Fase 16 (plano Oficinas/Percursos): primeiro mecanismo de fila/
+/// notificacao interna do sistema - confirmado em revisao (3.9) que nao
+/// existia nenhum antes. Referencia leve (sem FK de banco) a qualquer
+/// entidade via entity/entityId, mesmo padrao de AuditLog. O gatilho
+/// ConflitoHorarioDetectado (depende da Fase 11, nao implementada) fica
+/// de fora por ora - so os 2 tipos abaixo tem produtor de verdade hoje.
+model Pendencia {
+  id               String          @id @default(uuid()) @db.Char(36)
+  tenantId         String          @db.Char(36)
+  tipo             PendenciaTipo
+  status           PendenciaStatus @default(ABERTA)
+  entity           String
+  entityId         String?         @db.Char(36)
+  title            String
+  description      String?         @db.Text
+  assignedToUserId String?         @db.Char(36)
+  resolutionNotes  String?         @db.Text
+  resolvedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  tenant         Tenant @relation(fields: [tenantId], references: [id])
+  assignedToUser User?  @relation("PendenciaAssignedUser", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([entity])
+  @@index([entityId])
+  @@index([status])
+  @@index([assignedToUserId])
 }
 
 model ProjectComment {
@@ -1541,6 +1608,7 @@ model Activity {
   targetEnrollmentId  String?      @db.Char(36)
   actionTypeId        String       @db.Char(36)
   goalId              String?      @db.Char(36)
+  etapaId             String?      @db.Char(36)
   title               String
   description         String?      @db.Text
   pedagogicalPlanHtml String?      @db.Text
@@ -1562,6 +1630,7 @@ model Activity {
   targetEnrollment     ProjectEnrollment?                 @relation(fields: [targetEnrollmentId], references: [id])
   actionType           ActivityType                       @relation(fields: [actionTypeId], references: [id])
   goal                 Goal?                              @relation(fields: [goalId], references: [id])
+  etapa                Etapa?                             @relation(fields: [etapaId], references: [id])
   attendances          MeetingAttendance[]
   peopleGroups         ActivityPeopleGroup[]
   occurrences          Meeting[]
@@ -1575,6 +1644,7 @@ model Activity {
   @@index([targetEnrollmentId])
   @@index([actionTypeId])
   @@index([goalId])
+  @@index([etapaId])
   @@index([status])
   @@index([plannedStartAt])
   @@map("ProjectAction")
@@ -1718,16 +1788,17 @@ model ActionOccurrencePeopleGroup {
 /// (demanda externa, meetingId nulo). Ciclo de status e avanco-so (ver
 /// assertOccurrenceStatusTransition no service) - nao ha regressao.
 model Occurrence {
-  id           String               @id @default(uuid()) @db.Char(36)
-  tenantId     String               @db.Char(36)
-  meetingId    String?              @db.Char(36)
-  caseId       String?              @db.Char(36)
-  title        String
-  description  String?              @db.Text
-  status       OccurrenceCaseStatus @default(REGISTRADA)
-  outcomeNotes String?              @db.Text
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
+  id                      String               @id @default(uuid()) @db.Char(36)
+  tenantId                String               @db.Char(36)
+  meetingId               String?              @db.Char(36)
+  caseId                  String?              @db.Char(36)
+  title                   String
+  description             String?              @db.Text
+  status                  OccurrenceCaseStatus @default(REGISTRADA)
+  outcomeNotes            String?              @db.Text
+  requiresSocialAttention Boolean              @default(false)
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
 
   tenant      Tenant             @relation(fields: [tenantId], references: [id])
   meeting     Meeting?           @relation(fields: [meetingId], references: [id])
@@ -2089,14 +2160,15 @@ enum CaseStatus {
 /// Attendance, nunca por FK propria (decisao de 2026-11-25, evita duas
 /// fontes de verdade que podem discordar).
 model Case {
-  id           String     @id @default(uuid()) @db.Char(36)
-  tenantId     String     @db.Char(36)
-  title        String
-  summary      String?    @db.Text
-  status       CaseStatus @default(ABERTO)
-  closingNotes String?    @db.Text
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  id                      String     @id @default(uuid()) @db.Char(36)
+  tenantId                String     @db.Char(36)
+  title                   String
+  summary                 String?    @db.Text
+  status                  CaseStatus @default(ABERTO)
+  closingNotes            String?    @db.Text
+  requiresSocialAttention Boolean    @default(false)
+  createdAt               DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
 
   tenant      Tenant       @relation(fields: [tenantId], references: [id])
   people      CasePeople[]

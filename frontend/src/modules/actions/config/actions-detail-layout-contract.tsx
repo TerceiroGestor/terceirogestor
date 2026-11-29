@@ -32,9 +32,11 @@ import { ActionParticipantsSection } from "@/modules/actions/features/manage/ui/
 import { ActionTeamSection } from "@/modules/actions/features/manage/ui/action-team-section";
 import {
   getProject,
+  listProjectEtapas,
   listProjectGoals,
   listProjectPeopleGroups,
   listProjects,
+  type ApiEtapa,
   type ApiGoal,
   type ApiProject,
   type ApiProjectPeopleGroup,
@@ -113,6 +115,7 @@ export type ActivityDetailDraft = {
   status: ActionStatus;
   peopleGroupIds: string[];
   goalId: string;
+  etapaId: string;
   description: string;
   plannedStartAt: string;
   plannedEndAt: string;
@@ -138,6 +141,7 @@ function ActivityDetailMain({
   const [actionTypes, setActionTypes] = React.useState<ApiActivityType[]>([]);
   const [peopleGroups, setPeopleGroups] = React.useState<ApiProjectPeopleGroup[]>([]);
   const [goals, setGoals] = React.useState<ApiGoal[]>([]);
+  const [etapas, setEtapas] = React.useState<ApiEtapa[]>([]);
   const [projectName, setProjectName] = React.useState<string | null>(null);
   const [projects, setProjects] = React.useState<ApiProject[]>([]);
   const projectId = action?.projectId ?? contextProjectId;
@@ -161,22 +165,26 @@ function ActivityDetailMain({
     if (!token || !projectId) {
       setPeopleGroups([]);
       setGoals([]);
+      setEtapas([]);
       setProjectName(null);
       return;
     }
     Promise.all([
       listProjectPeopleGroups(token, projectId, { participationKind: "PARTICIPANT" }),
       listProjectGoals(token, projectId),
+      listProjectEtapas(token, projectId),
       getProject(token, projectId),
     ])
-      .then(([nextPeopleGroups, nextGoals, project]) => {
+      .then(([nextPeopleGroups, nextGoals, nextEtapas, project]) => {
         setPeopleGroups(nextPeopleGroups);
         setGoals(nextGoals);
+        setEtapas(nextEtapas);
         setProjectName(project.name);
       })
       .catch(() => {
         setPeopleGroups([]);
         setGoals([]);
+        setEtapas([]);
         setProjectName(null);
       });
   }, [token, projectId]);
@@ -268,7 +276,7 @@ function ActivityDetailMain({
 
       <div className="mt-6 space-y-4">
         <DetailSectionHeading title="Direcionamento" />
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className="grid gap-6 xl:grid-cols-3">
           <DetailSectionField label="Grupos">
             {/* Disponível em todo tipo de Oficina (revisão da estrutura de
                 Projetos, 2026-11-24) - adicionar um Grupo aqui já vincula
@@ -310,6 +318,30 @@ function ActivityDetailMain({
                 {goals.map((goal) => (
                   <SelectItem key={goal.id} value={goal.id}>
                     {goal.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </DetailSectionField>
+
+          <DetailSectionField label="Etapa">
+            <Select
+              value={draft.etapaId || NONE_VALUE}
+              onValueChange={(next) => {
+                const nextValue = next === NONE_VALUE ? "" : next;
+                setDraft((previous) => ({ ...previous, etapaId: nextValue }));
+                onCommitField("etapaId", nextValue);
+              }}
+              disabled={readOnly}
+            >
+              <SelectTrigger className={DETAIL_LINE_INPUT_CLASS_NAME}>
+                <SelectValue placeholder="Sem etapa vinculada" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE_VALUE}>Sem etapa vinculada</SelectItem>
+                {etapas.map((etapa) => (
+                  <SelectItem key={etapa.id} value={etapa.id}>
+                    {etapa.name}
                   </SelectItem>
                 ))}
               </SelectContent>

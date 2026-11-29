@@ -85,6 +85,7 @@ export async function listProjectActionPeopleParticipations(
   params?: {
     q?: string;
     role?: string;
+    participationKind?: string;
     page?: number;
     limit?: number;
   },

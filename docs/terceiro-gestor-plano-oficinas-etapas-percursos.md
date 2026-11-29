@@ -382,7 +382,7 @@ abas Equipe/Metas/Financiamento (Projeto) e Participantes/Responsáveis
 (Encontro); botão "Adicionar responsável" alinhado ao padrão `Novo`.
 Evidência completa em `PLAN.md`.
 
-### Fase 1 — Padrão único de vínculo de Equipe (Projeto/Oficina/Encontro)
+### Fase 1 — Padrão único de vínculo de Equipe (Projeto/Oficina/Encontro) — `[x]` concluída (2026-11-29)
 
 - Investigar e corrigir o bug de duplicação na aba Equipe da Oficina
   (seção 2.2, ponto 3) — confirmar a causa raiz antes de propor o fix.
@@ -397,6 +397,30 @@ Evidência completa em `PLAN.md`.
   papel/vínculo de uma pessoa já adicionada.
 - **Esforço:** médio. **Risco:** médio (teste de aceite objetivo).
   **Depende de:** nada.
+- **Implementação:** a causa raiz confirmada em código foi o inverso da
+  hipótese original — `listProjectActionPeopleParticipations` (aba
+  Equipe) não filtrava por `participationKind`, então Participantes
+  vazavam pra Equipe (Participantes→Equipe já era estrito, sem bug).
+  Corrigido com um filtro `participationKind` novo na DTO/`where`
+  (default explícito `"TEAM"` no loader da aba). Junto, as 3 checagens
+  de deduplicação de `ProjectActionPeopleParticipation`
+  (`createProjectActionPeopleParticipation`, `ensurePersonOnActivityTeam`,
+  fan-out de Grupo em `syncParticipantPeopleGroupScope`) passaram a
+  incluir `participationKind` no `where`/`activeKey` — sem essa
+  correção, um TEAM com papel "Participante" colidia (bloqueava) com
+  um Participante de verdade. Componente novo
+  `TeamMemberPickerDialog` (`frontend/.../team-member-picker-dialog.tsx`,
+  substitui `meeting-team-picker-dialog.tsx`, removido): 2 abas
+  (Equipe do Projeto primeiro, busca livre em segundo), mesmo
+  `onConfirm(personIds, role)` de sempre — usado nos 3 pontos exatos
+  do plano. Adicionar alguém à Equipe da Oficina agora também garante
+  (`ensurePersonOnProjectTeam`) que a pessoa é Equipe do Projeto,
+  mesma cadeia que o Encontro já fazia. `ProjectTeamParticipation`
+  ganhou filtro por Grupo (`peopleGroupId` na listagem, via
+  `person.peopleGroupParticipations`) e um endpoint novo de trocar
+  papel (`PATCH .../team-participations/:id`, com a mesma checagem de
+  colisão do `create`) — antes só dava pra encerrar e readicionar.
+  Evidência completa em `PLAN.md`.
 
 ### Fase 2 — Participantes: decidir e implementar o modelo de vínculo por Grupo
 
@@ -497,7 +521,7 @@ Evidência completa em `PLAN.md`.
 - **Esforço:** médio. **Risco:** baixo (módulo novo, aditivo).
   **Depende de:** Fase 6, decisão 11.
 
-### Fase 8 — Etapa
+### Fase 8 — Etapa — `[x]` concluída (2026-11-29)
 
 - Schema: novo model `Etapa` (tenant, projectId, nome, startsAt,
   endsAt — sem eixo, que ficou com o Percurso). `Activity.etapaId`
@@ -506,8 +530,21 @@ Evidência completa em `PLAN.md`.
 - Frontend: aba "Etapas" no Detail do Projeto; campo "Etapa" opcional
   no form de Oficina.
 - **Esforço:** baixo-médio. **Risco:** baixo. **Depende de:** decisão 6.
+- **Implementação:** decisão 6 confirmada com o usuário antes de
+  implementar (Etapa e Meta são conceitos distintos). CRUD de `Etapa`
+  em `project-structure.service.ts`/`.controller.ts`, byte a byte no
+  mesmo padrão de `Goal` (hard delete bloqueado por contagem de
+  `Activity.etapaId` vinculada, mesmas permissões `project-structure.*`,
+  `ensureValidPeriod` reaproveitado pra validar `startsAt`/`endsAt`).
+  `Activity.etapaId` passa pela mesma checagem de pertencimento ao
+  projeto que `goalId` já tem (`ensureEtapaBelongsToProject`), incluindo
+  rejeitar uma Etapa de outro Projeto. Frontend: `ProjectEtapasSection`
+  (aba nova "Etapas" no Detail do Projeto, mesmo padrão autocontido de
+  `ProjectGoalsSection`) e um terceiro `Select` ("Etapa") no form da
+  Oficina, ao lado de "Meta" (grid de 2 pra 3 colunas). Evidência
+  completa em `PLAN.md`.
 
-### Fase 9 — Bloqueio/alerta de faixa etária na entrada do Grupo
+### Fase 9 — Bloqueio/alerta de faixa etária na entrada do Grupo — `[x]` concluída (2026-11-29)
 
 - Backend: validação em `people-groups.service.ts` comparando
   `Person.birthDate` com `PeopleGroup.ageMin`/`ageMax`.
@@ -516,6 +553,28 @@ Evidência completa em `PLAN.md`.
 - **Esforço:** baixo. **Risco:** médio — dado real de seed/produção
   pode já violar a regra; rodar relatório de violações antes de ativar
   o bloqueio. **Depende de:** decisão 2.
+- **Implementação:** escopo é só a entrada (criação de
+  `PeopleGroupParticipation`) — bloqueio de verdade (`400`), não aviso;
+  o caso da decisão 2 (pessoa já dentro que faz aniversário e sai da
+  faixa) continua de fora, sem bloqueio retroativo, igual a decisão já
+  recomendava ("manter o acesso ativo até a equipe decidir") — só
+  passa a valer quando a Fase 16 (Pendências) existir pra gerar o
+  alerta, não nesta fase. Nova função pura `calculateAge`
+  (`backend/src/core/utils/age.ts`, com spec próprio, mesma lógica do
+  `getAgeFromBirthDate` que já existia só no frontend) e
+  `assertPersonFitsAgeRange` em `people-groups.service.ts`, chamada em
+  `createPeopleGroupParticipation` antes de criar o vínculo — só roda
+  quando o Grupos tem `ageMin`/`ageMax` definido **e** a pessoa tem
+  `birthDate` preenchido; qualquer um dos dois ausente deixa passar
+  sem checar. Idade calculada na data de entrada (`startsAt`
+  resolvido), não necessariamente "hoje", pra cobrir entrada
+  retroativa. Relatório de risco (recomendado pelo próprio plano)
+  rodado contra o banco de dev real antes de fechar a fase: **85 de
+  379 participações ativas com `birthDate`** já violam a faixa do
+  Grupos a que pertencem — confirma o risco descrito, mas não é um
+  problema porque a validação só se aplica a entradas **novas**, nunca
+  retroativamente às 85 já existentes (nenhuma migration/backfill
+  tocou dado existente). Evidência completa em `PLAN.md`.
 
 ### Fase 10 — Sala + elegibilidade por Encontro + conflitos (bloqueio e aviso)
 

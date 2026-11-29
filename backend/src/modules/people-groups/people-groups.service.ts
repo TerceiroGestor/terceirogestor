@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { calculateAge } from '../../core/utils/age';
 import {
   buildPaginationMeta,
   resolvePagination,
@@ -36,6 +37,32 @@ function ensureValidAgeRange(params: {
 
 function buildActiveParticipationKey(peopleGroupId: string, personId: string) {
   return `${peopleGroupId}:${personId}`;
+}
+
+/// Fase 9 (plano Oficinas/Percursos): bloqueio na entrada do Grupo, nao
+/// re-checado depois (decisao 2: quem ja esta dentro so vira pendencia
+/// quando a Fase 16 existir, nao se auto-bloqueia ao fazer aniversario).
+function assertPersonFitsAgeRange(params: {
+  groupName: string;
+  ageMin: number | null;
+  ageMax: number | null;
+  birthDate: Date | null;
+  atDate: Date;
+}) {
+  if (params.ageMin === null && params.ageMax === null) return;
+  if (!params.birthDate) return;
+
+  const age = calculateAge(params.birthDate, params.atDate);
+  if (params.ageMin !== null && age < params.ageMin) {
+    throw new BadRequestException(
+      `Pessoa tem ${age} anos; o Grupos "${params.groupName}" exige no minimo ${params.ageMin}.`,
+    );
+  }
+  if (params.ageMax !== null && age > params.ageMax) {
+    throw new BadRequestException(
+      `Pessoa tem ${age} anos; o Grupos "${params.groupName}" exige no maximo ${params.ageMax}.`,
+    );
+  }
 }
 
 function normalizeTags(tags?: string[] | null) {
@@ -414,7 +441,10 @@ export class PeopleGroupsService {
     peopleGroupId: string,
     dto: CreatePeopleGroupParticipationDto,
   ) {
-    await this.assertPeopleGroupExists(tenantId, peopleGroupId);
+    const peopleGroup = await this.assertPeopleGroupExists(
+      tenantId,
+      peopleGroupId,
+    );
 
     const personId = (dto.personId ?? '').trim();
     if (!personId) {
@@ -423,7 +453,7 @@ export class PeopleGroupsService {
 
     const person = await this.prisma.person.findFirst({
       where: { id: personId, tenantId },
-      select: { id: true },
+      select: { id: true, birthDate: true },
     });
     if (!person) throw new NotFoundException('Pessoa nao encontrada');
 
@@ -438,6 +468,15 @@ export class PeopleGroupsService {
       throw new BadRequestException('A pessoa ja participa deste Grupos');
     }
 
+    const startsAt = dto.startsAt ? new Date(dto.startsAt) : new Date();
+    assertPersonFitsAgeRange({
+      groupName: peopleGroup.name,
+      ageMin: peopleGroup.ageMin,
+      ageMax: peopleGroup.ageMax,
+      birthDate: person.birthDate,
+      atDate: startsAt,
+    });
+
     return this.prisma.peopleGroupParticipation.create({
       data: {
         tenantId,
@@ -445,7 +484,7 @@ export class PeopleGroupsService {
         personId,
         activeKey,
         isActive: true,
-        startsAt: dto.startsAt ? new Date(dto.startsAt) : new Date(),
+        startsAt,
         internalNotes: dto.internalNotes?.trim()
           ? dto.internalNotes.trim()
           : null,
@@ -549,7 +588,7 @@ export class PeopleGroupsService {
   ) {
     const peopleGroup = await this.prisma.peopleGroup.findFirst({
       where: { id: peopleGroupId, tenantId },
-      select: { id: true },
+      select: { id: true, name: true, ageMin: true, ageMax: true },
     });
     if (!peopleGroup)
       throw new NotFoundException('Grupos nao encontrado');

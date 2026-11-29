@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../../core/auth/guards/jwt-auth.guard';
 import type { JwtUser } from '../../core/auth/strategies/jwt.strategy';
 import { Permissions } from '../../core/authorization/permissions.decorator';
 import { PermissionsGuard } from '../../core/authorization/permissions.guard';
+import { CreateEtapaDto } from './dto/create-etapa.dto';
 import { CreateGoalDto } from './dto/create-goal.dto';
 import { CreateProjectEnrollmentDto } from './dto/create-project-enrollment.dto';
 import { CreateProjectFundingSourceDto } from './dto/create-project-funding-source.dto';
@@ -24,10 +25,13 @@ import { EndProjectTeamParticipationDto } from './dto/end-project-team-participa
 import { ListEligibleProjectPeopleQueryDto } from './dto/list-eligible-project-people-query.dto';
 import { ListProjectEnrollmentsQueryDto } from './dto/list-project-enrollments-query.dto';
 import { ListProjectPeopleGroupsQueryDto } from './dto/list-project-people-groups-query.dto';
+import { ListProjectTeamParticipationsQueryDto } from './dto/list-project-team-participations-query.dto';
 import { SyncPeopleGroupEnrollmentsDto } from './dto/sync-people-group-enrollments.dto';
+import { UpdateEtapaDto } from './dto/update-etapa.dto';
 import { UpdateGoalDto } from './dto/update-goal.dto';
 import { UpdateProjectEnrollmentDto } from './dto/update-project-enrollment.dto';
 import { UpdateProjectFundingSourceDto } from './dto/update-project-funding-source.dto';
+import { UpdateProjectTeamParticipationDto } from './dto/update-project-team-participation.dto';
 import { ProjectStructureService } from './project-structure.service';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -161,13 +165,54 @@ export class ProjectStructureController {
     return this.service.deleteGoal(user.tenantId, projectId, goalId);
   }
 
+  @Get(':projectId/etapas')
+  @Permissions('project-structure.read')
+  async listEtapas(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+  ) {
+    return this.service.listEtapas(user.tenantId, projectId);
+  }
+
+  @Post(':projectId/etapas')
+  @Permissions('project-structure.create')
+  async createEtapa(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Body() dto: CreateEtapaDto,
+  ) {
+    return this.service.createEtapa(user.tenantId, projectId, dto);
+  }
+
+  @Patch(':projectId/etapas/:etapaId')
+  @Permissions('project-structure.update')
+  async updateEtapa(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Param('etapaId', new ParseUUIDPipe({ version: '4' })) etapaId: string,
+    @Body() dto: UpdateEtapaDto,
+  ) {
+    return this.service.updateEtapa(user.tenantId, projectId, etapaId, dto);
+  }
+
+  @Delete(':projectId/etapas/:etapaId')
+  @Permissions('project-structure.delete')
+  async deleteEtapa(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Param('etapaId', new ParseUUIDPipe({ version: '4' })) etapaId: string,
+  ) {
+    return this.service.deleteEtapa(user.tenantId, projectId, etapaId);
+  }
+
   @Get(':projectId/team-participations')
   @Permissions('project-structure.read')
   async listTeamParticipations(
     @CurrentUser() user: JwtUser,
     @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Query() query: ListProjectTeamParticipationsQueryDto,
   ) {
-    return this.service.listTeamParticipations(user.tenantId, projectId);
+    return this.service.listTeamParticipations(user.tenantId, projectId, query);
   }
 
   @Post(':projectId/team-participations')
@@ -178,6 +223,23 @@ export class ProjectStructureController {
     @Body() dto: CreateProjectTeamParticipationDto,
   ) {
     return this.service.createTeamParticipation(user.tenantId, projectId, dto);
+  }
+
+  @Patch(':projectId/team-participations/:participationId')
+  @Permissions('project-structure.update')
+  async updateTeamParticipation(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Param('participationId', new ParseUUIDPipe({ version: '4' }))
+    participationId: string,
+    @Body() dto: UpdateProjectTeamParticipationDto,
+  ) {
+    return this.service.updateTeamParticipation(
+      user.tenantId,
+      projectId,
+      participationId,
+      dto,
+    );
   }
 
   @Patch(':projectId/team-participations/:participationId/end')

@@ -29,6 +29,7 @@ import {
   type ActionsDetailLayoutContext,
 } from "@/modules/actions/config/actions-detail-layout-contract";
 import { ActionPeopleParticipationPickerDialog } from "@/modules/actions/features/manage/ui/action-people-participation-picker-dialog";
+import { TeamMemberPickerDialog } from "@/modules/actions/features/manage/ui/team-member-picker-dialog";
 import { getTenantSlugFromPath, withTenantPath } from "@/lib/tenant-path";
 import { createRestDataProvider } from "@/web-client/data-provider";
 import { DetailShellEngine } from "@/web-client/detail/DetailShellEngine";
@@ -50,6 +51,7 @@ export function buildDraft(action?: ApiActivity | null): ActivityDetailDraft {
     status: action?.status ?? "PLANNED",
     peopleGroupIds: action?.peopleGroupIds ?? [],
     goalId: action?.goalId ?? "",
+    etapaId: action?.etapaId ?? "",
     description: action?.description ?? "",
     plannedStartAt: action?.plannedStartAt?.slice(0, 10) ?? "",
     plannedEndAt: action?.plannedEndAt?.slice(0, 10) ?? "",
@@ -66,6 +68,7 @@ export function normalizeDraft(draft: ActivityDetailDraft): ActivityDetailDraft 
     status: draft.status,
     peopleGroupIds: draft.peopleGroupIds ?? [],
     goalId: draft.goalId ?? "",
+    etapaId: draft.etapaId ?? "",
     description: draft.description.trim(),
     plannedStartAt: draft.plannedStartAt ?? "",
     plannedEndAt: draft.plannedEndAt ?? "",
@@ -138,6 +141,7 @@ export function ActionDetailEngineClientPage() {
         status: normalized.status,
         peopleGroupIds: normalized.peopleGroupIds,
         goalId: normalized.goalId || null,
+        etapaId: normalized.etapaId || null,
         description: normalized.description || null,
         plannedStartAt: normalized.plannedStartAt || null,
         plannedEndAt: normalized.plannedEndAt || null,
@@ -176,6 +180,7 @@ export function ActionDetailEngineClientPage() {
     if (!token || !projectId || !id || !canRead) return;
     try {
       const people = await listProjectActionPeopleParticipations(token, projectId, id, {
+        participationKind: "TEAM",
         page: 1,
         limit: 200,
       });
@@ -316,26 +321,30 @@ export function ActionDetailEngineClientPage() {
   }, [applyLoadedAction, id, projectId, toast, token]);
 
   const handleAddTeamParticipation = React.useCallback(
-    async (params: {
-      enrollment: import("@/modules/projects/api").ApiProjectEnrollment;
-      role: import("@/modules/actions/api").ActionPeopleParticipationRole;
-    }) => {
+    async (
+      personIds: string[],
+      role: import("@/modules/actions/api").ActionPeopleParticipationRole,
+    ) => {
       if (!token || !projectId) return;
-      try {
-        await createProjectActionPeopleParticipation(token, projectId, id, {
-          personId: params.enrollment.person.id,
-          enrollmentId: params.enrollment.id,
-          role: params.role,
-        });
-        toast({ title: "Pessoa adicionada" });
-        await loadTeamParticipations();
-      } catch (error) {
-        const message =
-          error && typeof error === "object" && "message" in error
-            ? String((error as { message?: string }).message)
-            : "Falha ao adicionar pessoa.";
-        toast({ variant: "destructive", title: "Falha ao adicionar", description: message });
+      let created = 0;
+      let skipped = 0;
+      for (const personId of personIds) {
+        try {
+          await createProjectActionPeopleParticipation(token, projectId, id, {
+            personId,
+            role,
+            participationKind: "TEAM",
+          });
+          created += 1;
+        } catch {
+          skipped += 1;
+        }
       }
+      toast({
+        title: "Equipe atualizada",
+        description: `${created} pessoa(s) adicionada(s)${skipped ? `, ${skipped} nao puderam ser adicionadas` : ""}.`,
+      });
+      await loadTeamParticipations();
     },
     [id, loadTeamParticipations, projectId, toast, token],
   );
@@ -483,13 +492,14 @@ export function ActionDetailEngineClientPage() {
         readOnly={!canEdit}
         onClose={() => router.push(closeHref)}
       />
-      <ActionPeopleParticipationPickerDialog
+      <TeamMemberPickerDialog
         open={teamPickerOpen}
         onOpenChange={setTeamPickerOpen}
-        token={token ?? ""}
         projectId={projectId}
-        actionId={id}
-        onPick={(params) => void handleAddTeamParticipation(params)}
+        excludePersonIds={reportPeopleRows.map((row) => row.person.id)}
+        maxSelectable={50}
+        title="Adicionar à equipe da oficina"
+        onConfirm={(personIds, role) => handleAddTeamParticipation(personIds, role)}
       />
       <ActionPeopleParticipationPickerDialog
         open={participantPickerOpen}

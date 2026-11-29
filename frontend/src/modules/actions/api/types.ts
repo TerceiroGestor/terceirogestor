@@ -39,6 +39,7 @@ export type ApiActivity = {
   targetEnrollmentId: string | null;
   actionTypeId: string;
   goalId: string | null;
+  etapaId: string | null;
   title: string;
   description: string | null;
   pedagogicalPlanHtml: string | null;
@@ -143,6 +144,7 @@ export type ActivityInput = {
   peopleGroupIds?: string[];
   targetEnrollmentId?: string | null;
   goalId?: string | null;
+  etapaId?: string | null;
   plannedStartAt?: string | null;
   plannedEndAt?: string | null;
   executedStartAt?: string | null;

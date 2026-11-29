@@ -16,7 +16,7 @@ import {
 import { ACTION_PEOPLE_PARTICIPATION_ROLE_LABELS } from "@/modules/actions/shared/domain/actions.constants";
 import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
 import { ListView } from "@/web-client/views/ListView";
-import { MeetingTeamPickerDialog } from "./meeting-team-picker-dialog";
+import { TeamMemberPickerDialog } from "./team-member-picker-dialog";
 
 const MEETING_TEAM_MAX = 10;
 
@@ -220,10 +220,13 @@ export function MeetingResponsiblesSection({
         />
       )}
 
-      <MeetingTeamPickerDialog
+      <TeamMemberPickerDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}
+        projectId={projectId}
+        excludePersonIds={rows.map((row) => row.person.id)}
         maxSelectable={Math.max(0, MEETING_TEAM_MAX - rows.length)}
+        title="Adicionar responsável pelo encontro"
         onConfirm={handleConfirmAdd}
       />
     </div>

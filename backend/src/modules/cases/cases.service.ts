@@ -11,6 +11,7 @@ import {
   resolvePagination,
 } from '../../core/utils/pagination';
 import { normalizeString } from '../../core/utils/strings';
+import { PendenciasService } from '../pendencias/pendencias.service';
 import { AddCasePersonDto } from './dto/add-case-person.dto';
 import { CreateCaseDto } from './dto/create-case.dto';
 import { ListCasesQueryDto } from './dto/list-cases-query.dto';
@@ -60,7 +61,10 @@ export function buildCaseWhere({
 
 @Injectable()
 export class CasesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pendencias: PendenciasService,
+  ) {}
 
   async list(user: JwtUser, query: ListCasesQueryDto) {
     const { page, limit, skip, take, isAll } = resolvePagination({
@@ -153,8 +157,18 @@ export class CasesService {
         summary: dto.summary?.trim() ? dto.summary.trim() : null,
         status,
         closingNotes: dto.closingNotes?.trim() ? dto.closingNotes.trim() : null,
+        requiresSocialAttention: dto.requiresSocialAttention ?? false,
       },
     });
+
+    if (created.requiresSocialAttention) {
+      await this.pendencias.createFromTrigger(user.tenantId, {
+        tipo: 'OCORRENCIA_REQUER_ATENCAO_SOCIAL',
+        entity: 'Case',
+        entityId: created.id,
+        title: `Caso "${created.title}" marcado para atencao social`,
+      });
+    }
 
     return this.get(user, created.id);
   }
@@ -184,8 +198,18 @@ export class CasesService {
               ? dto.closingNotes.trim()
               : null
             : undefined,
+        requiresSocialAttention: dto.requiresSocialAttention,
       },
     });
+
+    if (dto.requiresSocialAttention) {
+      await this.pendencias.createFromTrigger(user.tenantId, {
+        tipo: 'OCORRENCIA_REQUER_ATENCAO_SOCIAL',
+        entity: 'Case',
+        entityId: caseId,
+        title: `Caso "${dto.title?.trim() || existing.title}" marcado para atencao social`,
+      });
+    }
 
     return this.get(user, caseId);
   }

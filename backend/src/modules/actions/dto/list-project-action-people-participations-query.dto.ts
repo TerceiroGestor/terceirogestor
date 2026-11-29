@@ -1,6 +1,9 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
-import { ActionPeopleParticipationRole } from '../../../generated/prisma';
+import {
+  ActionPeopleParticipationRole,
+  ParticipationKind,
+} from '../../../generated/prisma';
 
 export class ListProjectActionPeopleParticipationsQueryDto {
   @IsOptional()
@@ -10,6 +13,10 @@ export class ListProjectActionPeopleParticipationsQueryDto {
   @IsOptional()
   @IsEnum(ActionPeopleParticipationRole)
   role?: ActionPeopleParticipationRole;
+
+  @IsOptional()
+  @IsEnum(ParticipationKind)
+  participationKind?: ParticipationKind;
 
   @IsOptional()
   @Transform(({ value }) => (value !== undefined ? Number(value) : undefined))
