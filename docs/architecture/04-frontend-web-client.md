@@ -155,6 +155,14 @@ Tudo que compõe a tela de Detail de um módulo (`headSlot`/`detailSlot`/
   de `window` (`detail:media-autosave-suspension-change`) pra um upload
   de mídia pausar o autosave no meio de uma edição sem o hook precisar
   saber de upload.
+- `useLazyTabCount.ts` (2026-11-29) — contagem eager pra aba "autocontida"
+  (seção que busca o próprio dado, sem acoplar ao engine). Sem isso o
+  badge da aba fica em branco até a aba ser aberta pelo menos uma vez,
+  porque `DetailTabsRenderer`/Radix Tabs só monta o conteúdo da aba
+  ativa. Usado pelos 3 engines que têm aba autocontida hoje: Projeto
+  (Equipe/Metas/Financiamento), Atividade (Encontros), Encontro
+  (Participantes/Responsáveis) — ver `docs/canonical-web-client-standard.md`
+  §"Contagem nas abas".
 
 **Como um módulo se conecta:** uma `*-detail-layout-contract.tsx`
 exporta um `DetailLayoutConfig<TContext>` (header/main/side/

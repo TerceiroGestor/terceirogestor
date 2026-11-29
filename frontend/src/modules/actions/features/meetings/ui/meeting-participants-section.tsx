@@ -4,14 +4,8 @@ import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
 import { getTenantSlugFromPath } from "@/lib/tenant-path";
 import {
@@ -20,28 +14,75 @@ import {
   type AttendanceStatus,
   type MeetingAttendancesListItem,
 } from "@/modules/actions/api";
-import { ATTENDANCE_STATUS_OPTIONS } from "@/modules/actions/shared/domain/actions.constants";
 import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
 import { ListView } from "@/web-client/views/ListView";
 
 /**
- * Presença + avaliação de um único Encontro, agora na tela de Detail
- * (ponto 2 da revisão de Projetos, 2026-11-21) - mesmos 2 endpoints de
- * sempre (listMeetingAttendances/upsertMeetingAttendances), só trocando
- * a tabela manual (<table> cru, sem avatar) pelo ListView padrão, igual
- * às abas Participantes/Qualidade da Oficina.
+ * Presença de um único Encontro, na tela de Detail. Fase 3 do plano de
+ * Oficinas/Percursos (2026-11-29): checkbox (marcado = presente) +
+ * "selecionar todos" no cabeçalho, em vez do Select de 3 opções antigo.
+ * A avaliação (nota 1-5 + observação) saiu desta tela de propósito -
+ * volta como aba própria quando a avaliação por Percurso existir (Fase 7
+ * do mesmo plano); os campos continuam no banco/API, só não são mais
+ * editados aqui.
  */
 type AttendanceDraftRow = {
-  status: AttendanceStatus;
+  present: boolean;
   notes: string;
-  qualityScore: string;
-  qualityNotes: string;
 };
+
+function resolveAttendanceStatus(
+  effective: Pick<AttendanceDraftRow, "present" | "notes">,
+): AttendanceStatus {
+  if (effective.present) return "PRESENT";
+  // Desmarcado sem justificativa = falta simples; com justificativa
+  // preenchida = falta justificada - reaproveita o EXCUSED que já existe,
+  // sem precisar de um status novo no banco.
+  return effective.notes.trim() ? "EXCUSED" : "ABSENT";
+}
 
 function resolveErrorMessage(err: unknown, fallback: string) {
   return err && typeof err === "object" && "message" in err
     ? String((err as { message?: string }).message)
     : fallback;
+}
+
+/**
+ * Campo de justificativa isolado num componente próprio, com estado local
+ * (nao controlado pelo `drafts` do pai a cada tecla). Commit só no blur -
+ * pedido explícito do usuário ("autosave deve ser feito ao sair do
+ * texto") e, de quebra, resolve o bug de perder foco a cada letra: como
+ * digitar não dispara `setDrafts` no componente pai, a tabela não
+ * recalcula `columns` (que depende de `drafts`) nem remonta a célula no
+ * meio da digitação.
+ */
+function JustificationInput({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: string;
+  disabled: boolean;
+  onCommit: (value: string) => void;
+}) {
+  const [draftValue, setDraftValue] = React.useState(value);
+
+  React.useEffect(() => {
+    setDraftValue(value);
+  }, [value]);
+
+  return (
+    <Input
+      value={draftValue}
+      onChange={(event) => setDraftValue(event.target.value)}
+      onBlur={() => {
+        if (draftValue !== value) onCommit(draftValue);
+      }}
+      disabled={disabled}
+      placeholder="Motivo da falta (opcional)"
+      className="h-8 text-xs"
+    />
+  );
 }
 
 export function MeetingParticipantsSection({
@@ -94,10 +135,8 @@ export function MeetingParticipantsSection({
   const getEffective = React.useCallback(
     (row: MeetingAttendancesListItem): AttendanceDraftRow =>
       drafts[row.enrollment.id] ?? {
-        status: row.attendance?.status ?? "PRESENT",
+        present: (row.attendance?.status ?? "PRESENT") === "PRESENT",
         notes: row.attendance?.notes ?? "",
-        qualityScore: row.attendance?.qualityScore != null ? String(row.attendance.qualityScore) : "",
-        qualityNotes: row.attendance?.qualityNotes ?? "",
       },
     [drafts],
   );
@@ -112,6 +151,27 @@ export function MeetingParticipantsSection({
     [getEffective],
   );
 
+  const handleToggleAll = React.useCallback(
+    (present: boolean) => {
+      setDrafts(() => {
+        const next: Record<string, AttendanceDraftRow> = {};
+        for (const row of rows) {
+          next[row.enrollment.id] = { present, notes: getEffective(row).notes };
+        }
+        return next;
+      });
+    },
+    [rows, getEffective],
+  );
+
+  const headerCheckedState = React.useMemo<boolean | "indeterminate">(() => {
+    if (rows.length === 0) return false;
+    const presentCount = rows.filter((row) => getEffective(row).present).length;
+    if (presentCount === rows.length) return true;
+    if (presentCount === 0) return false;
+    return "indeterminate";
+  }, [rows, getEffective]);
+
   const handleSave = React.useCallback(async () => {
     const entries = Object.entries(drafts);
     if (!entries.length) return;
@@ -119,10 +179,8 @@ export function MeetingParticipantsSection({
     try {
       const items = entries.map(([enrollmentId, draft]) => ({
         enrollmentId,
-        status: draft.status,
+        status: resolveAttendanceStatus(draft),
         notes: draft.notes.trim() ? draft.notes.trim() : null,
-        qualityScore: draft.qualityScore.trim() ? Number(draft.qualityScore) : null,
-        qualityNotes: draft.qualityNotes.trim() ? draft.qualityNotes.trim() : null,
       }));
       const result = await upsertMeetingAttendances(token, projectId, actionId, occurrenceId, items);
       toast({
@@ -167,96 +225,64 @@ export function MeetingParticipantsSection({
         },
       },
       {
-        id: "status",
-        header: "Presença",
-        accessorFn: (row) => getEffective(row).status,
+        id: "present",
+        header: () => (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              checked={headerCheckedState}
+              onCheckedChange={(checked) => handleToggleAll(checked === true)}
+              disabled={!canUpdate || saving || rows.length === 0}
+              aria-label="Marcar todos como presentes"
+            />
+            <span>Presença</span>
+          </div>
+        ),
+        accessorFn: (row) => getEffective(row).present,
         cell: ({ row }) => {
           const effective = getEffective(row.original);
           return (
-            <Select
-              value={effective.status}
-              onValueChange={(next) => updateDraft(row.original, { status: next as AttendanceStatus })}
+            <Checkbox
+              checked={effective.present}
+              onCheckedChange={(checked) =>
+                updateDraft(row.original, { present: checked === true })
+              }
               disabled={!canUpdate || saving}
-            >
-              <SelectTrigger className="h-8 w-[130px] text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ATTENDANCE_STATUS_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              aria-label={effective.present ? "Presente" : "Ausente"}
+            />
           );
         },
       },
       {
         id: "notes",
-        header: "Justificativa",
+        header: "Justificativa (se ausente)",
         accessorFn: (row) => getEffective(row).notes,
         cell: ({ row }) => {
           const effective = getEffective(row.original);
+          if (effective.present) {
+            return <span className="text-xs text-muted-foreground">—</span>;
+          }
           return (
-            <Input
+            <JustificationInput
+              key={row.original.enrollment.id}
               value={effective.notes}
-              onChange={(event) => updateDraft(row.original, { notes: event.target.value })}
               disabled={!canUpdate || saving}
-              placeholder={effective.status === "PRESENT" ? "—" : "Motivo da falta/justificativa"}
-              className="h-8 text-xs"
+              onCommit={(nextValue) => updateDraft(row.original, { notes: nextValue })}
             />
-          );
-        },
-      },
-      {
-        id: "qualityNotes",
-        header: "Observação",
-        accessorFn: (row) => getEffective(row).qualityNotes,
-        cell: ({ row }) => {
-          const effective = getEffective(row.original);
-          return (
-            <Input
-              value={effective.qualityNotes}
-              onChange={(event) => updateDraft(row.original, { qualityNotes: event.target.value })}
-              disabled={!canUpdate || saving}
-              placeholder="Observação"
-              className="h-8 text-xs"
-            />
-          );
-        },
-      },
-      {
-        id: "qualityScore",
-        header: "Avaliação",
-        accessorFn: (row) => getEffective(row).qualityScore,
-        cell: ({ row }) => {
-          const effective = getEffective(row.original);
-          return (
-            <Select
-              value={effective.qualityScore || "__none__"}
-              onValueChange={(next) =>
-                updateDraft(row.original, { qualityScore: next === "__none__" ? "" : next })
-              }
-              disabled={!canUpdate || saving}
-            >
-              <SelectTrigger className="h-8 w-[70px] text-xs">
-                <SelectValue placeholder="—" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__">—</SelectItem>
-                {[1, 2, 3, 4, 5].map((score) => (
-                  <SelectItem key={score} value={String(score)}>
-                    {score}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           );
         },
       },
     ],
-    [canUpdate, drafts, getEffective, saving, tenantSlug, updateDraft],
+    [
+      canUpdate,
+      drafts,
+      getEffective,
+      handleToggleAll,
+      headerCheckedState,
+      rows.length,
+      saving,
+      tenantSlug,
+      updateDraft,
+    ],
   );
 
   const changedCount = Object.keys(drafts).length;

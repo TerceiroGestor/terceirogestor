@@ -115,6 +115,8 @@ export function ActionCreateEngineClientPage() {
     attendanceSummaryRows: [],
     attendanceSummaryLoading: false,
     attendanceSummaryError: null,
+    occurrencesCount: 0,
+    onOccurrencesCountChange: () => undefined,
     auditVisibleCount: 24,
     onAuditVisibleCountChange: () => undefined,
   } satisfies ActionsDetailLayoutContext;

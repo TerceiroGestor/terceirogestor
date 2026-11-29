@@ -548,6 +548,7 @@ export type ActionOccurrencesSectionProps = {
   projectId: string;
   actionId: string;
   readOnly: boolean;
+  onCountChange?: (count: number) => void;
 };
 
 export function ActionOccurrencesSection({
@@ -555,6 +556,7 @@ export function ActionOccurrencesSection({
   projectId,
   actionId,
   readOnly,
+  onCountChange,
 }: ActionOccurrencesSectionProps) {
   const { toast } = useToast();
   const { confirm } = useConfirm();
@@ -634,6 +636,10 @@ export function ActionOccurrencesSection({
     void loadGroups();
     void loadTeamGroups();
   }, [loadOccurrences, loadGroups, loadTeamGroups]);
+
+  React.useEffect(() => {
+    onCountChange?.(occurrences.length);
+  }, [occurrences, onCountChange]);
 
   const buildOccurrenceSearchRecord = React.useCallback(
     (item: ApiMeeting) => ({

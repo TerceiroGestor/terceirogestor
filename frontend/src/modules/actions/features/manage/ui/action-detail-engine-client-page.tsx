@@ -14,10 +14,12 @@ import {
   endProjectActionPeopleParticipation,
   getActivity,
   listActionAttendanceSummary,
+  listMeetings,
   listProjectActionPeopleParticipations,
   updateActivity,
   type ApiActivity,
 } from "@/modules/actions/api";
+import { useLazyTabCount } from "@/web-client/detail/useLazyTabCount";
 import {
   ACTIONS_ROUTES,
   actionsDetailModuleDefinition,
@@ -110,6 +112,19 @@ export function ActionDetailEngineClientPage() {
   >([]);
   const [attendanceSummaryLoading, setAttendanceSummaryLoading] = React.useState(false);
   const [attendanceSummaryError, setAttendanceSummaryError] = React.useState<string | null>(null);
+  // Encontros é uma aba "autocontida" (busca os próprios dados dentro da
+  // própria seção, sem acoplar ao engine) - sem isso, o contador só
+  // apareceria depois de abrir a aba pelo menos uma vez. Ver `useLazyTabCount`.
+  const [occurrencesCount, reportOccurrencesCount] = useLazyTabCount(
+    React.useCallback(
+      () =>
+        listMeetings(token ?? "", projectId, id, { limit: 1 }).then(
+          (response) => response.pagination.total,
+        ),
+      [token, projectId, id],
+    ),
+    Boolean(token && projectId && id),
+  );
   const attendanceSummaryRequestIdRef = React.useRef(0);
   const attachmentInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -437,6 +452,8 @@ export function ActionDetailEngineClientPage() {
     onEndTeamParticipation: handleEndTeamParticipation,
     onOpenParticipantPicker: () => setParticipantPickerOpen(true),
     onRemoveParticipant: handleRemoveParticipant,
+    occurrencesCount,
+    onOccurrencesCountChange: reportOccurrencesCount,
     auditVisibleCount,
     onAuditVisibleCountChange: setAuditVisibleCount,
   } satisfies ActionsDetailLayoutContext;

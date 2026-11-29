@@ -4,6 +4,146 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Contador de aba "autocontida" — padrão `useLazyTabCount` (2026-11-29)
+
+Resolve a avaliação registrada mais cedo nesta mesma data (contador de
+aba "autocontida" só aparecia depois de abrir a aba). Causa raiz:
+`DetailTabsRenderer` (`frontend/src/web-client/detail/DetailLayoutSections.tsx:566-644`)
+calcula o badge de toda aba a cada render lendo do `context`, mas o
+*conteúdo* de cada aba só monta no DOM quando ela está ativa (Radix
+Tabs sem `forceMount`) — então uma aba "autocontida" (busca o próprio
+dado dentro do componente, decisão de 2026-11-21) nunca dispara seu
+fetch, e nunca reporta contagem, enquanto não for aberta pelo menos
+uma vez. Abas "acopladas" (dado buscado no engine, independente de
+aba) não têm esse problema.
+
+**Padrão novo, reutilizável em qualquer módulo:**
+`frontend/src/web-client/detail/useLazyTabCount.ts` — hook que recebe
+uma função `fetchCount` (memoizada com `useCallback`) e um `enabled`;
+busca a contagem uma vez, assim que o Detail monta (independente de
+aba ativa), e devolve `[count, reportCount]`. O engine passa `count`
+pro `context` (mesmo lugar de sempre) e troca o `set<Algo>Count` que o
+`onCountChange` da seção autocontida já chamava por `reportCount` — a
+seção em si não muda nada. Uma vez que a seção real reporta a
+contagem (aba aberta, dado de verdade carregado), esse valor fica
+travado como autoritativo e o fetch eager nunca mais sobrescreve.
+Documentado como convenção em
+`docs/canonical-web-client-standard.md` §"Contagem nas abas" e em
+`docs/architecture/04-frontend-web-client.md`.
+
+- **`projects-detail-engine-client-page.tsx`** — Equipe/Metas/
+  Financiamento: `fetchCount` = chamar o endpoint de lista existente
+  (sem paginação, `rows.length`) — são listas pequenas por natureza,
+  mesmo custo de abrir a aba.
+- **`action-detail-engine-client-page.tsx`** — Encontros:
+  `listMeetings(..., { limit: 1 })` + `response.pagination.total`, pra
+  não baixar até 200 linhas só pra saber a contagem.
+- **`meetings-detail-engine-client-page.tsx`** — Participantes
+  (`listMeetingAttendances(..., { limit: 1 })` + `pagination.total`) e
+  Responsáveis (`listMeetingTeamParticipations(...)`, lista pequena
+  sem paginação, `rows.length`).
+
+**Evidência:** frontend `tsc --noEmit` → 0 erros; `npm run build` →
+build limpo; `eslint` nos 4 arquivos tocados → 2 avisos genuínos de
+`react-hooks/exhaustive-deps` (deps novas do hook faltando nos
+`useMemo` de contexto) corrigidos adicionando as deps; depois disso,
+só as categorias já toleradas no projeto
+(`react-hooks/set-state-in-effect`, 11 ocorrências, nenhuma nova; 1
+`react-hooks/preserve-manual-memoization` pré-existente, não
+relacionado). Não testado manualmente no navegador.
+
+## Correções do teste manual da Fase 3 (2026-11-29)
+
+Dois achados do teste manual da Fase 3 (presença por checkbox), do
+plano de Oficinas/Percursos:
+
+- **Justificativa perdia o foco a cada letra digitada.** Causa raiz:
+  `columns` do `meeting-participants-section.tsx` é um `useMemo` que
+  dependia de `drafts`, e `drafts` mudava a cada tecla
+  (`onChange` chamava `updateDraft`/`setDrafts`). Como o `cell` de cada
+  coluna é passado pro `flexRender` do tanstack-table como uma função
+  comum, uma função nova a cada digitação faz o React tratar a célula
+  como um componente diferente e remonta o `<input>` — perdendo o foco.
+  **Correção:** campo de justificativa extraído pra um componente
+  próprio (`JustificationInput`), com estado local, comitando o valor
+  só no `onBlur` — exatamente o que foi pedido ("autosave deve ser
+  feito ao sair do texto") e que, de quebra, resolve o problema: como
+  digitar não dispara mais `setDrafts` no componente pai, a tabela não
+  recalcula `columns` nem remonta nada enquanto a pessoa ainda está
+  digitando.
+- **Aba "Encontros" da Oficina sem contador, e achado de que a Fase 0
+  não cobria essa aba.** Confirmado: a Fase 0 (`docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`)
+  só cobriu Equipe/Metas/Financiamento do Projeto e Participantes/
+  Responsáveis do Encontro — a aba "Encontros" da própria Oficina nunca
+  teve essa correção. Adicionado agora, mesmo padrão `onCountChange` já
+  usado nas outras 5 seções autocontidas da Fase 0:
+  `ActionOccurrencesSection` ganhou `onCountChange`; estado levantado em
+  `action-detail-engine-client-page.tsx`
+  (`occurrencesCount`/`onOccurrencesCountChange`); `badge` adicionado na
+  tabTemplate "occurrences" de `actions-detail-layout-contract.tsx`.
+  `action-create-engine-client-page.tsx` (contexto do modo "create")
+  também precisou dos 2 campos novos pra satisfazer o tipo
+  `ActionsDetailLayoutContext`, mesmo sem usar (aba não existe nesse
+  modo).
+- **"Nem o encontro está aparecendo de nenhuma forma"** — não
+  confirmado em código nesta rodada. Revisado `listMeetings`/
+  `listActionOccurrences` (sem filtro de status, `limit: 200`, nada
+  suspeito) e o fluxo de criação em lote
+  (`BulkScheduleOccurrencesDialog.handleConfirm` já chama `onCompleted()`
+  → `loadOccurrences()` depois de criar). Sem reproduzir, ainda em
+  aberto — ver pergunta feita ao usuário na conversa.
+
+**Evidência:** frontend `tsc --noEmit` → 0 erros (precisou também
+ajustar `action-create-engine-client-page.tsx` pros 2 campos novos do
+contexto); `npm run build` → build limpo; `eslint` nos 5 arquivos
+tocados → só a categoria já tolerada no projeto
+(`react-hooks/set-state-in-effect`, 9 ocorrências — incluindo 1 nova no
+`JustificationInput`, mesmo padrão já usado em todo o resto do arquivo
+— e 1 `@typescript-eslint/no-unused-vars` pré-existente, não
+introduzido por este diff). Não testado manualmente no navegador por
+mim (achados vieram do teste manual do usuário).
+
+## Fase 3 do plano de Oficinas/Percursos — presença por checkbox (2026-11-29)
+
+Fase 3 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5), já com os ajustes pedidos antes de implementar: checkbox
+(marcado = presente, desmarcado = ausente) + "selecionar todos" no
+cabeçalho da coluna; justificativa some quando a pessoa está presente,
+e é opcional quando ausente; avaliação (nota 1-5 + observação) saiu
+desta tela — fica pra uma aba própria no futuro, junto da avaliação por
+Percurso (Fase 7). Decisão confirmada com o usuário: o status
+`EXCUSED` (falta justificada) continua existindo no banco, só que
+derivado automaticamente — desmarcado sem justificativa grava `ABSENT`,
+desmarcado com justificativa preenchida grava `EXCUSED` — sem schema
+novo.
+
+- **Frontend:** `meeting-participants-section.tsx` reescrito —
+  `AttendanceDraftRow` agora é `{ present, notes }`; `resolveAttendanceStatus`
+  decide `PRESENT`/`ABSENT`/`EXCUSED` só na hora de salvar; coluna
+  "Presença" com `Checkbox` por linha + `Checkbox` no cabeçalho pra
+  marcar/desmarcar todos de uma vez (estado `indeterminate` quando
+  misto); coluna "Justificativa" só aparece editável quando a pessoa
+  está desmarcada, senão mostra "—"; colunas de avaliação (nota/
+  observação) removidas da UI. **Nenhuma mudança de backend/schema** —
+  mesmo endpoint `upsertMeetingAttendances`/`listMeetingAttendances` de
+  sempre, só parando de enviar `qualityScore`/`qualityNotes` (campos
+  continuam no banco pra quando ganharem tela própria).
+- **Confirmado nesta sessão, sem precisar de trabalho novo:** a foto
+  com link de perfil já existia (`PersonIdentityAvatarTrigger`, mesmo
+  componente das abas Equipe/Responsáveis); o `DailyAttendance`
+  derivado (base da futura "frequência mensal") já é resincronizado a
+  cada presença salva (`syncDailyAttendanceForPeopleDate`, chamado por
+  `upsertMeetingAttendances`), sem relação com esta mudança de UI.
+  Relatórios agregados (frequência por Oficina/projeto) ficam pra Fase
+  17 (Acompanhamento), que já vai poder contar com esse dado.
+
+**Evidência:** frontend `tsc --noEmit` → 0 erros; `npm run build` →
+build limpo (sem `error`/`failed` na saída); `eslint` no arquivo
+tocado → só a categoria já tolerada no projeto
+(`react-hooks/set-state-in-effect`, 1 ocorrência, já existia antes
+desta mudança, nenhuma categoria nova). Não testado manualmente no
+navegador.
+
 ## Fase 12 do plano de Oficinas/Percursos — cancelar em vez de excluir Encontro (2026-11-29)
 
 Fase 12 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`

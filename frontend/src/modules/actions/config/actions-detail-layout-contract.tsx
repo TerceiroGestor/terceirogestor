@@ -428,6 +428,8 @@ export type ActionsDetailLayoutContext = DetailShellAuditContext & {
   onActionLoaded: (action: ApiActivity) => void;
   onOpenTeamPicker: () => void;
   onEndTeamParticipation: (participationId: string) => Promise<void>;
+  occurrencesCount: number;
+  onOccurrencesCountChange: (count: number) => void;
   auditVisibleCount: number;
   onAuditVisibleCountChange: React.Dispatch<React.SetStateAction<number>>;
 };
@@ -495,14 +497,16 @@ export const actionsDetailLayout: DetailLayoutConfig<ActionsDetailLayoutContext>
       key: "occurrences",
       label: "Encontros",
       visible: ({ mode }) => mode === "edit",
+      badge: ({ occurrencesCount }) => occurrencesCount || undefined,
       flushContent: true,
-      content: ({ action, projectId, token, readOnly }) =>
+      content: ({ action, projectId, token, readOnly, onOccurrencesCountChange }) =>
         action ? (
           <ActionOccurrencesSection
             token={token}
             projectId={projectId}
             actionId={action.id}
             readOnly={readOnly}
+            onCountChange={onOccurrencesCountChange}
           />
         ) : null,
       emptyLabel: "Sem encontros.",

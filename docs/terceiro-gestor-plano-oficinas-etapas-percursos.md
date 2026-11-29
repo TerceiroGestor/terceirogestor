@@ -411,13 +411,26 @@ Evidência completa em `PLAN.md`.
 - **Esforço:** alto. **Risco:** médio-alto — toca dado já em uso real.
   **Depende de:** decisão 7.
 
-### Fase 3 — Presença mais rápida no Encontro
+### Fase 3 — Presença mais rápida no Encontro — `[x]` concluída (2026-11-29)
 
 - Aba Participantes do Encontro: checkbox por pessoa + "selecionar
   todos" (J5-02).
 - **Esforço:** baixo. **Risco:** baixo. **Depende de:** nada (a
   restrição de elegibilidade por Grupo do Encontro, se ainda não
   estiver pronta, é a da Fase 10 — não bloqueia esta fase).
+- **Implementação:** checkbox marcado = presente, desmarcado = ausente;
+  checkbox no cabeçalho pra marcar/desmarcar todos (estado
+  `indeterminate` quando misto); justificativa só aparece editável
+  quando desmarcado, opcional — se preenchida, grava `EXCUSED` em vez
+  de `ABSENT`, reaproveitando o enum `AttendanceStatus` já existente
+  (decisão confirmada com o usuário antes de implementar, sem schema
+  novo). Avaliação (nota/observação) saiu desta tela por decisão do
+  usuário — fica pra uma aba própria no futuro, junto da avaliação por
+  Percurso (Fase 7); os campos continuam no banco/API. Confirmado que a
+  foto com link de perfil já existia e que o `DailyAttendance` derivado
+  (base da frequência mensal, Fase 17) já é resincronizado a cada
+  presença salva — nenhum dos dois precisou de trabalho novo. Evidência
+  completa em `PLAN.md`.
 
 ### Fase 4 — Oficina-modelo (`ActivityType` cresce)
 

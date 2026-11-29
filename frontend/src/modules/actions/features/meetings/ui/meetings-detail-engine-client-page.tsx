@@ -11,6 +11,8 @@ import {
   createMeeting,
   getMeeting,
   listActivityPeopleGroups,
+  listMeetingAttendances,
+  listMeetingTeamParticipations,
   updateMeeting,
   type ApiActivityPeopleGroup,
   type ApiMeeting,
@@ -26,6 +28,7 @@ import { ACTIONS_ROUTES } from "@/modules/actions/config/actions-module-contract
 import { createRestDataProvider } from "@/web-client/data-provider";
 import { DetailShellEngine } from "@/web-client/detail/DetailShellEngine";
 import { useDetailAutoSaveController } from "@/web-client/detail/useDetailAutoSaveController";
+import { useLazyTabCount } from "@/web-client/detail/useLazyTabCount";
 import {
   canUseModuleAction,
   getModuleDetailEditingConfig,
@@ -130,8 +133,31 @@ export function MeetingsDetailEngineClientPage() {
   const [loading, setLoading] = React.useState(isEdit);
   const [busy, setBusy] = React.useState(false);
   const [photoUploading, setPhotoUploading] = React.useState(false);
-  const [participantsCount, setParticipantsCount] = React.useState(0);
-  const [responsiblesCount, setResponsiblesCount] = React.useState(0);
+
+  // Participantes/Responsáveis são abas "autocontidas" (buscam os
+  // próprios dados dentro da própria seção, sem acoplar ao engine) - sem
+  // isso, o contador só apareceria depois de abrir a aba pelo menos uma
+  // vez. Ver `useLazyTabCount`.
+  const [participantsCount, reportParticipantsCount] = useLazyTabCount(
+    React.useCallback(
+      () =>
+        listMeetingAttendances(token ?? "", projectId, actionId, id, { limit: 1 }).then(
+          (response) => response.pagination.total,
+        ),
+      [token, projectId, actionId, id],
+    ),
+    Boolean(token && projectId && actionId && id),
+  );
+  const [responsiblesCount, reportResponsiblesCount] = useLazyTabCount(
+    React.useCallback(
+      () =>
+        listMeetingTeamParticipations(token ?? "", projectId, actionId, id).then(
+          (rows) => rows.length,
+        ),
+      [token, projectId, actionId, id],
+    ),
+    Boolean(token && projectId && actionId && id),
+  );
 
   const persistDraft = React.useCallback(
     async (nextDraft: MeetingDetailDraft) => {
@@ -291,8 +317,8 @@ export function MeetingsDetailEngineClientPage() {
       onCommitField: (field, nextValue) => void commitField(field, nextValue),
       onUploadPhoto: (file) => void handleUploadPhoto(file),
       onDeletePhoto: (path) => void handleDeletePhoto(path),
-      onParticipantsCountChange: setParticipantsCount,
-      onResponsiblesCountChange: setResponsiblesCount,
+      onParticipantsCountChange: reportParticipantsCount,
+      onResponsiblesCountChange: reportResponsiblesCount,
     }),
     [
       mode,
@@ -307,6 +333,8 @@ export function MeetingsDetailEngineClientPage() {
       photoUploading,
       participantsCount,
       responsiblesCount,
+      reportParticipantsCount,
+      reportResponsiblesCount,
       commitField,
       handleUploadPhoto,
       handleDeletePhoto,

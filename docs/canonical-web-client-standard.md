@@ -436,19 +436,52 @@ acima, sem nenhum dos 3 reforcos - fundo diferente (`bg-background`/
 `bg-card`), entao `hover:bg-muted/70` e `gap-1.5`/`rounded-md` ja tem
 contraste correto ali.
 
-### Contagem nas abas (padrao a partir de 2026-11-18)
+### Contagem nas abas (padrao a partir de 2026-11-18, revisado em 2026-11-29)
 
 `DetailTabTemplate.badge?: (context) => ReactNode` (e o equivalente do painel
 lateral, `DetailSideTabItem.badge`) ja existem na infra e ja sao renderizados
 por `DetailTabsRenderer`/`DetailSideTabs` exatamente da mesma forma (numero
 discreto ao lado do rotulo, some quando o valor e `0`/`undefined`). Usar
 `badge` em toda aba principal que representa uma lista, sempre que a
-contagem ja estiver disponivel no `context` sem fetch extra (ex.:
-`badge: (ctx) => ctx.algumaLista.length || undefined`). Nao forcar um
-pre-fetch so pra popular a contagem de uma aba que ainda nao foi aberta -
-nesse caso a aba simplesmente fica sem badge (campo opcional, "desativado"
-e so nao preencher). Abas que nao sao lista (ex.: um formulario) nunca
-ganham badge.
+contagem ja estiver disponivel no `context`. Abas que nao sao lista (ex.:
+um formulario) nunca ganham badge.
+
+**Duas formas de a contagem chegar no `context`, conforme a aba busca o
+proprio dado ou nao:**
+
+1. **Aba "acoplada"** — o dado (lista inteira) e buscado direto no engine
+   do Detail (ex.: `reportPeopleRows`/`attendanceSummaryRows` do engine de
+   Atividade), passado pro `context` como prop normal. O `badge` so le
+   `ctx.algumaLista.length || undefined`, sem nada especial - a contagem
+   ja esta certa desde o primeiro render, porque o fetch roda no engine,
+   nao dentro da aba.
+2. **Aba "autocontida"** — o componente da aba busca o proprio dado
+   (padrao desde 2026-11-21, pra nao acoplar sub-recursos pequenos ao
+   engine central: `ProjectTeamSection`, `ProjectGoalsSection`,
+   `ProjectFundingSourcesSection`, `ActionOccurrencesSection`,
+   `MeetingParticipantsSection`, `MeetingResponsiblesSection` sao os
+   exemplos de hoje). **Usar `useLazyTabCount`**
+   (`frontend/src/web-client/detail/useLazyTabCount.ts`) no engine, nao
+   deixar a aba sem badge. Causa raiz do porque isso importa (achado de
+   2026-11-29, ver `PLAN.md`): o `DetailTabsRenderer` so monta o
+   *conteudo* da aba ativa (Radix Tabs sem `forceMount`), entao o
+   proprio fetch da secao autocontida nunca roda enquanto a aba nao for
+   aberta - sem o hook, a contagem fica em branco indefinidamente pra
+   quem nunca abriu a aba, nao so "um pouco atrasada".
+
+   Uso: o engine chama `useLazyTabCount(fetchCount, enabled)` com uma
+   funcao `fetchCount` memoizada (`useCallback`) que calcula a contagem
+   da forma mais barata disponivel pra aquele endpoint (`rows.length` se
+   o endpoint devolve a lista inteira sem paginacao - caso tipico de
+   sub-recurso pequeno tipo Equipe/Metas/Financiamento/Responsaveis; ou
+   `response.pagination.total` com `{ limit: 1 }` se o endpoint for
+   paginado - caso de Encontros/Participantes, que podem ter centenas de
+   linhas). O hook devolve `[count, reportCount]`: `count` vai pro
+   `context` igual sempre; `reportCount` substitui o `set<Algo>Count`
+   que o `onCountChange` da secao autocontida já chamava - nada muda na
+   secao em si, so a fonte do valor inicial muda (de "fica 0 até abrir"
+   pra "busca uma vez, independente da aba ativa, e nunca mais
+   sobrescreve depois que a secao real reportar o valor autoritativo").
 
 ### Redimensionamento do painel lateral (SplitView, ja existente)
 

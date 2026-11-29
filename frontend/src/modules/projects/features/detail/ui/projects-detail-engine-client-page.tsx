@@ -18,12 +18,16 @@ import {
   deleteProjectComment,
   deleteProjectEnrollment,
   listProjectEnrollments,
+  listProjectFundingSources,
+  listProjectGoals,
   listProjectPeopleGroups,
+  listProjectTeamParticipations,
   syncProjectPeopleGroupEnrollments,
   type ApiProject,
   type ApiProjectEnrollment,
   type ApiProjectPeopleGroup,
 } from "@/modules/projects/api";
+import { useLazyTabCount } from "@/web-client/detail/useLazyTabCount";
 import { BulkEnrollmentDialog } from "@/modules/projects/features/detail/ui/bulk-enrollment-dialog";
 import { ProjectActionQuickCreateDialog } from "@/modules/projects/features/detail/ui/project-action-quick-create-dialog";
 import { ProjectPeopleGroupPickerDialog } from "@/modules/projects/features/detail/ui/project-people-group-picker-dialog";
@@ -123,9 +127,6 @@ export function ProjectsDetailEngineClientPage() {
   const [peopleGroupRows, setPeopleGroupRows] = React.useState<ApiProjectPeopleGroup[]>([]);
   const [enrollmentRows, setEnrollmentRows] = React.useState<ApiProjectEnrollment[]>([]);
   const [actionRows, setActionRows] = React.useState<ApiActivity[]>([]);
-  const [teamCount, setTeamCount] = React.useState(0);
-  const [goalsCount, setGoalsCount] = React.useState(0);
-  const [fundingSourcesCount, setFundingSourcesCount] = React.useState(0);
   const [loading, setLoading] = React.useState(isEdit);
   const [relationsLoading, setRelationsLoading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -140,6 +141,32 @@ export function ProjectsDetailEngineClientPage() {
   const [enrollmentDialogOpen, setEnrollmentDialogOpen] = React.useState(false);
   const [peopleGroupPickerOpen, setPeopleGroupPickerOpen] = React.useState(false);
   const [actionDialogOpen, setActionDialogOpen] = React.useState(false);
+
+  // Equipe/Metas/Financiamento são abas "autocontidas" (buscam os próprios
+  // dados dentro da própria seção, sem acoplar ao engine) - sem isso, o
+  // contador só apareceria depois de abrir a aba pelo menos uma vez, porque
+  // o Radix Tabs só monta o conteúdo da aba ativa. Ver `useLazyTabCount`.
+  const [teamCount, reportTeamCount] = useLazyTabCount(
+    React.useCallback(
+      () => listProjectTeamParticipations(token ?? "", id).then((rows) => rows.length),
+      [token, id],
+    ),
+    Boolean(token && id),
+  );
+  const [goalsCount, reportGoalsCount] = useLazyTabCount(
+    React.useCallback(
+      () => listProjectGoals(token ?? "", id).then((rows) => rows.length),
+      [token, id],
+    ),
+    Boolean(token && id),
+  );
+  const [fundingSourcesCount, reportFundingSourcesCount] = useLazyTabCount(
+    React.useCallback(
+      () => listProjectFundingSources(token ?? "", id).then((rows) => rows.length),
+      [token, id],
+    ),
+    Boolean(token && id),
+  );
 
   const buildProjectDetailHref = React.useCallback(
     (options?: { enrollmentId?: string | null }) => {
@@ -684,9 +711,9 @@ export function ProjectsDetailEngineClientPage() {
           ),
         ),
       onCreateAction: () => setActionDialogOpen(true),
-      onTeamCountChange: setTeamCount,
-      onGoalsCountChange: setGoalsCount,
-      onFundingSourcesCountChange: setFundingSourcesCount,
+      onTeamCountChange: reportTeamCount,
+      onGoalsCountChange: reportGoalsCount,
+      onFundingSourcesCountChange: reportFundingSourcesCount,
       auditVisibleCount,
       onAuditVisibleCountChange: setAuditVisibleCount,
     }),
@@ -709,6 +736,9 @@ export function ProjectsDetailEngineClientPage() {
       teamCount,
       goalsCount,
       fundingSourcesCount,
+      reportTeamCount,
+      reportGoalsCount,
+      reportFundingSourcesCount,
       id,
       mode,
       pathname,
