@@ -18,7 +18,7 @@ export const meetingsDetailAction = createModuleWindowAction({
   moduleDefinition: meetingsDetailModuleDefinition,
   moduleActionKey: "view",
   titleVariant: "detail",
-  breadcrumbs: [{ label: "Atividades", href: ACTIONS_ROUTES.list }],
+  breadcrumbs: [{ label: "Oficinas", href: ACTIONS_ROUTES.list }],
   hideBreadcrumb: true,
   render: () => <MeetingsDetailEngineClientPage />,
 });
@@ -28,7 +28,7 @@ export const meetingsCreateAction = createModuleWindowAction({
   moduleDefinition: meetingsDetailModuleDefinition,
   moduleActionKey: "create",
   titleVariant: "create",
-  breadcrumbs: [{ label: "Atividades", href: ACTIONS_ROUTES.list }],
+  breadcrumbs: [{ label: "Oficinas", href: ACTIONS_ROUTES.list }],
   hideBreadcrumb: true,
   render: () => <MeetingsDetailEngineClientPage />,
 });

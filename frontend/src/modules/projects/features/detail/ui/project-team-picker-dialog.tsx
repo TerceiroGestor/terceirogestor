@@ -28,7 +28,7 @@ import { useAuth } from "@/features/auth/auth-context";
  * Cadastro direto na equipe do Projeto (revisão da hierarquia de equipe,
  * 2026-11-21) - mesma busca genérica (listPeople) do picker de
  * responsáveis do Encontro. Continua funcionando independente da cadeia
- * automática que a Atividade/Encontro também podem disparar.
+ * automática que a Oficina/Encontro também podem disparar.
  */
 type ProjectTeamPickerDialogProps = {
   open: boolean;

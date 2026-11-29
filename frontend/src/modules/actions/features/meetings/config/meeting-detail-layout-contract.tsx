@@ -60,12 +60,16 @@ export type MeetingDetailLayoutContext = {
   setDraft: React.Dispatch<React.SetStateAction<MeetingDetailDraft>>;
   groups: ApiActivityPeopleGroup[];
   photoUploading: boolean;
+  participantsCount: number;
+  responsiblesCount: number;
   onCommitField: <K extends keyof MeetingDetailDraft>(
     field: K,
     nextValue?: MeetingDetailDraft[K],
   ) => void;
   onUploadPhoto: (file: File) => void;
   onDeletePhoto: (path: string) => void;
+  onParticipantsCountChange: (count: number) => void;
+  onResponsiblesCountChange: (count: number) => void;
 };
 
 function MeetingDetailMain({
@@ -175,8 +179,8 @@ function MeetingDetailMain({
             disabled={readOnly}
             addLabel="Adicionar Grupos"
             searchPlaceholder="Pesquisar Grupos..."
-            noOptionsLabel="Nenhum Grupos vinculado a esta atividade."
-            emptyLabel="Sem Grupos específico - vale para qualquer participante da atividade."
+            noOptionsLabel="Nenhum Grupos vinculado a esta oficina."
+            emptyLabel="Sem Grupos específico - vale para qualquer participante da oficina."
           />
         </DetailSectionField>
       </div>
@@ -305,7 +309,8 @@ export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext>
       key: "participants",
       label: "Participantes",
       visible: ({ mode }) => mode === "edit",
-      content: ({ token, projectId, actionId, meeting, readOnly }) =>
+      badge: ({ participantsCount }) => participantsCount || undefined,
+      content: ({ token, projectId, actionId, meeting, readOnly, onParticipantsCountChange }) =>
         meeting ? (
           <MeetingParticipantsSection
             token={token}
@@ -313,6 +318,7 @@ export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext>
             actionId={actionId}
             occurrenceId={meeting.id}
             canUpdate={!readOnly}
+            onCountChange={onParticipantsCountChange}
           />
         ) : null,
       emptyLabel: "Salve o encontro para registrar presença.",
@@ -321,7 +327,8 @@ export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext>
       key: "responsibles",
       label: "Responsáveis",
       visible: ({ mode }) => mode === "edit",
-      content: ({ token, projectId, actionId, meeting, readOnly }) =>
+      badge: ({ responsiblesCount }) => responsiblesCount || undefined,
+      content: ({ token, projectId, actionId, meeting, readOnly, onResponsiblesCountChange }) =>
         meeting ? (
           <MeetingResponsiblesSection
             token={token}
@@ -329,6 +336,7 @@ export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext>
             actionId={actionId}
             occurrenceId={meeting.id}
             canUpdate={!readOnly}
+            onCountChange={onResponsiblesCountChange}
           />
         ) : null,
       emptyLabel: "Salve o encontro para registrar responsáveis.",

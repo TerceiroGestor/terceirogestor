@@ -130,6 +130,8 @@ export function MeetingsDetailEngineClientPage() {
   const [loading, setLoading] = React.useState(isEdit);
   const [busy, setBusy] = React.useState(false);
   const [photoUploading, setPhotoUploading] = React.useState(false);
+  const [participantsCount, setParticipantsCount] = React.useState(0);
+  const [responsiblesCount, setResponsiblesCount] = React.useState(0);
 
   const persistDraft = React.useCallback(
     async (nextDraft: MeetingDetailDraft) => {
@@ -284,9 +286,13 @@ export function MeetingsDetailEngineClientPage() {
       setDraft,
       groups,
       photoUploading,
+      participantsCount,
+      responsiblesCount,
       onCommitField: (field, nextValue) => void commitField(field, nextValue),
       onUploadPhoto: (file) => void handleUploadPhoto(file),
       onDeletePhoto: (path) => void handleDeletePhoto(path),
+      onParticipantsCountChange: setParticipantsCount,
+      onResponsiblesCountChange: setResponsiblesCount,
     }),
     [
       mode,
@@ -299,6 +305,8 @@ export function MeetingsDetailEngineClientPage() {
       draft,
       groups,
       photoUploading,
+      participantsCount,
+      responsiblesCount,
       commitField,
       handleUploadPhoto,
       handleDeletePhoto,
@@ -327,7 +335,7 @@ export function MeetingsDetailEngineClientPage() {
       onClose={() => router.push(activityHref)}
       breadcrumbTitle={headerTitle}
       breadcrumbItems={[
-        { label: "Atividade", href: activityHref },
+        { label: "Oficina", href: activityHref },
         ...(mode === "edit" ? [{ label: headerTitle }] : []),
       ]}
     />

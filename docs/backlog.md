@@ -263,29 +263,133 @@ adiado sem gatilho. Formato do Alicerce.
 
 ## Módulos Atendimento / Gestão de Projetos
 
-- **Revisar o processo de gestão de Projetos (Programa→Projeto→Atividade→Encontro)
-  com mais calma** — depois da revisão de 2026-11-24 (status com 4
-  valores, participante direto por fan-out de Grupo, "Responsáveis" na
-  criação do Encontro), o usuário testou de novo e ainda achou
-  inconsistências, sem detalhar quais ainda. A rodada anterior foi feita
-  sob pressão de already-in-progress (vários ajustes de uma vez, plano
-  aprovado rápido) - vale uma revisão mais devagar, possivelmente
-  cobrindo também a nomenclatura ainda pendente de validação (Programa/
-  Projeto/"Oficina"/Encontro, discutida em 2026-11-24 mas não decidida).
-  **Gatilho:** quando o usuário retomar o módulo de Projetos e puder
-  descrever as inconsistências encontradas em detalhe.
+- **Revisão do Módulo de Projetos** (2026-11-25) — o item anterior
+  deste backlog pedia exatamente isto ("quando o usuário retomar o
+  módulo de Projetos e puder descrever as inconsistências encontradas
+  em detalhe"); este é esse detalhamento, de um teste de fluxo completo
+  (Programa → Projeto → Atividade → Encontro, incluindo gestão de
+  pessoas em cada etapa). Agrupado por tela, com o fio condutor nos
+  pontos 4, 7 e 8: o projeto tem **dois padrões concorrentes de
+  vínculo de pessoa** (fan-out de Grupo → registro direto e
+  independente; picker direto de pessoa) espalhados de forma
+  inconsistente entre Projeto/Atividade/Encontro, e isso é a causa
+  raiz mais provável da maioria dos pontos abaixo.
 
-- **Encontro (`Meeting`) com múltiplos Grupos de uma vez (N:N), para
-  eventos especiais** — achado 4.14 do teste manual da Fase 4
-  (2026-11-16). Decisão do usuário: por ora só a Atividade ganha
-  múltiplos Grupos-alvo (multiselect); o Encontro continua escolhendo 1
-  Grupos por vez dentre os vinculados à Atividade — cobre o caso do dia a
-  dia. `Meeting.peopleGroupId` continua FK singular nullable.
-  **Gatilho:** quando aparecer a necessidade real de registrar 1 único
-  Encontro que juntou vários Grupos simultaneamente (ex.: um evento
-  especial com todas as turmas) — nesse ponto, trocar `peopleGroupId`
-  por uma tabela de junção `MeetingPeopleGroup` (mesmo padrão de
-  `ActivityPeopleGroup`), migrando os dados existentes.
+  **Programa:** sem observações — etapa macro, poucos detalhes.
+
+  **Projeto:**
+  1. Abas "Equipe", "Metas", "Financiamento" sem contador (badge de
+     quantidade) — as outras abas do padrão canônico têm.
+  2. Aba Equipe: o diálogo de adicionar pessoa precisa de filtro por
+     Grupo (ex.: filtrar só quem está no Grupo "Funcionário") — hoje é
+     busca livre em todas as pessoas do tenant.
+  3. Aba Equipe: não permite atualizar o vínculo (papel/role) de uma
+     pessoa já adicionada — só adicionar/remover.
+  4. Aba Participantes: **falta a automação que a Atividade já tem**
+     (ver achado 4.14/2026-11-16 e `syncParticipantPeopleGroupScope` em
+     `actions.service.ts:792-855`) — selecionar um Grupo-alvo no
+     Projeto não inscreve automaticamente (`ProjectEnrollment`) os
+     membros do Grupo. Mas o usuário levanta uma dúvida de arquitetura
+     mais funda, que vale resolver **antes** de só copiar o padrão da
+     Atividade pro Projeto: o fan-out atual da Atividade cria um
+     vínculo direto e **independente** do Grupo de origem — sair do
+     Grupo depois não desfaz a participação. Pode não ser o que se
+     quer aqui: o ideal seria a saída do Grupo encerrar a participação
+     automaticamente (ou não, se a pessoa foi "remanejada" pra outro
+     Grupo que também participa do mesmo Projeto) — e a gestão
+     centralizada no People-group, não duplicada em cada Projeto/
+     Atividade. A complicação real: uma pessoa pode estar em N
+     projetos ao mesmo tempo via grupos diferentes, então "desligar
+     peessoa do grupo encerra tudo" é fácil de errar quando ela tem
+     outros vínculos ativos por outros grupos. **Precisa de desenho
+     específico antes de implementar** — não é só "copiar o fan-out da
+     Atividade".
+
+  **Atividade (ver também a proposta de renomear pra "Oficina" em
+  `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`):**
+  5. Grupos: aparentemente OK — confirmar que só aparecem os Grupos já
+     vinculados ao Projeto (não todos os Grupos do tenant) antes de
+     fechar este ponto.
+  6. Aba Participantes: mesmo mecanismo de fan-out de Grupo do ponto 4
+     — aqui já funciona, citado só pra contraste com o Projeto.
+  7. **Aba Equipe — maior bug relatado:** adicionar alguém à Equipe da
+     Atividade está, segundo o relato, também registrando a pessoa
+     como Participante (duplicação). Não confirmado em código nesta
+     rodada de análise (precisa reproduzir); suspeitos mais prováveis
+     pra investigar primeiro: (a) `createProjectActionPeopleParticipation`
+     em `actions.service.ts:2572-2656` monta `activeKey` só com
+     `actionId:personId:role` (**sem** `participationKind` na chave) —
+     se algum fluxo gerar o mesmo `role` pra TEAM e PARTICIPANT, o
+     check de duplicidade (linha 2623-2634, que também filtra só por
+     `role`) não pega; (b) a tela/consulta que lista "Participantes"
+     pode não estar filtrando estritamente por
+     `participationKind: 'PARTICIPANT'`, mostrando membros de Equipe
+     também. Além do bug, a correção de produto pedida: Equipe da
+     Atividade deveria ter vínculo **direto com a Equipe já registrada
+     no Projeto** (`ProjectTeamParticipation`) em vez de abrir busca
+     livre de qualquer pessoa do tenant — mas sempre permitindo
+     adicionar 1 pessoa nova avulsa (ex.: um facilitador externo que só
+     atua nessa Atividade específica, sem ser Equipe do Projeto todo).
+
+  **Encontro:**
+  8. Criar Encontro: mesmo problema do ponto 7 — o select de
+     "responsável" aceita qualquer pessoa do tenant, sem vínculo com a
+     Equipe do Projeto. O usuário observa que isso foi pedido por ele
+     mesmo na revisão de 2026-11-24 ("Responsáveis" na criação do
+     Encontro) e agora quer corrigir: o select deveria **listar
+     primeiro quem já é Equipe do Projeto**, com uma opção dentro do
+     próprio select pra adicionar alguém novo (deixando explícito que
+     é uma pessoa nova sendo vinculada, não uma escolha entre
+     equivalentes). Esse padrão de "select de Equipe do Projeto +
+     adicionar novo inline" deveria ser o mesmo nos pontos 7 e 8 —
+     um único componente, não dois fluxos parecidos por acaso.
+  9. Detail do Encontro: abas "Participantes" e "Responsáveis" sem
+     contador (mesmo ponto 1, mas no Encontro).
+  10. Aba Participantes: registro de presença precisa ficar mais
+      rápido — usar checkbox por pessoa (marcado = presente, desmarcado
+      = ausente) em vez do fluxo atual, mais um "selecionar todos" pra
+      marcar presença em massa (caso comum: turma toda presente,
+      exceção é quem faltou).
+  11. Aba Responsáveis: o botão de adicionar (`variant="secondary"`,
+      texto "Adicionar responsável" — `meeting-responsibles-section.tsx:189-196`)
+      saiu do padrão canônico (`Novo`, mesmo estilo usado nas outras
+      relations) — e o fluxo de escolha deveria seguir o mesmo padrão
+      proposto no ponto 8 (Equipe do Projeto primeiro, novo inline
+      depois).
+
+  **Gatilho:** próxima vez que o módulo de Projetos for priorizado
+  para implementação de verdade — este backlog documenta a análise,
+  não autoriza o começo do trabalho. Ponto 4 (automação de
+  Participantes no Projeto) e ponto 7/8 (padrão único de Equipe) são
+  os dois blocos que mais valem desenho específico antes de qualquer
+  código, por afetarem vários pontos ao mesmo tempo.
+
+- **Renomear "Atividade" para "Oficina" (rótulo) e redefinir
+  "Percurso" como temática do Encontro** (2026-11-25) — correção do
+  usuário sobre `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`:
+  "Oficina" é o nome certo pra `Activity` (evita a confusão real que
+  facilitadores já têm entre "Atividade" e "Encontro" no dia a dia);
+  "Percurso" não é o deslocamento entre Grupos do SISC (seção 2.1
+  original do plano) — é a temática/trilha de conteúdo que o Encontro
+  trabalha (ex.: "Meio ambiente e trabalho coletivo"), cadastro
+  independente, com `Meeting.percursoId` opcional. Detalhamento
+  completo, modelagem revisada e o porquê de ser mais barato que a
+  Fase E original (reaproveita `MeetingAttendance.qualityScore` em vez
+  de precisar de `EventoProgresso` desde o início) estão na nova seção
+  7 daquele documento — não duplicado aqui.
+  **Gatilho:** mesmo da "Revisão do Módulo de Projetos" acima — nenhum
+  código ainda, as 2 decisões novas da seção 7.4 do plano também
+  precisam de resposta antes de começar.
+
+- ~~**Encontro (`Meeting`) com múltiplos Grupos de uma vez (N:N), para
+  eventos especiais.**~~ **Feito** — implementado depois do achado
+  4.14 (2026-11-16) e antes da revisão de 2026-11-25, sem este item ter
+  sido atualizado na hora. `ActionOccurrencePeopleGroup` (junção N:N
+  Encontro↔Grupo, mesmo padrão de `ActivityPeopleGroup`) já existe no
+  schema, e `actions.service.ts` já aceita `peopleGroupIds` (plural) na
+  criação/edição de Encontro, não um `peopleGroupId` singular. Achado
+  ao avaliar a proposta de Oficinas/Etapas/Trilhas em 2026-11-25 (ver
+  `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md` §2.3).
 
 - **Coluna "Ocorrências" sempre `0` na aba agregada de Participantes da
   Atividade** — achado da Fase 5 (2026-11-18, `Occurrence`/

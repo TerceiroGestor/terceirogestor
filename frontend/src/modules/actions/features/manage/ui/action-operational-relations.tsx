@@ -197,7 +197,7 @@ export function countDistinctAttendanceGroups(rows: MeetingAttendancesListItem[]
 }
 
 // Presença agora é por Encontro (Fase 3 do plano SCFV), não mais por
-// Atividade inteira - por padrão abre no encontro mais recente que já
+// Oficina inteira - por padrão abre no encontro mais recente que já
 // aconteceu (ou passou da data), ou no mais próximo futuro se nenhum já
 // passou.
 export function resolveDefaultOccurrenceId(

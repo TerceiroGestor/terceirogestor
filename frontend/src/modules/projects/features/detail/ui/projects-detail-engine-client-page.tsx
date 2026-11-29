@@ -123,6 +123,9 @@ export function ProjectsDetailEngineClientPage() {
   const [peopleGroupRows, setPeopleGroupRows] = React.useState<ApiProjectPeopleGroup[]>([]);
   const [enrollmentRows, setEnrollmentRows] = React.useState<ApiProjectEnrollment[]>([]);
   const [actionRows, setActionRows] = React.useState<ApiActivity[]>([]);
+  const [teamCount, setTeamCount] = React.useState(0);
+  const [goalsCount, setGoalsCount] = React.useState(0);
+  const [fundingSourcesCount, setFundingSourcesCount] = React.useState(0);
   const [loading, setLoading] = React.useState(isEdit);
   const [relationsLoading, setRelationsLoading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -529,13 +532,13 @@ export function ProjectsDetailEngineClientPage() {
       if (!token || !id) return;
       try {
         await createActivity(token, id, { title, actionTypeId });
-        toast({ title: "Atividade criada" });
+        toast({ title: "Oficina criada" });
         await loadRelations();
       } catch (error) {
         const message =
           error && typeof error === "object" && "message" in error
             ? String((error as { message?: string }).message)
-            : "Falha ao criar atividade.";
+            : "Falha ao criar oficina.";
         toast({ variant: "destructive", title: "Falha ao criar", description: message });
       }
     },
@@ -636,6 +639,9 @@ export function ProjectsDetailEngineClientPage() {
       publicPeopleGroupRows,
       enrollmentRows,
       actionRows,
+      teamCount,
+      goalsCount,
+      fundingSourcesCount,
       relationsLoading,
       mentionableUsers,
       commentDraft,
@@ -678,6 +684,9 @@ export function ProjectsDetailEngineClientPage() {
           ),
         ),
       onCreateAction: () => setActionDialogOpen(true),
+      onTeamCountChange: setTeamCount,
+      onGoalsCountChange: setGoalsCount,
+      onFundingSourcesCountChange: setFundingSourcesCount,
       auditVisibleCount,
       onAuditVisibleCountChange: setAuditVisibleCount,
     }),
@@ -697,6 +706,9 @@ export function ProjectsDetailEngineClientPage() {
       commitField,
       draft,
       enrollmentRows,
+      teamCount,
+      goalsCount,
+      fundingSourcesCount,
       id,
       mode,
       pathname,

@@ -270,7 +270,7 @@ function ActivityDetailMain({
         <DetailSectionHeading title="Direcionamento" />
         <div className="grid gap-6 xl:grid-cols-2">
           <DetailSectionField label="Grupos">
-            {/* Disponível em todo tipo de Atividade (revisão da estrutura de
+            {/* Disponível em todo tipo de Oficina (revisão da estrutura de
                 Projetos, 2026-11-24) - adicionar um Grupo aqui já vincula
                 cada membro como participante direto (ver aba
                 "Participantes"), sem exigência por `actionType.target`. */}
@@ -327,7 +327,7 @@ function ActivityDetailMain({
             onBlur={() => onCommitField("description")}
             className={cn(DETAIL_LINE_TEXTAREA_CLASS_NAME, "min-h-[80px]")}
             readOnly={readOnly}
-            placeholder="Resumo curto sobre a atividade."
+            placeholder="Resumo curto sobre a oficina."
           />
         </DetailSectionField>
       </div>
@@ -437,7 +437,7 @@ const ACTIVITY_DETAIL_HEADER_ACTIONS: DetailHeaderActionConfig<ActionsDetailLayo
     {
       key: "occurrence",
       label: "",
-      tooltip: "Registrar ocorrência vinculada a esta atividade",
+      tooltip: "Registrar ocorrência vinculada a esta oficina",
       icon: <TriangleAlert className="h-4 w-4" />,
       variant: "default",
       hidden: ({ mode }) => mode !== "edit",
@@ -552,7 +552,7 @@ export const actionsDetailLayout: DetailLayoutConfig<ActionsDetailLayoutContext>
         onChange: (next) => setDraft((previous) => ({ ...previous, internalNotes: next })),
         onBlur: () => onCommitField("internalNotes"),
         readOnly,
-        placeholder: "Notas sobre esta atividade. Use @ para mencionar alguém.",
+        placeholder: "Notas sobre esta oficina. Use @ para mencionar alguém.",
         richText: true,
         mentionUsers: mentionableUsers,
       }}
@@ -570,7 +570,7 @@ export const actionsDetailLayout: DetailLayoutConfig<ActionsDetailLayoutContext>
           href: resolveMediaUrl(attachment.filePath),
           description: attachment.uploadedBy?.name
             ? `Enviado por ${attachment.uploadedBy.name}`
-            : "Anexo da atividade",
+            : "Anexo da oficina",
           mimeType: attachment.mimeType ?? null,
           sizeLabel:
             typeof attachment.fileSizeBytes === "number" && attachment.fileSizeBytes > 0
@@ -601,7 +601,7 @@ export const actionsDetailLayout: DetailLayoutConfig<ActionsDetailLayoutContext>
       key: "action",
       entity: "Activity",
       model: "audit.logs",
-      label: "Atividade",
+      label: "Oficina",
       fieldLabels: ACTION_AUDIT_FIELD_LABELS,
       valueFormatters: {
         status: (value) => formatStatus(typeof value === "string" ? value : null),

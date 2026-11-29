@@ -148,7 +148,7 @@ export function ActionDetailEngineClientPage() {
       const message =
         error && typeof error === "object" && "message" in error
           ? String((error as { message?: string }).message)
-          : "Falha ao salvar atividade.";
+          : "Falha ao salvar oficina.";
       toast({ variant: "destructive", title: "Falha ao salvar", description: message });
     },
   });
@@ -241,7 +241,7 @@ export function ActionDetailEngineClientPage() {
         const message =
           error && typeof error === "object" && "message" in error
             ? String((error as { message?: string }).message)
-            : "Falha ao carregar atividade.";
+            : "Falha ao carregar oficina.";
         toast({ variant: "destructive", title: "Falha ao carregar", description: message });
       })
       .finally(() => setLoading(false));
@@ -373,7 +373,7 @@ export function ActionDetailEngineClientPage() {
   const handleRemoveParticipant = React.useCallback(
     async (participationId: string) => {
       if (!token || !projectId) return;
-      if (!window.confirm("Remover este participante da atividade?")) return;
+      if (!window.confirm("Remover este participante da oficina?")) return;
       try {
         await endProjectActionPeopleParticipation(token, projectId, id, participationId);
         toast({ title: "Participante removido" });
@@ -394,7 +394,7 @@ export function ActionDetailEngineClientPage() {
   }
 
   if (!authLoading && !userLoading && !canRead) {
-    return <div className="px-4 py-6 text-sm text-muted-foreground">Você não tem acesso a Atividades.</div>;
+    return <div className="px-4 py-6 text-sm text-muted-foreground">Você não tem acesso a Oficinas.</div>;
   }
 
   const closeHref = returnTo
@@ -455,11 +455,11 @@ export function ActionDetailEngineClientPage() {
         dataProvider={dataProvider}
         auditEnabled={canAudit}
         mode="edit"
-        headerTitle={action?.title ?? "Atividade"}
-        breadcrumbTitle={action?.title ?? "Atividade"}
+        headerTitle={action?.title ?? "Oficina"}
+        breadcrumbTitle={action?.title ?? "Oficina"}
         breadcrumbItems={[
-          { label: "Atividades", href: withTenantPath(ACTIONS_ROUTES.list, tenantSlug) },
-          { label: action?.title || id || "Atividade" },
+          { label: "Oficinas", href: withTenantPath(ACTIONS_ROUTES.list, tenantSlug) },
+          { label: action?.title || id || "Oficina" },
         ]}
         saving={saving || attachmentUploading || attendanceSummaryLoading}
         loading={loading || authLoading || userLoading}

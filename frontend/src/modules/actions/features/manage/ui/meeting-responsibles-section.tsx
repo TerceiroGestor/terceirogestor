@@ -83,12 +83,14 @@ export function MeetingResponsiblesSection({
   actionId,
   occurrenceId,
   canUpdate,
+  onCountChange,
 }: {
   token: string;
   projectId: string;
   actionId: string;
   occurrenceId: string;
   canUpdate: boolean;
+  onCountChange?: (count: number) => void;
 }) {
   const { toast } = useToast();
   const { confirm } = useConfirm();
@@ -120,6 +122,10 @@ export function MeetingResponsiblesSection({
     void load();
   }, [load]);
 
+  React.useEffect(() => {
+    onCountChange?.(rows.length);
+  }, [rows, onCountChange]);
+
   const handleConfirmAdd = React.useCallback(
     async (personIds: string[], role: Parameters<typeof addMeetingTeamParticipations>[4]["role"]) => {
       try {
@@ -131,7 +137,7 @@ export function MeetingResponsiblesSection({
         if (cascadedUp.length > 0) {
           const names = cascadedUp.map((item) => item.fullName).join(", ");
           const scopes = [
-            cascadedUp.some((item) => item.activity) ? "a equipe desta Atividade" : null,
+            cascadedUp.some((item) => item.activity) ? "a equipe desta Oficina" : null,
             cascadedUp.some((item) => item.project) ? "a equipe do Projeto" : null,
           ].filter(Boolean);
           toast({
@@ -155,7 +161,7 @@ export function MeetingResponsiblesSection({
     async (participationId: string) => {
       const confirmed = await confirm({
         title: "Remover responsável",
-        description: "Remover este vínculo de responsável deste encontro? Não afeta a equipe da Atividade ou do Projeto.",
+        description: "Remover este vínculo de responsável deste encontro? Não afeta a equipe da Oficina ou do Projeto.",
         confirmLabel: "Remover",
         confirmVariant: "destructive",
       });
@@ -189,11 +195,11 @@ export function MeetingResponsiblesSection({
           <Button
             type="button"
             size="sm"
-            variant="secondary"
+            className="shrink-0"
             disabled={rows.length >= MEETING_TEAM_MAX}
             onClick={() => setPickerOpen(true)}
           >
-            Adicionar responsável
+            Novo
           </Button>
         ) : null}
       </div>

@@ -44,7 +44,7 @@ export function ActionCreateEngineClientPage() {
       toast({
         variant: "destructive",
         title: "Dados inválidos",
-        description: "Selecione o tipo da atividade.",
+        description: "Selecione o tipo da oficina.",
       });
       return;
     }
@@ -68,7 +68,7 @@ export function ActionCreateEngineClientPage() {
         tags: normalized.tags,
         internalNotes: normalized.internalNotes,
       });
-      toast({ title: "Atividade criada" });
+      toast({ title: "Oficina criada" });
       router.replace(
         withTenantPath(
           `${ACTIONS_ROUTES.detail}/${created.id}?projectId=${encodeURIComponent(projectId)}`,
@@ -79,7 +79,7 @@ export function ActionCreateEngineClientPage() {
       const message =
         error && typeof error === "object" && "message" in error
           ? String((error as { message?: string }).message)
-          : "Falha ao criar atividade.";
+          : "Falha ao criar oficina.";
       toast({ variant: "destructive", title: "Falha ao criar", description: message });
     } finally {
       setCreating(false);
@@ -124,11 +124,11 @@ export function ActionCreateEngineClientPage() {
       moduleDefinition={actionsDetailModuleDefinition}
       context={context}
       mode="create"
-      headerTitle="Nova atividade"
-      breadcrumbTitle="Nova atividade"
+      headerTitle="Nova oficina"
+      breadcrumbTitle="Nova oficina"
       breadcrumbItems={[
-        { label: "Atividades", href: withTenantPath(ACTIONS_ROUTES.list, tenantSlug) },
-        { label: "Nova atividade" },
+        { label: "Oficinas", href: withTenantPath(ACTIONS_ROUTES.list, tenantSlug) },
+        { label: "Nova oficina" },
       ]}
       saving={creating}
       loading={false}

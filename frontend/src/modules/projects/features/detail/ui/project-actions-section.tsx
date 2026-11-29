@@ -35,7 +35,7 @@ function actionColumns(): ColumnDef<ApiActivity, unknown>[] {
   return [
     {
       accessorKey: "title",
-      header: "Atividade",
+      header: "Oficina",
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="font-medium text-foreground">{row.original.title}</div>
@@ -98,7 +98,7 @@ export function ProjectActionsSection({
       onSearchTextChange={setSearchText}
       domain={domain}
       onDomainChange={setDomain}
-      searchPlaceholder="Pesquisar atividades"
+      searchPlaceholder="Pesquisar oficinas"
       filteredCount={filteredRows.length}
       filterFields={filterFields}
       buildSearchRecord={buildSearchRecord}
@@ -107,7 +107,7 @@ export function ProjectActionsSection({
       onAdd={canAdd ? onAddAction : undefined}
     >
       {loading ? (
-        <p className="px-4 py-6 text-sm text-muted-foreground">Carregando atividades...</p>
+        <p className="px-4 py-6 text-sm text-muted-foreground">Carregando oficinas...</p>
       ) : filteredRows.length === 0 ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">Nenhum vínculo.</p>
       ) : (

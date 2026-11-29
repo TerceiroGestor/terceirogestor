@@ -1,15 +1,15 @@
 "use client";
 
 export const ACTIONS_LIST_TEXT = {
-  breadcrumbTitle: "Atividades",
-  pageTitle: "Atividades",
-  pageSubtitle: "Planejamento e registro das atividades do educador.",
-  noAccessTitle: "Atividades",
-  noAccessSubtitle: "Você não tem permissão para visualizar atividades.",
+  breadcrumbTitle: "Oficinas",
+  pageTitle: "Oficinas",
+  pageSubtitle: "Planejamento e registro das oficinas do educador.",
+  noAccessTitle: "Oficinas",
+  noAccessSubtitle: "Você não tem permissão para visualizar oficinas.",
   requestAccessHint: "Solicite acesso ao administrador do sistema.",
   loadProjectsErrorTitle: "Falha ao carregar projetos",
-  loadActionsFallbackError: "Falha ao carregar atividades.",
-  newActionButton: "Nova atividade",
+  loadActionsFallbackError: "Falha ao carregar oficinas.",
+  newActionButton: "Nova oficina",
   filters: {
     projectLabel: "Projeto",
     projectPlaceholder: "Selecione um projeto",
@@ -25,10 +25,10 @@ export const ACTIONS_LIST_TEXT = {
     noneValueDash: "—",
   },
   table: {
-    searchPlaceholder: "Pesquisar atividades",
+    searchPlaceholder: "Pesquisar oficinas",
     summaryTotal: "Total",
     summaryFiltered: "Filtrados",
-    colTitle: "Atividades",
+    colTitle: "Oficinas",
     colStatus: "Status",
     colPlanned: "Planejamento",
     colExecuted: "Execução",
@@ -36,21 +36,21 @@ export const ACTIONS_LIST_TEXT = {
     unknownTypeDash: "—",
   },
   usage: {
-    title: "Atividades",
+    title: "Oficinas",
     sections: [
       {
         title: "Fluxo rápido",
         items: [
           "Selecione um projeto.",
           "Opcionalmente filtre por Grupos ou Segmento.",
-          "Clique em “Nova atividade” para planejar uma atividade.",
-          "Clique em uma linha para abrir a atividade e registrar execução, presença e conclusão.",
+          "Clique em “Nova oficina” para planejar uma oficina.",
+          "Clique em uma linha para abrir a oficina e registrar execução, presença e conclusão.",
         ],
       },
       {
         title: "Permissões",
         items: [
-          "Educadores veem por padrão apenas atividades criadas por eles.",
+          "Educadores veem por padrão apenas oficinas criadas por eles.",
           "Perfis com permissão de gestão podem desativar “Somente minhas” para ver todas.",
         ],
       },

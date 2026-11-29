@@ -39,14 +39,14 @@ e `pantry` também expõem sub-rotas planas (`donors`, `entries`, `exits`,
 `history`, `items`, `stock`) direto sob a pasta do módulo, em vez de
 abas de relation.
 
-## actions ("Atividades") — implementação de referência
+## actions ("Oficinas") — implementação de referência
 
-Trata recorrência de atividade/plano de ação; uma Atividade agenda
+Trata recorrência de atividade/plano de ação; uma Oficina agenda
 "Encontros" recorrentes, rastreia participantes e equipe, e liga a
 Occurrences/Attendances/People-Groups. **Tratado como implementação de
 referência pra todo o padrão canônico** (`docs/canonical-web-client-standard.md`).
 
-- `api/`: `project-actions.ts` (CRUD da própria Atividade),
+- `api/`: `project-actions.ts` (CRUD da própria Oficina),
   `attendances.ts`, `occurrences.ts`, `people-groups.ts`,
   `people-participations.ts`, `action-types.ts`, `types.ts`.
 - `config/`: `actions-detail-layout-contract.tsx`,
@@ -54,7 +54,7 @@ referência pra todo o padrão canônico** (`docs/canonical-web-client-standard.
   lista/detail.
 - `features/`: `create/` (`action-create-engine-client-page.tsx`),
   `list/` (`actions-list-module-client-page.tsx`), `manage/` (o Detail
-  da Atividade: `action-detail-engine-client-page.tsx`,
+  da Oficina: `action-detail-engine-client-page.tsx`,
   `action-occurrences-section.tsx` pra agendamento em lote de
   Encontros, `action-participants-section.tsx`, `action-team-section.tsx`,
   `action-people-participation-picker-dialog.tsx`,

@@ -199,6 +199,9 @@ export type ProjectsDetailLayoutContext = DetailShellAuditContext & {
   }>;
   enrollmentRows: ApiProjectEnrollment[];
   actionRows: ApiActivity[];
+  teamCount: number;
+  goalsCount: number;
+  fundingSourcesCount: number;
   relationsLoading: boolean;
   mentionableUsers: Array<{
     id: string;
@@ -236,6 +239,9 @@ export type ProjectsDetailLayoutContext = DetailShellAuditContext & {
   onEndEnrollment: (enrollment: ApiProjectEnrollment) => void;
   onOpenAction: (actionId: string) => void;
   onCreateAction: () => void;
+  onTeamCountChange: (count: number) => void;
+  onGoalsCountChange: (count: number) => void;
+  onFundingSourcesCountChange: (count: number) => void;
   auditVisibleCount: number;
   onAuditVisibleCountChange: React.Dispatch<React.SetStateAction<number>>;
 };
@@ -500,7 +506,7 @@ function ProjectsDetailSide({
         { key: "status", label: "Status", value: formatProjectStatus(draft.status) },
         { key: "participants", label: "Participantes", value: enrollmentRows.length },
         { key: "publicPeopleGroups", label: "Grupos", value: publicPeopleGroupRows.length },
-        { key: "actions", label: "Atividades", value: actionRows.length },
+        { key: "actions", label: "Oficinas", value: actionRows.length },
         { key: "tags", label: "Tags", value: draft.tags.length },
       ]}
       defaultTab="activity"
@@ -611,9 +617,14 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
       key: "teamParticipations",
       label: "Equipe",
       visible: ({ mode }) => mode === "edit",
-      content: ({ project, readOnly }) =>
+      badge: ({ teamCount }) => teamCount || undefined,
+      content: ({ project, readOnly, onTeamCountChange }) =>
         project ? (
-          <ProjectTeamSection projectId={project.id} readOnly={readOnly} />
+          <ProjectTeamSection
+            projectId={project.id}
+            readOnly={readOnly}
+            onCountChange={onTeamCountChange}
+          />
         ) : null,
       emptyLabel: "Sem equipe.",
     },
@@ -648,7 +659,7 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
     },
     {
       key: "actions",
-      label: "Atividades",
+      label: "Oficinas",
       badge: ({ actionRows }) => actionRows.length,
       content: ({
         actionRows,
@@ -673,9 +684,14 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
       key: "goals",
       label: "Metas",
       visible: ({ mode }) => mode === "edit",
-      content: ({ project, readOnly }) =>
+      badge: ({ goalsCount }) => goalsCount || undefined,
+      content: ({ project, readOnly, onGoalsCountChange }) =>
         project ? (
-          <ProjectGoalsSection projectId={project.id} readOnly={readOnly} />
+          <ProjectGoalsSection
+            projectId={project.id}
+            readOnly={readOnly}
+            onCountChange={onGoalsCountChange}
+          />
         ) : null,
       emptyLabel: "Sem metas.",
     },
@@ -683,9 +699,14 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
       key: "fundingSources",
       label: "Financiamento",
       visible: ({ mode }) => mode === "edit",
-      content: ({ project, readOnly }) =>
+      badge: ({ fundingSourcesCount }) => fundingSourcesCount || undefined,
+      content: ({ project, readOnly, onFundingSourcesCountChange }) =>
         project ? (
-          <ProjectFundingSourcesSection projectId={project.id} readOnly={readOnly} />
+          <ProjectFundingSourcesSection
+            projectId={project.id}
+            readOnly={readOnly}
+            onCountChange={onFundingSourcesCountChange}
+          />
         ) : null,
       emptyLabel: "Sem fontes de financiamento.",
     },
@@ -731,7 +752,7 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
         key: "projectAction",
         entity: "ProjectAction",
         model: "audit.logs",
-        label: "Atividade",
+        label: "Oficina",
         fieldLabels: PROJECT_ACTION_AUDIT_FIELD_LABELS,
         valueFormatters: {
           status: (value) => formatActionStatus(typeof value === "string" ? value : null),

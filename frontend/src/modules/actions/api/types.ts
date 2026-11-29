@@ -341,7 +341,7 @@ export type MeetingsListResponse = {
 /**
  * Equipe individual do Encontro (revisão da hierarquia de equipe,
  * 2026-11-21): vínculo pontual, sem janela de tempo - mesmo papel usado
- * em Atividade/Projeto (ActionPeopleParticipationRole).
+ * em Oficina/Projeto (ActionPeopleParticipationRole).
  */
 export type ApiMeetingTeamParticipation = {
   id: string;

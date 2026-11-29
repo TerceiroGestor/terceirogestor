@@ -25,11 +25,13 @@ import {
 type ProjectGoalsSectionProps = {
   projectId: string;
   readOnly?: boolean;
+  onCountChange?: (count: number) => void;
 };
 
 export function ProjectGoalsSection({
   projectId,
   readOnly = false,
+  onCountChange,
 }: ProjectGoalsSectionProps) {
   const { token } = useAuth();
   const { toast } = useToast();
@@ -58,6 +60,10 @@ export function ProjectGoalsSection({
   React.useEffect(() => {
     void load();
   }, [load]);
+
+  React.useEffect(() => {
+    onCountChange?.(goals.length);
+  }, [goals, onCountChange]);
 
   const handleCreate = async () => {
     if (!token) return;
@@ -114,7 +120,7 @@ export function ProjectGoalsSection({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          Metas do Plano de Trabalho deste projeto. Atividades podem ser
+          Metas do Plano de Trabalho deste projeto. Oficinas podem ser
           vinculadas a uma meta para rastrear o cumprimento.
         </p>
         {!readOnly ? (

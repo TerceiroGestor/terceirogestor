@@ -45,11 +45,13 @@ const FUNDING_SOURCE_OPTIONS = Object.entries(FUNDING_SOURCE_LABELS).map(
 type ProjectFundingSourcesSectionProps = {
   projectId: string;
   readOnly?: boolean;
+  onCountChange?: (count: number) => void;
 };
 
 export function ProjectFundingSourcesSection({
   projectId,
   readOnly = false,
+  onCountChange,
 }: ProjectFundingSourcesSectionProps) {
   const { token } = useAuth();
   const { toast } = useToast();
@@ -79,6 +81,10 @@ export function ProjectFundingSourcesSection({
   React.useEffect(() => {
     void load();
   }, [load]);
+
+  React.useEffect(() => {
+    onCountChange?.(rows.length);
+  }, [rows, onCountChange]);
 
   const handleCreate = async () => {
     if (!token) return;

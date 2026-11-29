@@ -10,7 +10,7 @@ import type {
 
 export type ActionTarget = "PROJECT" | "PEOPLE_GROUP" | "ENROLLMENT";
 
-// Rotulos revisados (2026-11-24): uma Atividade roda meses gerando varios
+// Rotulos revisados (2026-11-24): uma Oficina roda meses gerando varios
 // Encontros, "Executada" (passado) nao refletia isso - ver PLAN.md.
 export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = {
   PLANNED: "Planejamento",
@@ -26,7 +26,7 @@ export const ACTION_STATUS_OPTIONS = [
   { label: ACTION_STATUS_LABELS.INACTIVE, value: "INACTIVE" },
 ] satisfies { label: string; value: ActionStatus }[];
 
-/** Única exigência pra liberar exclusão em lote na lista de Atividades - ver `handleBulkDelete` em `actions-list-module-client-page.tsx`. */
+/** Única exigência pra liberar exclusão em lote na lista de Oficinas - ver `handleBulkDelete` em `actions-list-module-client-page.tsx`. */
 export const ACTION_DELETABLE_STATUS: ActionStatus = "INACTIVE";
 
 export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {

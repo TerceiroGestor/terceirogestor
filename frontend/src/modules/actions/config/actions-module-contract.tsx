@@ -89,7 +89,7 @@ const ACTIONS_PERMISSIONS = {
 const ACTIONS_LIST_ACTIONS: RecordModuleActionMap = {
   view: {
     key: "view",
-    label: "Abrir atividade",
+    label: "Abrir oficina",
     permissionKey: "canRead",
     scope: "row",
     requiresReturnTo: true,
@@ -111,13 +111,13 @@ const ACTIONS_LIST_ACTIONS: RecordModuleActionMap = {
 const ACTIONS_DETAIL_ACTIONS: RecordModuleActionMap = {
   view: {
     key: "view",
-    label: "Visualizar atividade",
+    label: "Visualizar oficina",
     permissionKey: "canRead",
     scope: "detail",
   },
   create: {
     key: "create",
-    label: "Nova atividade",
+    label: "Nova oficina",
     permissionKey: "canCreate",
     scope: "detail",
   },
@@ -149,18 +149,18 @@ export const actionsListModuleDefinition = defineRecordModule<ActionsListQuerySt
     listDataProvider: { model: "actions.list" },
   },
   domainAdapter: {
-    entity: { singular: "Atividade", plural: "Atividades" },
+    entity: { singular: "Oficina", plural: "Oficinas" },
     list: {
-      searchPlaceholder: "Pesquisar atividades",
+      searchPlaceholder: "Pesquisar oficinas",
       createActionLabel: "Novo",
       totalLabel: "Total",
-      emptyStateLabel: "Nenhuma atividade encontrada.",
+      emptyStateLabel: "Nenhuma oficina encontrada.",
     },
     detail: {
-      fallbackTitle: "Atividade",
+      fallbackTitle: "Oficina",
     },
     fields: {
-      title: { label: "Atividade" },
+      title: { label: "Oficina" },
       tags: { label: "Tags" },
       createdAt: { label: "Cadastro", type: "date" },
       status: { label: "Status" },
@@ -355,7 +355,7 @@ export const actionsListModuleDefinition = defineRecordModule<ActionsListQuerySt
             filters: {},
           },
           maxGroups: 10,
-          downloadFileName: "atividades",
+          downloadFileName: "oficinas",
         },
       },
     },
@@ -407,12 +407,12 @@ export const actionsDetailModuleDefinition = defineRecordModule<
     auditDataProvider: { model: "audit.logs" },
   },
   domainAdapter: {
-    entity: { singular: "Atividade", plural: "Atividades" },
+    entity: { singular: "Oficina", plural: "Oficinas" },
     detail: {
-      fallbackTitle: "Atividade",
+      fallbackTitle: "Oficina",
     },
     fields: {
-      title: { label: "Atividade" },
+      title: { label: "Oficina" },
       tags: { label: "Tags" },
       createdAt: { label: "Cadastro", type: "date" },
       status: { label: "Status" },

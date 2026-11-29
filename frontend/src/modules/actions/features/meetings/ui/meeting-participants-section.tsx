@@ -29,7 +29,7 @@ import { ListView } from "@/web-client/views/ListView";
  * (ponto 2 da revisão de Projetos, 2026-11-21) - mesmos 2 endpoints de
  * sempre (listMeetingAttendances/upsertMeetingAttendances), só trocando
  * a tabela manual (<table> cru, sem avatar) pelo ListView padrão, igual
- * às abas Participantes/Qualidade da Atividade.
+ * às abas Participantes/Qualidade da Oficina.
  */
 type AttendanceDraftRow = {
   status: AttendanceStatus;
@@ -50,12 +50,14 @@ export function MeetingParticipantsSection({
   actionId,
   occurrenceId,
   canUpdate,
+  onCountChange,
 }: {
   token: string;
   projectId: string;
   actionId: string;
   occurrenceId: string;
   canUpdate: boolean;
+  onCountChange?: (count: number) => void;
 }) {
   const { toast } = useToast();
   const pathname = usePathname();
@@ -84,6 +86,10 @@ export function MeetingParticipantsSection({
   React.useEffect(() => {
     void load();
   }, [load]);
+
+  React.useEffect(() => {
+    onCountChange?.(rows.length);
+  }, [rows, onCountChange]);
 
   const getEffective = React.useCallback(
     (row: MeetingAttendancesListItem): AttendanceDraftRow =>

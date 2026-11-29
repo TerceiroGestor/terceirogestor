@@ -157,9 +157,9 @@ export type GoalInput = {
 
 /**
  * Equipe individual do Projeto (revisão da hierarquia de equipe,
- * 2026-11-21): mesmo papel usado pela Atividade (ActionPeopleParticipationRole)
+ * 2026-11-21): mesmo papel usado pela Oficina (ActionPeopleParticipationRole)
  * - decisão do usuário de ter um único enum de papel nos 3 níveis
- * (Projeto/Atividade/Encontro).
+ * (Projeto/Oficina/Encontro).
  */
 export type ApiProjectTeamParticipation = {
   id: string;

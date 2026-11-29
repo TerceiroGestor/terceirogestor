@@ -99,7 +99,7 @@ export function ProjectActionManageDialog({
       const message =
         err && typeof err === "object" && "message" in err
           ? String((err as { message?: string }).message)
-          : "Falha ao carregar atividade.";
+          : "Falha ao carregar oficina.";
       setError(message);
       setAction(null);
     } finally {
@@ -115,8 +115,8 @@ export function ProjectActionManageDialog({
   const handleDelete = React.useCallback(async () => {
     if (!action || !canDelete) return;
     const confirmed = await confirm({
-      title: "Excluir atividade",
-      description: `Excluir a atividade "${action.title}"?`,
+      title: "Excluir oficina",
+      description: `Excluir a oficina "${action.title}"?`,
       confirmLabel: "Excluir",
       cancelLabel: "Cancelar",
       confirmVariant: "destructive",
@@ -124,7 +124,7 @@ export function ProjectActionManageDialog({
     if (!confirmed) return;
     try {
       await deleteActivity(token, projectId, action.id);
-      toast({ title: "Atividade excluída" });
+      toast({ title: "Oficina excluída" });
       onOpenChange(false);
       onDeleted?.();
     } catch (err) {
@@ -139,7 +139,7 @@ export function ProjectActionManageDialog({
     }
   }, [action, canDelete, confirm, onDeleted, onOpenChange, projectId, toast, token]);
 
-  const title = action?.title ?? "Atividade";
+  const title = action?.title ?? "Oficina";
 
   return (
     <SectionDialog
@@ -152,7 +152,7 @@ export function ProjectActionManageDialog({
         }
       }}
       title={title}
-      description="Gerencie a atividade e registre presenças."
+      description="Gerencie a oficina e registre presenças."
       contentClassName="max-w-[min(96vw,72rem)]"
       headerSlot={
         action ? (
@@ -197,7 +197,7 @@ export function ProjectActionManageDialog({
 
       {action ? (
         <>
-          <SectionCard title="Resumo" subtitle="Contexto rápido da atividade.">
+          <SectionCard title="Resumo" subtitle="Contexto rápido da oficina.">
             <SectionList>
               <SectionListItem
                 title={

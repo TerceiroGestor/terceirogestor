@@ -22,8 +22,8 @@ import { meetingsDetailSearchView } from "@/web-client/registry/searchViews/meet
  * Detail do Encontro (revisão da hierarquia de equipe + convenção
  * "criar sempre abre o Detail", 2026-11-21). Só a metade "detail" do
  * motor genérico - Encontro não tem lista/nav própria, continua só
- * acessível a partir da aba "Encontros" da Atividade. Segue o mesmo
- * padrão da Atividade (nested: projectId/actionId vêm da query string,
+ * acessível a partir da aba "Encontros" da Oficina. Segue o mesmo
+ * padrão da Oficina (nested: projectId/actionId vêm da query string,
  * não de `queryAdapters` - o motor genérico não sabe resolver uma
  * entidade aninhada por conta própria, a página gerencia isso).
  */

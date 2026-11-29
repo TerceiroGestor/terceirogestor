@@ -73,7 +73,7 @@ function TeamPeopleGroupPicker({
   if (groups.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
-        Nenhum Grupos de equipe vinculado a esta atividade.
+        Nenhum Grupos de equipe vinculado a esta oficina.
       </p>
     );
   }
@@ -407,7 +407,7 @@ function BulkScheduleOccurrencesDialog({
                 onChange={setPeopleGroupIds}
                 addLabel="Adicionar Grupos"
                 searchPlaceholder="Pesquisar Grupos..."
-                noOptionsLabel="Nenhum Grupos vinculado a esta atividade."
+                noOptionsLabel="Nenhum Grupos vinculado a esta oficina."
                 emptyLabel="Sem Grupos específico."
               />
             </div>

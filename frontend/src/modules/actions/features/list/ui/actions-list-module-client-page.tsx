@@ -283,7 +283,7 @@ function actionColumns(): ColumnDef<ApiActivity>[] {
   return [
     {
       accessorKey: "title",
-      header: "Atividade",
+      header: "Oficina",
       // Coluna principal: é a primeira coluna de dado, então o ListView já
       // trata sem limite de largura/sem truncar automaticamente - ver
       // "Coluna principal (nome)" em docs/canonical-web-client-standard.md.
@@ -559,7 +559,7 @@ export function ActionsListModuleClientPage() {
       const message =
         nextError && typeof nextError === "object" && "message" in nextError
           ? String((nextError as { message?: string }).message)
-          : "Falha ao carregar atividades.";
+          : "Falha ao carregar oficinas.";
       setRows([]);
       setError(message);
     } finally {
@@ -579,14 +579,14 @@ export function ActionsListModuleClientPage() {
       toast({
         variant: "destructive",
         title: "Exclusão bloqueada",
-        description: `${ineligible.length} atividade(s) selecionada(s) não estão com status "${ACTION_STATUS_LABELS[ACTION_DELETABLE_STATUS]}" - marque como "${ACTION_STATUS_LABELS[ACTION_DELETABLE_STATUS]}" antes de excluir.`,
+        description: `${ineligible.length} oficina(s) selecionada(s) não estão com status "${ACTION_STATUS_LABELS[ACTION_DELETABLE_STATUS]}" - marque como "${ACTION_STATUS_LABELS[ACTION_DELETABLE_STATUS]}" antes de excluir.`,
       });
       return;
     }
 
     const confirmed = await confirm({
-      title: "Excluir atividades selecionadas",
-      description: `Excluir ${selectedRows.length} atividade(s) selecionada(s)? O registro deixa de aparecer nas listas, mas o histórico continua auditado.`,
+      title: "Excluir oficinas selecionadas",
+      description: `Excluir ${selectedRows.length} oficina(s) selecionada(s)? O registro deixa de aparecer nas listas, mas o histórico continua auditado.`,
       confirmLabel: "Excluir",
       confirmVariant: "destructive",
     });
@@ -1011,7 +1011,7 @@ export function ActionsListModuleClientPage() {
   ]);
 
   if (!authLoading && !userLoading && !canRead) {
-    return <div className="px-4 py-6 text-sm text-muted-foreground">Você não tem acesso a Atividades.</div>;
+    return <div className="px-4 py-6 text-sm text-muted-foreground">Você não tem acesso a Oficinas.</div>;
   }
 
   return (

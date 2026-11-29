@@ -88,9 +88,11 @@ function buildColumns(params: {
 export function ProjectTeamSection({
   projectId,
   readOnly = false,
+  onCountChange,
 }: {
   projectId: string;
   readOnly?: boolean;
+  onCountChange?: (count: number) => void;
 }) {
   const { token } = useAuth();
   const { toast } = useToast();
@@ -118,6 +120,10 @@ export function ProjectTeamSection({
   React.useEffect(() => {
     void load();
   }, [load]);
+
+  React.useEffect(() => {
+    onCountChange?.(rows.length);
+  }, [rows, onCountChange]);
 
   const handleConfirmAdd = React.useCallback(
     async (personIds: string[], role: Parameters<typeof createProjectTeamParticipation>[2]["role"]) => {
@@ -175,7 +181,7 @@ export function ProjectTeamSection({
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
           Equipe deste projeto. Também ganha gente automaticamente quando
-          alguém é marcado como responsável numa Atividade ou Encontro.
+          alguém é marcado como responsável numa Oficina ou Encontro.
         </p>
         {!readOnly ? (
           <Button size="sm" onClick={() => setPickerOpen(true)}>

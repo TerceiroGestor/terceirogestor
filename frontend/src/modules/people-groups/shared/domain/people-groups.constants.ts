@@ -45,7 +45,7 @@ export const PEOPLE_GROUP_USAGE_TEXT = {
         title: "Dados principais",
         items: [
           "Edite nome, tipo do Grupos, finalidade, categoria e status diretamente no detalhe.",
-          "Use o tipo 'Ciclo/Turma' para turmas escolares e ciclos que participam de atividades.",
+          "Use o tipo 'Ciclo/Turma' para turmas escolares e ciclos que participam de oficinas.",
           "Preencha a faixa etária apenas quando ela fizer parte da regra do Grupos.",
         ],
       },

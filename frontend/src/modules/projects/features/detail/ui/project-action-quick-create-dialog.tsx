@@ -66,7 +66,7 @@ export function ProjectActionQuickCreateDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Nova atividade</DialogTitle>
+          <DialogTitle>Nova oficina</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
@@ -74,7 +74,7 @@ export function ProjectActionQuickCreateDialog({
             <Input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Título da atividade"
+              placeholder="Título da oficina"
               disabled={saving}
               autoFocus
             />
@@ -95,7 +95,7 @@ export function ProjectActionQuickCreateDialog({
             </Select>
           </div>
           <p className="text-xs text-muted-foreground">
-            Mais detalhes podem ser ajustados depois, na tela da atividade.
+            Mais detalhes podem ser ajustados depois, na tela da oficina.
           </p>
         </div>
         <DialogFooter>

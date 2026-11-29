@@ -4,6 +4,57 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 0 do plano de Oficinas/Percursos — rótulo + contadores (2026-11-25)
+
+Primeira fase de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5). Só frontend, sem schema/migration.
+
+- **Rename de rótulo "Atividade"→"Oficina"** em toda a UI do módulo
+  `actions` e nos pontos de outros módulos que o mencionam (nav,
+  breadcrumbs, títulos de tela, toasts, placeholders, labels de
+  auditoria, dashboard): `frontend/src/modules/actions/**`,
+  `frontend/src/modules/projects/features/detail/ui/{project-action-manage-dialog,
+  project-action-quick-create-dialog,project-actions-section,
+  project-goals-section,project-team-picker-dialog,project-team-section,
+  projects-detail-engine-client-page}.tsx`,
+  `frontend/src/modules/projects/config/projects-detail-layout-contract.tsx`,
+  `frontend/src/modules/projects/api/types/structure.ts`,
+  `frontend/src/modules/core/features/dashboard/ui/core-dashboard-client-page.tsx`
+  (só os 2 pontos que de fato eram sobre `Activity`/`ActivityType` —
+  "Atividades recentes" é o feed genérico de auditoria, não tocado),
+  `frontend/src/modules/people-groups/shared/domain/people-groups.constants.ts`,
+  `frontend/src/web-client/registry/actions/{actions,meetings,project-structure}.tsx`,
+  `frontend/src/web-client/registry/searchViews/actions.ts`,
+  `docs/architecture/05-frontend-modules.md` §actions. **Nenhum model,
+  tabela, rota ou identificador de código renomeado** — só string de UI,
+  conforme decisão nº 5 do plano.
+- **Contadores adicionados** nas abas que não tinham (achado 1/9 da
+  "Revisão do Módulo de Projetos"): Equipe/Metas/Financiamento no Detail
+  do Projeto, Participantes/Responsáveis no Detail do Encontro. Como
+  `ProjectTeamSection`/`ProjectGoalsSection`/`ProjectFundingSourcesSection`/
+  `MeetingParticipantsSection`/`MeetingResponsiblesSection` buscam seus
+  próprios dados (padrão "autocontido", não acoplado ao engine de abas),
+  a contagem é repassada por um novo prop `onCountChange` + estado
+  levantado no engine de cada tela (`projects-detail-engine-client-page.tsx`,
+  `meetings-detail-engine-client-page.tsx`) — sem duplicar o fetch nem
+  mudar o padrão autocontido já decidido em 2026-11-21.
+- **Botão "Adicionar responsável" do Encontro** (achado 11) voltou ao
+  padrão canônico `Novo` (mesmo `size="sm" className="shrink-0"` sem
+  `variant`, igual ao `onAdd` do `RelationListHost`) —
+  `meeting-responsibles-section.tsx`.
+
+**Evidência:** `npx tsc --noEmit` → 0 erros. `npm run build` → build
+limpo (sem `error`/`failed` na saída). `eslint` nos arquivos tocados →
+só as categorias já toleradas no projeto (`react-hooks/set-state-in-effect`,
+45 ocorrências — mesmo padrão já usado por `void load()` nos mesmos
+arquivos; 1 `react-hooks/preserve-manual-memoization` pré-existente,
+não relacionado a este trabalho; 1 `@typescript-eslint/no-unused-vars`
+pré-existente em `actions-detail-layout-contract.tsx` — confirmado via
+`git diff` que meu diff nesse arquivo é só troca de string, não tocou o
+import; 4 `react/no-unescaped-entities` pré-existentes em
+`action-participants-section.tsx`, arquivo não tocado nesta fase).
+Nenhuma categoria nova. Não testado manualmente no navegador.
+
 ## Fase 8 — Caso (agrupador consolidado) (2026-11-25)
 
 Mesmo padrão de Occurrence/Attendance/Referral. `Case`/`CasePeople`
