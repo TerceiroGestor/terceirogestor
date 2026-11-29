@@ -4,6 +4,49 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 12 do plano de Oficinas/Percursos — cancelar em vez de excluir Encontro (2026-11-29)
+
+Fase 12 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5). Corrige o achado 3.8 do mesmo plano: `deleteActionOccurrence`
+apagava o `Meeting` de verdade mesmo com presença/planejamento/relato já
+registrado, contradizendo RT-04/D-06 das jornadas ("Encontro com
+registros não é apagado; é cancelado").
+
+- **Backend:** `deleteActionOccurrence` (`actions.service.ts`) agora
+  checa `meetingHasRecords` (novo arquivo
+  `backend/src/modules/actions/meeting-delete-rules.ts`, função pura) —
+  presença lançada, status `DONE`, ou qualquer campo de
+  notas/planejamento/execução/conclusão/foto preenchido. Com registro:
+  o Encontro só muda de status pra `CANCELED` (reaproveita
+  `OccurrenceStatus`, já existente) e nada é apagado. Sem nenhum
+  registro: segue a exclusão real de sempre (cascade manual de
+  `MeetingAttendance`/`ActionOccurrenceTeamGroup`/
+  `ActionOccurrencePeopleGroup`/`MeetingTeamParticipation` + o próprio
+  `Meeting`). Resposta do endpoint ganhou `cancelled: boolean` pra quem
+  chama saber o que de fato aconteceu.
+- **Frontend:** `deleteMeeting` (`modules/actions/api/occurrences.ts`)
+  tipado com o novo `cancelled`; exclusão em massa de Encontros
+  (`action-occurrences-section.tsx`) agora soma "Excluídos" e
+  "Cancelados (tinham registro)" separadamente no toast final, e o
+  texto de confirmação já avisa que Encontro com registro é cancelado,
+  não excluído.
+- **Teste novo:** `meeting-delete-rules.spec.ts`, 10 casos cobrindo
+  cada critério de `meetingHasRecords` (presença, status `DONE`,
+  cada campo de texto, string em branco não conta, fotos vazias não
+  contam, `CANCELED` sem mais nada não é "ainda tem registro").
+
+**Evidência:** backend `tsc --noEmit -p tsconfig.build.json` → 0 erros;
+`npm test` → 34 suítes/187 testes (era 33/177 antes desta sessão de
+Fases — a suíte nova soma 1 suíte/10 testes, sem regressão em nenhuma
+das outras); `eslint --fix` só nos 2 arquivos novos (0 problemas depois)
+— `actions.service.ts`/`project-actions.controller.ts` mantidos como
+estavam, erros pré-existentes nesses arquivos não tocados por este
+diff. Frontend `tsc --noEmit` → 0 erros; `eslint` nos 2 arquivos
+tocados → só a categoria já tolerada no projeto
+(`react-hooks/set-state-in-effect`, 2 ocorrências, nenhuma nova — em
+efeitos que esta mudança não tocou). Não testado manualmente no
+navegador.
+
 ## Fase 0 do plano de Oficinas/Percursos — rótulo + contadores (2026-11-25)
 
 Primeira fase de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`

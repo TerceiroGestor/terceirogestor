@@ -27,6 +27,7 @@ import {
   parseAdvancedFilters,
 } from '../people/people.filters';
 import { generateOccurrenceDates } from './action-occurrence-schedule';
+import { meetingHasRecords } from './meeting-delete-rules';
 import { AddMeetingTeamParticipationDto } from './dto/add-meeting-team-participation.dto';
 import { CreateActionTypeDto } from './dto/create-action-type.dto';
 import { CreateActionPeopleGroupDto } from './dto/create-action-people-group.dto';
@@ -2272,22 +2273,38 @@ export class ActionsService {
       occurrenceId,
     );
 
+    const attendances = await this.prisma.meetingAttendance.findMany({
+      where: { tenantId: user.tenantId, occurrenceId: existing.id },
+      select: { status: true, enrollment: { select: { personId: true } } },
+    });
+
+    // Fase 12 (cancelar em vez de excluir): um Encontro com registro vira
+    // CANCELED em vez de ser apagado de verdade (RT-04/D-06 das jornadas) -
+    // ver meetingHasRecords. So segue pra exclusao real quando nao ha
+    // absolutamente nenhum registro (ex.: Encontro criado por engano, nunca
+    // ocorreu nem foi planejado).
+    if (meetingHasRecords(existing, attendances.length)) {
+      if (existing.status !== 'CANCELED') {
+        await this.prisma.meeting.update({
+          where: { id: existing.id },
+          data: { status: 'CANCELED' },
+        });
+      }
+      return { ok: true as const, cancelled: true };
+    }
+
     // Fase 3: capturar quem tinha presenca PRESENT neste encontro antes de
     // apagar, para reavaliar a presenca diaria depois (pode ser que essa
-    // fosse a unica presenca da pessoa naquele dia).
-    const presentAttendances = await this.prisma.meetingAttendance.findMany({
-      where: {
-        tenantId: user.tenantId,
-        occurrenceId: existing.id,
-        status: 'PRESENT',
-      },
-      select: { enrollment: { select: { personId: true } } },
-    });
+    // fosse a unica presenca da pessoa naquele dia). Sem registros (ramo
+    // acima), isto fica sempre vazio, mas o calculo e mantido por simetria.
+    const presentAttendances = attendances.filter(
+      (row) => row.status === 'PRESENT',
+    );
 
     // As FKs de MeetingAttendance/ActionOccurrenceTeamGroup/
     // ActionOccurrencePeopleGroup.occurrenceId sao RESTRICT (mesmo padrao
     // manual de cascade ja usado em deleteActivity) - sem isso, excluir um
-    // encontro com presenca ou Grupos vinculados falharia com erro de FK.
+    // encontro com Grupos vinculados falharia com erro de FK.
     await this.prisma.meetingAttendance.deleteMany({
       where: { tenantId: user.tenantId, occurrenceId: existing.id },
     });
@@ -2313,7 +2330,7 @@ export class ActionsService {
       existing.scheduledDate,
     );
 
-    return { ok: true as const };
+    return { ok: true as const, cancelled: false };
   }
 
   async listProjectActionPeopleParticipations(

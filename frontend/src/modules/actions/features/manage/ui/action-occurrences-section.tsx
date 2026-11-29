@@ -706,7 +706,7 @@ export function ActionOccurrencesSection({
     if (readOnly || selectedRows.length === 0) return;
     const confirmed = await confirm({
       title: "Excluir encontros selecionados",
-      description: `Excluir ${selectedRows.length} encontro(s) selecionado(s)? Essa ação não pode ser desfeita.`,
+      description: `Excluir ${selectedRows.length} encontro(s) selecionado(s)? Encontro sem nenhum registro é excluído definitivamente; encontro com presença, planejamento ou relato já preenchido é cancelado em vez de excluído, para preservar o histórico.`,
       confirmLabel: "Excluir",
       confirmVariant: "destructive",
     });
@@ -714,19 +714,29 @@ export function ActionOccurrencesSection({
 
     setBulkDeleting(true);
     let removed = 0;
+    let cancelled = 0;
     let failed = 0;
     try {
       await runInBatches(selectedRows, 6, async (item) => {
         try {
-          await deleteMeeting(token, projectId, actionId, item.id);
-          removed += 1;
+          const result = await deleteMeeting(token, projectId, actionId, item.id);
+          if (result.cancelled) {
+            cancelled += 1;
+          } else {
+            removed += 1;
+          }
         } catch {
           failed += 1;
         }
       });
+      const parts = [
+        removed ? `Excluídos: ${removed}` : null,
+        cancelled ? `Cancelados (tinham registro): ${cancelled}` : null,
+        failed ? `Falharam: ${failed}` : null,
+      ].filter(Boolean);
       toast({
         title: "Exclusão em massa concluída",
-        description: `Excluídos: ${removed}${failed ? ` — Falharam: ${failed}` : ""}`,
+        description: parts.join(" — "),
         variant: failed > 0 ? "destructive" : "default",
       });
       setSelectedRows([]);

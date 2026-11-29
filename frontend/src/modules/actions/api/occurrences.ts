@@ -124,7 +124,7 @@ export async function deleteMeeting(
   actionId: string,
   occurrenceId: string,
 ) {
-  return apiRequest<{ ok: true }>(
+  return apiRequest<{ ok: true; cancelled: boolean }>(
     `/projects/${projectId}/actions/${actionId}/occurrences/${occurrenceId}`,
     { method: "DELETE" },
     token,
