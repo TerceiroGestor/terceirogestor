@@ -369,13 +369,25 @@ export type ApiMeeting = {
   photoPaths: string[] | null;
   recurrenceBatchId: string | null;
   percursoId: string | null;
+  salaId: string | null;
   createdAt: string;
   updatedAt: string;
   peopleGroup: { id: string; name: string } | null;
   peopleGroups: ApiActionOccurrencePeopleGroup[];
   teamPeopleGroups: ApiActionOccurrenceTeamGroup[];
   percurso: { id: string; name: string } | null;
+  sala: { id: string; name: string } | null;
 };
+
+/**
+ * Fase 10 (plano Oficinas/Percursos): create/update de Encontro retornam
+ * um aviso informativo (nunca bloqueia) quando alguem da equipe do
+ * Encontro tambem esta em outro Encontro de Projeto diferente no mesmo
+ * horario (3.6, decisao 3). Sala/facilitador em conflito rejeitam com
+ * 400 em vez de chegar aqui - ver `checkMeetingScheduleConflicts` no
+ * backend.
+ */
+export type MeetingWriteResult = ApiMeeting & { scheduleWarnings?: string[] };
 
 export type MeetingsListResponse = {
   data: ApiMeeting[];
@@ -417,6 +429,7 @@ export type AddMeetingTeamParticipationResponse = {
     activity: boolean;
     project: boolean;
   }>;
+  scheduleWarnings?: string[];
 };
 
 export type MeetingInput = {
@@ -428,6 +441,7 @@ export type MeetingInput = {
   peopleGroupIds?: string[];
   teamPeopleGroupIds?: string[];
   percursoId?: string | null;
+  salaId?: string | null;
   notes?: string | null;
   planHtml?: string | null;
   executedHtml?: string | null;
@@ -444,6 +458,7 @@ export type MeetingUpdateInput = {
   peopleGroupIds?: string[];
   teamPeopleGroupIds?: string[];
   percursoId?: string | null;
+  salaId?: string | null;
   status?: OccurrenceStatus;
   notes?: string | null;
   planHtml?: string | null;

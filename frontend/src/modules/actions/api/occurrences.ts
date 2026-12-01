@@ -9,6 +9,7 @@ import type {
   MeetingUpdateInput,
   MeetingsListResponse,
   ApiMeeting,
+  MeetingWriteResult,
   BulkCreateMeetingsInput,
   BulkCreateMeetingsResponse,
   OccurrenceStatus,
@@ -57,7 +58,7 @@ export async function createMeeting(
   actionId: string,
   input: MeetingInput,
 ) {
-  return apiRequest<ApiMeeting>(
+  return apiRequest<MeetingWriteResult>(
     `/projects/${projectId}/actions/${actionId}/occurrences`,
     { method: "POST", body: JSON.stringify(input) },
     token,
@@ -97,7 +98,7 @@ export async function updateMeeting(
   occurrenceId: string,
   patch: MeetingUpdateInput,
 ) {
-  return apiRequest<ApiMeeting>(
+  return apiRequest<MeetingWriteResult>(
     `/projects/${projectId}/actions/${actionId}/occurrences/${occurrenceId}`,
     { method: "PATCH", body: JSON.stringify(patch) },
     token,

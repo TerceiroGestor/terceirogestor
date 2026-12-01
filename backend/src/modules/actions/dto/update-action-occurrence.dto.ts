@@ -49,6 +49,10 @@ export class UpdateActionOccurrenceDto {
   percursoId?: string | null;
 
   @IsOptional()
+  @IsUUID('4')
+  salaId?: string | null;
+
+  @IsOptional()
   @IsEnum(OccurrenceStatus)
   status?: OccurrenceStatus;
 

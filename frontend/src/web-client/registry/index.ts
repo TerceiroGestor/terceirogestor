@@ -35,6 +35,11 @@ import {
   percursosListAction,
 } from "@/web-client/registry/actions/percursos";
 import {
+  salasCreateAction,
+  salasDetailAction,
+  salasListAction,
+} from "@/web-client/registry/actions/salas";
+import {
   pendenciasDetailAction,
   pendenciasListAction,
 } from "@/web-client/registry/actions/pendencias";
@@ -140,6 +145,10 @@ import {
   percursosSearchView,
 } from "@/web-client/registry/searchViews/percursos";
 import {
+  salasDetailSearchView,
+  salasSearchView,
+} from "@/web-client/registry/searchViews/salas";
+import {
   pendenciasDetailSearchView,
   pendenciasSearchView,
 } from "@/web-client/registry/searchViews/pendencias";
@@ -206,6 +215,9 @@ const WINDOW_ACTIONS: WindowAction[] = [
   percursosListAction,
   percursosDetailAction,
   percursosCreateAction,
+  salasListAction,
+  salasDetailAction,
+  salasCreateAction,
   pendenciasListAction,
   pendenciasDetailAction,
   meetingsDetailAction,
@@ -276,6 +288,8 @@ const SEARCH_VIEWS: SearchViewDefinition[] = [
   eixosDetailSearchView,
   percursosSearchView,
   percursosDetailSearchView,
+  salasSearchView,
+  salasDetailSearchView,
   pendenciasSearchView,
   pendenciasDetailSearchView,
   adminSingletonSearchView,

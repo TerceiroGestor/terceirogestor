@@ -367,13 +367,14 @@ model Tenant {
   referrals                         Referral[]
   referralAttachments               ReferralAttachment[]
   referralDestinations              ReferralDestination[]
-  cases                              Case[]
-  casePeople                         CasePeople[]
-  eixos                              Eixo[]
-  etapas                             Etapa[]
-  pendencias                         Pendencia[]
-  percursos                          Percurso[]
-  oficinaPercursos                   OficinaPercurso[]
+  cases                             Case[]
+  casePeople                        CasePeople[]
+  eixos                             Eixo[]
+  etapas                            Etapa[]
+  pendencias                        Pendencia[]
+  percursos                         Percurso[]
+  oficinaPercursos                  OficinaPercurso[]
+  salas                             Sala[]
 
   @@index([status])
 }
@@ -439,7 +440,7 @@ model User {
   assignedTaskOrganizerSubtasks       TaskOrganizerSubtask[]       @relation("TaskOrganizerSubtaskAssignedUser")
   taskOrganizerComments               TaskOrganizerComment[]
   taskOrganizerAttachments            TaskOrganizerAttachment[]
-  assignedPendencias                  Pendencia[]               @relation("PendenciaAssignedUser")
+  assignedPendencias                  Pendencia[]                  @relation("PendenciaAssignedUser")
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -1276,16 +1277,16 @@ model Project {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  tenant         Tenant                 @relation(fields: [tenantId], references: [id])
-  program        Program                @relation(fields: [programId], references: [id])
-  peopleGroups   ProjectPeopleGroup[]
-  enrollments    ProjectEnrollment[]
-  actions        Activity[]
-  comments       ProjectComment[]
-  attachments    ProjectAttachment[]
-  fundingSources ProjectFundingSource[]
-  goals          Goal[]
-  etapas         Etapa[]
+  tenant             Tenant                     @relation(fields: [tenantId], references: [id])
+  program            Program                    @relation(fields: [programId], references: [id])
+  peopleGroups       ProjectPeopleGroup[]
+  enrollments        ProjectEnrollment[]
+  actions            Activity[]
+  comments           ProjectComment[]
+  attachments        ProjectAttachment[]
+  fundingSources     ProjectFundingSource[]
+  goals              Goal[]
+  etapas             Etapa[]
   teamParticipations ProjectTeamParticipation[]
 
   @@index([tenantId])
@@ -1655,6 +1656,29 @@ model OficinaPercurso {
   @@index([percursoId])
 }
 
+/// Fase 10 (plano Oficinas/Percursos): cadastro de Sala (logistica,
+/// nao tematica - diferente de Eixo/Percurso). Tenant-wide, sem vinculo
+/// com Oficina/Projeto - qualquer Encontro de qualquer Projeto pode
+/// reservar. Conflito de horario na mesma Sala e bloqueio (3.6, decisao
+/// 10), checado na camada de servico (actions.service.ts), nao aqui.
+model Sala {
+  id        String   @id @default(uuid()) @db.Char(36)
+  tenantId  String   @db.Char(36)
+  name      String
+  capacity  Int?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  meetings Meeting[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([name])
+  @@index([isActive])
+}
+
 model Activity {
   id                  String       @id @default(uuid()) @db.Char(36)
   tenantId            String       @db.Char(36)
@@ -1791,22 +1815,29 @@ model Meeting {
   /// inverso. Restrito aos Percursos ja vinculados a Oficina do Encontro
   /// (ensurePercursoBelongsToAction).
   percursoId        String?          @db.Char(36)
+  /// Fase 10 (plano Oficinas/Percursos): Sala e tenant-wide, sem
+  /// restricao de Oficina/Projeto (diferente de percursoId) - conflito
+  /// de horario na mesma Sala e checado em actions.service.ts, bloqueia
+  /// a gravacao (3.6, decisao 10).
+  salaId            String?          @db.Char(36)
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  tenant           Tenant                        @relation(fields: [tenantId], references: [id])
-  action           Activity                      @relation(fields: [actionId], references: [id])
-  percurso         Percurso?                     @relation(fields: [percursoId], references: [id])
-  attendances      MeetingAttendance[]
-  teamPeopleGroups ActionOccurrenceTeamGroup[]
-  peopleGroups     ActionOccurrencePeopleGroup[]
-  occurrenceCases  Occurrence[]
+  tenant             Tenant                        @relation(fields: [tenantId], references: [id])
+  action             Activity                      @relation(fields: [actionId], references: [id])
+  percurso           Percurso?                     @relation(fields: [percursoId], references: [id])
+  sala               Sala?                         @relation(fields: [salaId], references: [id])
+  attendances        MeetingAttendance[]
+  teamPeopleGroups   ActionOccurrenceTeamGroup[]
+  peopleGroups       ActionOccurrencePeopleGroup[]
+  occurrenceCases    Occurrence[]
   teamParticipations MeetingTeamParticipation[]
 
   @@index([tenantId, actionId])
   @@index([tenantId, scheduledDate])
   @@index([recurrenceBatchId])
   @@index([percursoId])
+  @@index([salaId])
   @@map("ActionOccurrence")
 }
 
@@ -2072,13 +2103,13 @@ model AttendancePeople {
 /// momento exato em que a decisao foi tomada, nao so "em algum momento
 /// deste atendimento".
 model AttendanceEvolution {
-  id           String     @id @default(uuid()) @db.Char(36)
-  tenantId     String     @db.Char(36)
-  attendanceId String     @db.Char(36)
-  date         DateTime   @db.Date
-  notes        String     @db.Text
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  id           String   @id @default(uuid()) @db.Char(36)
+  tenantId     String   @db.Char(36)
+  attendanceId String   @db.Char(36)
+  date         DateTime @db.Date
+  notes        String   @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   tenant     Tenant              @relation(fields: [tenantId], references: [id])
   attendance Attendance          @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
@@ -2099,16 +2130,16 @@ model AttendanceEvolution {
 /// continuo da pessoa, ja existente) - sao conceitos diferentes, por isso
 /// "AttendanceBenefit".
 model AttendanceBenefit {
-  id           String     @id @default(uuid()) @db.Char(36)
-  tenantId     String     @db.Char(36)
-  attendanceId String     @db.Char(36)
-  evolutionId  String     @db.Char(36)
+  id           String   @id @default(uuid()) @db.Char(36)
+  tenantId     String   @db.Char(36)
+  attendanceId String   @db.Char(36)
+  evolutionId  String   @db.Char(36)
   name         String
-  date         DateTime   @db.Date
+  date         DateTime @db.Date
   quantity     Int?
-  notes        String?    @db.Text
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   tenant     Tenant              @relation(fields: [tenantId], references: [id])
   attendance Attendance          @relation(fields: [attendanceId], references: [id], onDelete: Cascade)

@@ -13,6 +13,7 @@ import { programsManifest } from "@/modules/programs/manifest";
 import { projectsManifest } from "@/modules/projects/manifest";
 import { eixosManifest } from "@/modules/eixos/manifest";
 import { percursosManifest } from "@/modules/percursos/manifest";
+import { salasManifest } from "@/modules/salas/manifest";
 import { pendenciasManifest } from "@/modules/pendencias/manifest";
 import { tasksManifest } from "@/modules/tasks/manifest";
 import { NAV_GROUP_ORDER } from "@/modules/nav/groups";
@@ -25,6 +26,7 @@ export const moduleManifests: ModuleManifest[] = [
   projectsManifest,
   eixosManifest,
   percursosManifest,
+  salasManifest,
   actionsManifest,
   occurrencesManifest,
   attendancesManifest,

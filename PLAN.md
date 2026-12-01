@@ -4,6 +4,121 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 10 do plano de Oficinas/Percursos — Sala + conflitos (2026-12-01)
+
+Fase 10 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5): cadastro de Sala, elegibilidade por Grupos do Encontro,
+conflito bloqueante de sala/facilitador (e aviso, não bloqueio, de
+pessoa entre Projetos diferentes). Decisão 10 (dupla reserva de sala/
+facilitador é sempre bloqueio, sem exceção de negócio) confirmada com o
+usuário antes de implementar — igual à suposição das jornadas (J3-04).
+
+**Achado que reduziu o escopo:** a elegibilidade por Grupos do Encontro
+("`listEligibleProjectActionPeople` passa a escopar por
+`ActionOccurrencePeopleGroup` do Encontro") já estava implementada —
+confirmado em código (`listProjectActionAttendances`,
+`actions.service.ts`, linha ~3366: "O encontro pode ter seus proprios
+Grupos-alvo... prevalece sobre os Grupos da atividade quando
+presente"), provavelmente de um refactor anterior ("direct participant
+model", commit `eb195ec`) que moveu a listagem de presença de
+`listEligibleProjectActionPeople` (que não faz esse escopo — e não
+devia, é usada só pra elegibilidade de Equipe/Participante da Oficina,
+não por Encontro) para `listProjectActionAttendances`. O achado do
+plano citava a função errada; nenhum código novo precisou ser escrito
+pra esse item. O plano/achado 3.2 deveria ser atualizado numa próxima
+revisão do documento (fora do escopo desta entrada).
+
+- **Schema:** `model Sala` (tenant, `name` único por tenant,
+  `capacity` opcional, `isActive`) — tenant-wide, sem vínculo com
+  Oficina/Projeto (diferente de `Percurso`): qualquer Encontro de
+  qualquer Projeto pode reservar. `Meeting.salaId` opcional (FK).
+  Migration `20261201225954_add_sala`, aditiva.
+- **Backend (`salas.service.ts`/`.controller.ts`/`.module.ts`, módulo
+  novo):** CRUD no mesmo molde de `eixos` — hard delete bloqueado por
+  uso (`Meeting.salaId` vinculado). Endpoint extra
+  `GET /salas/:id/occupancy?from&to` (lista simples de Encontros da
+  Sala no período, default 30 dias — decisão do usuário: visual fica
+  pra depois, ver `docs/backlog.md`). Permissões `salas.read/create/
+  update/delete` novas (mesmo critério de `eixos`/`percursos`: Admin
+  automático, Gestor com as 4, Leitor só `read`, Atendimento sem
+  acesso).
+- **Backend (`actions.service.ts`):** `timeRangesOverlap` (função pura,
+  `meeting-schedule-conflicts.ts`, testada isolada) compara intervalos
+  de horário — `endTime` nulo é tratado como intervalo de duração zero
+  (não "contamina" o resto do dia; dois Encontros sem `endTime` nunca
+  conflitam entre si, nem no mesmo instante exato — sem dado de duração
+  dos dois lados não há como provar sobreposição). `checkMeetingScheduleConflicts`
+  (método novo): sala e facilitador (`MeetingTeamParticipation` role
+  `FACILITADOR`) rejeitam com 400 em caso de sobreposição —
+  tenant-wide, não só dentro da mesma Oficina/Projeto; pessoa (qualquer
+  papel de equipe) só gera aviso informativo (`scheduleWarnings:
+  string[]` na resposta) quando o outro Encontro é de um Projeto
+  diferente — nunca bloqueia (decisão 3, já confirmada antes deste
+  plano). Chamado em 3 pontos: `createActionOccurrence`,
+  `updateActionOccurrence` (só reavalia quando `scheduledDate`/
+  `startTime`/`endTime`/`salaId` realmente mudam no PATCH — evita que
+  um autosave de campo não relacionado, ex. Notas, rejeite a edição por
+  um conflito que já existia antes desta fase) e
+  `addMeetingTeamParticipations` (aba Responsáveis — senão o bloqueio
+  seria contornável só adicionando o facilitador depois da criação).
+- **Frontend:** módulo novo `salas` (catálogo: lista + form com
+  "Capacidade" numérica opcional, mesmo padrão de `eixos`; aba
+  "Ocupação" no Detail listando os Encontros da Sala). Encontro ganha
+  Select "Sala" (mesmo padrão do Select "Percurso", mas sem restrição
+  de Oficina). Aviso de conflito de pessoa exibido como toast
+  informativo ("Aviso de agenda") ao criar/editar Encontro e ao
+  adicionar Responsável — nunca bloqueia o fluxo, só informa.
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 40 suítes/216 testes (era 38/205, +2 suítes novas:
+    `meeting-schedule-conflicts.spec.ts` 7 testes, `salas.service.spec.ts`
+    4 testes — sem regressão); `npx eslint` nos arquivos tocados →
+    comparação mensagem-a-mensagem contra a baseline (antes das
+    mudanças) confirma **zero erros/categorias novas** em
+    `actions.service.ts` (360 problemas antes e depois, mesmo
+    conjunto) — `--fix` em massa foi tentado uma vez e descartado
+    (reformatava ~400 linhas pré-existentes não tocadas; revertido e
+    refeito com correções manuais só nas linhas novas). Arquivos
+    genuinamente novos (`salas/*`, `meeting-schedule-conflicts.ts`)
+    limpos, sem nenhum problema.
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo,
+    rotas `/salas`, `/salas/[id]`, `/salas/new` aparecem no output;
+    `npx eslint` nos arquivos tocados/novos → só
+    `react-hooks/set-state-in-effect` (9 ocorrências, mesma categoria
+    já tolerada desde Eixo/Percursos, nenhuma categoria nova).
+  - **Teste manual de ponta a ponta (API real, servidor local
+    reiniciado para carregar o código novo, `admin@seed.local`):**
+    1. Sala criada (`capacity: 20`) → `201`.
+    2. Encontro A (10:00-11:00, Sala) → `201`. Encontro B
+       (10:30-11:30, mesma Sala, sobrepõe) → `400` "Sala ja reservada
+       para...". Encontro C (11:00-12:00, mesma Sala, back-to-back,
+       sem sobreposição) → `201` (confirma que o limite exato não
+       conflita).
+    3. Pessoa adicionada como `FACILITADOR` do Encontro A → `201`.
+       Mesma pessoa como `FACILITADOR` de um Encontro **de outra
+       Oficina**, horário sobreposto (10:30-11:30) → `400` "Alessandra
+       Braga ja e facilitador(a) de..." (confirma bloqueio
+       tenant-wide, não só dentro da mesma Oficina).
+    4. Mesma pessoa adicionada como `APOIO` (papel diferente) a um
+       Encontro de **outro Projeto**, exatamente no mesmo horário
+       (10:00-11:00) → `201` **com** `scheduleWarnings: ["Alessandra
+       Braga tambem esta em ... (outro projeto) nesse horario."]`
+       (confirma aviso não bloqueante, diferente do caso 3).
+    5. `GET /salas/:id/occupancy` sem parâmetros (default 30 dias a
+       partir de hoje) → `{data: []}` (datas de teste fora da janela,
+       comportamento correto); com `from`/`to` explícitos cobrindo as
+       datas de teste → lista os 2 Encontros da Sala, ordenados.
+    6. `DELETE` na Sala com Encontro vinculado → `400`; Encontro A/C/
+       D/E excluídos; `DELETE` na Sala sem vínculo → `200 {ok:true}`.
+    7. Dados de teste todos limpos ao final (4 Encontros + 1 Sala).
+  - **Não testado manualmente no navegador** — `chromium-cli`/Playwright
+    não estão instalados neste ambiente (Windows, sem container
+    headless) e instalá-los não foi pedido; a validação de
+    comportamento ficou pela API real (mais rigorosa que clique de UI
+    pra lógica de negócio), e build/typecheck/lint confirmam que as
+    telas compilam. Fica pendente um teste de navegador se o usuário
+    quiser antes de considerar a fase encerrada.
+
 ## Fase 6 do plano de Oficinas/Percursos — Percurso (núcleo) (2026-12-01)
 
 Redefinida na mesma sessão antes de implementar (ver histórico 2026-12-01

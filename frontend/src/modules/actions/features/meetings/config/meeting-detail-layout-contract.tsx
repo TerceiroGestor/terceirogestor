@@ -19,6 +19,7 @@ import type {
   ApiOficinaPercurso,
   OccurrenceStatus,
 } from "@/modules/actions/api";
+import type { ApiSala } from "@/modules/salas/api";
 import { OCCURRENCE_STATUS_OPTIONS } from "@/modules/actions/shared/domain/actions.constants";
 import { MeetingParticipantsSection } from "@/modules/actions/features/meetings/ui/meeting-participants-section";
 import { MeetingResponsiblesSection } from "@/modules/actions/features/manage/ui/meeting-responsibles-section";
@@ -48,6 +49,7 @@ export type MeetingDetailDraft = {
   status: OccurrenceStatus;
   peopleGroupIds: string[];
   percursoId: string;
+  salaId: string;
   notes: string;
   planHtml: string;
   executedHtml: string;
@@ -67,6 +69,7 @@ export type MeetingDetailLayoutContext = {
   setDraft: React.Dispatch<React.SetStateAction<MeetingDetailDraft>>;
   groups: ApiActivityPeopleGroup[];
   percursos: ApiOficinaPercurso[];
+  salas: ApiSala[];
   photoUploading: boolean;
   participantsCount: number;
   responsiblesCount: number;
@@ -87,6 +90,7 @@ function MeetingDetailMain({
   onCommitField,
   groups,
   percursos,
+  salas,
   mode,
   photoUploading,
   onUploadPhoto,
@@ -99,6 +103,7 @@ function MeetingDetailMain({
   | "onCommitField"
   | "groups"
   | "percursos"
+  | "salas"
   | "mode"
   | "photoUploading"
   | "onUploadPhoto"
@@ -225,6 +230,36 @@ function MeetingDetailMain({
       </div>
 
       <div className="mt-6">
+        <DetailSectionField label="Sala">
+          {/* Fase 10 (plano Oficinas/Percursos): Sala e tenant-wide, sem
+              restricao de Oficina (diferente de Percurso) - conflito de
+              horario na mesma Sala e checado no backend e bloqueia a
+              gravacao (decisao 10). */}
+          <Select
+            value={draft.salaId || NONE_VALUE}
+            onValueChange={(next) => {
+              const nextValue = next === NONE_VALUE ? "" : next;
+              setDraft((previous) => ({ ...previous, salaId: nextValue }));
+              onCommitField("salaId", nextValue);
+            }}
+            disabled={readOnly}
+          >
+            <SelectTrigger className={MEETING_DETAIL_INPUT_CLASS}>
+              <SelectValue placeholder="Sem sala vinculada" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE_VALUE}>Sem sala vinculada</SelectItem>
+              {salas.map((sala) => (
+                <SelectItem key={sala.id} value={sala.id}>
+                  {sala.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </DetailSectionField>
+      </div>
+
+      <div className="mt-6">
         <DetailSectionField label="Notas">
           <Textarea
             value={draft.notes}
@@ -337,6 +372,7 @@ export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext>
     onCommitField,
     groups,
     percursos,
+    salas,
     mode,
     photoUploading,
     onUploadPhoto,
@@ -349,6 +385,7 @@ export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext>
       onCommitField={onCommitField}
       groups={groups}
       percursos={percursos}
+      salas={salas}
       mode={mode}
       photoUploading={photoUploading}
       onUploadPhoto={onUploadPhoto}

@@ -381,14 +381,15 @@ quem vê o quê, se precisa de e-mail ou só de tela).
 9. **Quem administra Programas** (D-02): Coordenador Pedagógico, ou
    existe um "Gestor de Programa" à parte? Suposição das jornadas:
    Coordenador Pedagógico (sem papel novo).
-10. **Dupla reserva de sala/facilitador é sempre bloqueio** (D-05,
+10. ~~Dupla reserva de sala/facilitador é sempre bloqueio?~~ (D-05,
     metade "sala/facilitador" — a metade "pessoa" já está resolvida na
-    decisão 3) — confirmar que não há exceção de negócio (ex.: duas
-    turmas pequenas dividindo a mesma sala de propósito).
-11. **Escala de avaliação por Percurso** (D-08): qual nota/escala usar,
-    e se é por Encontro ou por período agregado? As jornadas marcam
-    como "a definir com a equipe pedagógica" — não há suposição
-    adotada ainda, é a única decisão sem recomendação neste plano.
+    decisão 3) **Decidido 2026-12-02: sim, sempre bloqueio, sem
+    exceção de negócio.** Confirmado com o usuário antes da Fase 10.
+11. ~~Escala de avaliação por Percurso?~~ (D-08) **Decidido 2026-12-01:
+    mantém o Int 1-5 que já existia e já era validado no DTO**
+    (`upsert-project-action-attendances.dto.ts`, `Min(1)`/`Max(5)`,
+    herdado de antes da Fase 7) — sem mudar schema/DTO. Confirmado com
+    o usuário antes da Fase 7.
 12. ~~Plano da Oficina e planejamento do Encontro são dois níveis
     separados?~~ **Já são — confirmado em código** (`Activity.pedagogicalPlanHtml`
     vs. `Meeting.planHtml`). Resolve D-09 das jornadas sem precisar de
@@ -555,7 +556,7 @@ Evidência completa em `PLAN.md`.
 - **Esforço:** médio. **Risco:** baixo — módulo novo, não altera
   comportamento existente. **Depende de:** Fase 5.
 
-### Fase 7 — Avaliação por Percurso — redefinida em 2026-12-01 (reaproveita `qualityScore`)
+### Fase 7 — Avaliação por Percurso — redefinida em 2026-12-01 (reaproveita `qualityScore`) — `[x]` concluída (2026-12-01)
 
 - Schema: **sem tabela nova** (decisão 2026-12-01 - ver 3.7) — com
   Encontro↔Percurso 1:1, `MeetingAttendance.qualityScore`/`qualityNotes`
@@ -570,6 +571,9 @@ Evidência completa em `PLAN.md`.
   rotulados como avaliação do Percurso.
 - **Esforço:** baixo (não é mais tabela nova, só exibir campos que já
   existem). **Risco:** baixo. **Depende de:** Fase 6, decisão 11.
+- **Implementação:** decisão 11 confirmada com o usuário antes de
+  implementar (mantém o Int 1-5 que já existia). Evidência completa em
+  `PLAN.md`.
 
 ### Fase 8 — Etapa — `[x]` concluída (2026-11-29)
 
@@ -626,22 +630,34 @@ Evidência completa em `PLAN.md`.
   retroativamente às 85 já existentes (nenhuma migration/backfill
   tocou dado existente). Evidência completa em `PLAN.md`.
 
-### Fase 10 — Sala + elegibilidade por Encontro + conflitos (bloqueio e aviso)
+### Fase 10 — Sala + elegibilidade por Encontro + conflitos (bloqueio e aviso) — `[x]` concluída (2026-12-01)
 
 - Schema: novo model `Sala` (tenant, nome, capacidade, `isActive`).
   `Meeting.salaId` opcional.
-- Backend: `listEligibleProjectActionPeople` passa a escopar por
+- Backend: ~~`listEligibleProjectActionPeople` passa a escopar por
   `ActionOccurrencePeopleGroup` do Encontro quando ele tiver Grupos
-  próprios (hoje só escopa por Oficina/Projeto). Validação de
-  sobreposição de horário na camada de serviço (3.3/3.6): **sala** e
-  **facilitador** (`MeetingTeamParticipation`) rejeitam com 400 em caso
-  de conflito; **pessoa** entre projetos diferentes só gera aviso
-  informativo, visível só pra equipe técnica.
+  próprios (hoje só escopa por Oficina/Projeto).~~ **Achado em código
+  nesta fase: já estava implementado**, só que na função errada citada
+  aqui — `listProjectActionAttendances` (não `listEligibleProjectActionPeople`,
+  que é só pra elegibilidade de Equipe/Participante da Oficina, sem
+  relação com presença por Encontro) já escopa por
+  `ActionOccurrencePeopleGroup` do Encontro com fallback pros Grupos da
+  Oficina, provavelmente desde o refactor "direct participant model".
+  Nenhum código novo necessário. Validação de sobreposição de horário
+  na camada de serviço (3.3/3.6): **sala** e **facilitador**
+  (`MeetingTeamParticipation`) rejeitam com 400 em caso de conflito;
+  **pessoa** entre projetos diferentes só gera aviso informativo,
+  visível só pra equipe técnica.
 - Frontend: seletor de Sala no form de Encontro; visão de ocupação de
   salas por período (J3-02); aviso não bloqueante de conflito de
   pessoa.
 - **Esforço:** médio-alto (mais de uma regra nova no mesmo serviço já
   usado em produção). **Risco:** médio. **Depende de:** decisão 10.
+- **Implementação:** decisão 10 confirmada com o usuário antes de
+  implementar (sempre bloqueio, sem exceção de negócio). Visão de
+  ocupação ficou como lista simples por período (decisão do usuário:
+  versão visual/calendário fica para depois — backlog com gatilho).
+  Evidência completa em `PLAN.md`.
 
 ### Fase 11 — Séries de Encontro: prévia com conflitos, alterar em lote, cancelar e recriar, extraordinário
 

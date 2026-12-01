@@ -72,6 +72,10 @@ export class CreateActionOccurrenceDto {
   percursoId?: string | null;
 
   @IsOptional()
+  @IsUUID('4')
+  salaId?: string | null;
+
+  @IsOptional()
   @IsString()
   notes?: string | null;
 

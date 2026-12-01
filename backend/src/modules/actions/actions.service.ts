@@ -29,6 +29,7 @@ import {
 } from '../people/people.filters';
 import { generateOccurrenceDates } from './action-occurrence-schedule';
 import { meetingHasRecords } from './meeting-delete-rules';
+import { timeRangesOverlap } from './meeting-schedule-conflicts';
 import { AddMeetingTeamParticipationDto } from './dto/add-meeting-team-participation.dto';
 import { CreateActionTypeDto } from './dto/create-action-type.dto';
 import { CreateActionPeopleGroupDto } from './dto/create-action-people-group.dto';
@@ -426,6 +427,7 @@ const actionOccurrenceInclude = {
     orderBy: { createdAt: 'asc' },
   },
   percurso: { select: { id: true, name: true } },
+  sala: { select: { id: true, name: true } },
 } satisfies Prisma.MeetingInclude;
 
 function serializeMeeting(occurrence: {
@@ -679,6 +681,145 @@ export class ActionsService {
         })),
       });
     }
+  }
+
+  /// Fase 10 (plano Oficinas/Percursos): Sala e catalogo tenant-wide,
+  /// sem restricao de Oficina/Projeto (diferente de Percurso) - qualquer
+  /// Encontro pode reservar qualquer Sala ativa ou nao (so o cadastro
+  /// filtra isActive, igual Eixo/Percurso).
+  private async ensureSalaExists(tenantId: string, salaId: string) {
+    const sala = await this.prisma.sala.findFirst({
+      where: { id: salaId, tenantId },
+      select: { id: true },
+    });
+    if (!sala) throw new BadRequestException('Sala invalida');
+  }
+
+  /// Fase 10 (3.6, decisao 10 confirmada com o usuario 2026-12-02: sempre
+  /// bloqueio, sem excecao de negocio): sala e facilitador (`MeetingTeamParticipation`
+  /// com role FACILITADOR) nao podem estar em 2 Encontros com horario
+  /// sobreposto - tenant-wide, nao so dentro da mesma Oficina/Projeto -
+  /// rejeita com 400. Pessoa (qualquer papel de equipe) so gera aviso
+  /// quando o outro Encontro e de um Projeto diferente (decisao 3, ja
+  /// confirmada antes deste plano) - nunca bloqueia, so avisa.
+  private async checkMeetingScheduleConflicts(params: {
+    tenantId: string;
+    projectId: string;
+    excludeMeetingId?: string;
+    scheduledDate: Date;
+    startTime: Date;
+    endTime: Date | null;
+    salaId?: string | null;
+    facilitadorPersonIds?: string[];
+    warningPersonIds?: string[];
+  }): Promise<string[]> {
+    const excludeFilter = params.excludeMeetingId
+      ? { id: { not: params.excludeMeetingId } }
+      : {};
+
+    if (params.salaId) {
+      const sameRoomMeetings = await this.prisma.meeting.findMany({
+        where: {
+          tenantId: params.tenantId,
+          salaId: params.salaId,
+          scheduledDate: params.scheduledDate,
+          status: { not: 'CANCELED' },
+          ...excludeFilter,
+        },
+        select: { title: true, startTime: true, endTime: true },
+      });
+      const conflict = sameRoomMeetings.find((meeting) =>
+        timeRangesOverlap(
+          params.startTime,
+          params.endTime,
+          meeting.startTime,
+          meeting.endTime,
+        ),
+      );
+      if (conflict) {
+        throw new BadRequestException(
+          `Sala ja reservada para "${conflict.title}" nesse horario.`,
+        );
+      }
+    }
+
+    if (params.facilitadorPersonIds?.length) {
+      const otherFacilitations =
+        await this.prisma.meetingTeamParticipation.findMany({
+          where: {
+            tenantId: params.tenantId,
+            role: 'FACILITADOR',
+            personId: { in: params.facilitadorPersonIds },
+            meeting: {
+              scheduledDate: params.scheduledDate,
+              status: { not: 'CANCELED' },
+              ...excludeFilter,
+            },
+          },
+          select: {
+            person: { select: { fullName: true } },
+            meeting: {
+              select: { title: true, startTime: true, endTime: true },
+            },
+          },
+        });
+      const conflict = otherFacilitations.find((row) =>
+        timeRangesOverlap(
+          params.startTime,
+          params.endTime,
+          row.meeting.startTime,
+          row.meeting.endTime,
+        ),
+      );
+      if (conflict) {
+        throw new BadRequestException(
+          `${conflict.person.fullName} ja e facilitador(a) de "${conflict.meeting.title}" nesse horario.`,
+        );
+      }
+    }
+
+    const warnings: string[] = [];
+    if (params.warningPersonIds?.length) {
+      const otherParticipations =
+        await this.prisma.meetingTeamParticipation.findMany({
+          where: {
+            tenantId: params.tenantId,
+            personId: { in: params.warningPersonIds },
+            meeting: {
+              scheduledDate: params.scheduledDate,
+              status: { not: 'CANCELED' },
+              action: { projectId: { not: params.projectId } },
+              ...excludeFilter,
+            },
+          },
+          select: {
+            personId: true,
+            person: { select: { fullName: true } },
+            meeting: {
+              select: { title: true, startTime: true, endTime: true },
+            },
+          },
+        });
+      const warnedPersonIds = new Set<string>();
+      for (const row of otherParticipations) {
+        if (warnedPersonIds.has(row.personId)) continue;
+        if (
+          timeRangesOverlap(
+            params.startTime,
+            params.endTime,
+            row.meeting.startTime,
+            row.meeting.endTime,
+          )
+        ) {
+          warnedPersonIds.add(row.personId);
+          warnings.push(
+            `${row.person.fullName} tambem esta em "${row.meeting.title}" (outro projeto) nesse horario.`,
+          );
+        }
+      }
+    }
+
+    return warnings;
   }
 
   // Fase 3 do plano mestre: uma pessoa pode ter presenca em N encontros
@@ -1932,6 +2073,10 @@ export class ActionsService {
       );
     }
 
+    if (dto.salaId) {
+      await this.ensureSalaExists(user.tenantId, dto.salaId);
+    }
+
     const scheduledDate = parseDateInput(dto.scheduledDate);
     if (!scheduledDate)
       throw new BadRequestException('Data do encontro invalida');
@@ -1946,6 +2091,22 @@ export class ActionsService {
       );
     }
 
+    const teamParticipants = dto.teamParticipants ?? [];
+    const scheduleWarnings = await this.checkMeetingScheduleConflicts({
+      tenantId: user.tenantId,
+      projectId,
+      scheduledDate,
+      startTime,
+      endTime,
+      salaId: dto.salaId,
+      facilitadorPersonIds: teamParticipants
+        .filter((participant) => participant.role === 'FACILITADOR')
+        .map((participant) => participant.personId),
+      warningPersonIds: teamParticipants.map(
+        (participant) => participant.personId,
+      ),
+    });
+
     const title = dto.title?.trim()
       ? dto.title.trim()
       : buildDefaultMeetingTitle(scheduledDate);
@@ -1959,6 +2120,7 @@ export class ActionsService {
         startTime,
         endTime,
         percursoId: dto.percursoId ?? null,
+        salaId: dto.salaId ?? null,
         notes: dto.notes?.trim() ? dto.notes.trim() : null,
         planHtml: normalizeHtml(dto.planHtml) ?? null,
         executedHtml: normalizeHtml(dto.executedHtml) ?? null,
@@ -2001,10 +2163,10 @@ export class ActionsService {
       projectId,
       actionId,
       meetingIds: [created.id],
-      teamParticipants: dto.teamParticipants ?? [],
+      teamParticipants,
     });
 
-    return serializeMeeting(created);
+    return { ...serializeMeeting(created), scheduleWarnings };
   }
 
   /**
@@ -2348,6 +2510,10 @@ export class ActionsService {
       );
     }
 
+    if (dto.salaId) {
+      await this.ensureSalaExists(user.tenantId, dto.salaId);
+    }
+
     const scheduledDate = dto.scheduledDate
       ? parseDateInput(dto.scheduledDate)
       : existing.scheduledDate;
@@ -2376,6 +2542,37 @@ export class ActionsService {
       );
     }
 
+    const salaId = dto.salaId !== undefined ? dto.salaId : existing.salaId;
+    // So reavalia conflito quando algo que afeta o horario/sala realmente
+    // mudou - evita que um autosave de campo nao relacionado (ex.: Notas)
+    // rejeite a edicao por um conflito que ja existia antes desta fase
+    // (Encontro antigo, criado sem a validacao).
+    const scheduleFieldsChanged =
+      dto.scheduledDate !== undefined ||
+      dto.startTime !== undefined ||
+      dto.endTime !== undefined ||
+      dto.salaId !== undefined;
+    let scheduleWarnings: string[] = [];
+    if (scheduleFieldsChanged) {
+      const team = await this.prisma.meetingTeamParticipation.findMany({
+        where: { tenantId: user.tenantId, meetingId: existing.id },
+        select: { personId: true, role: true },
+      });
+      scheduleWarnings = await this.checkMeetingScheduleConflicts({
+        tenantId: user.tenantId,
+        projectId,
+        excludeMeetingId: existing.id,
+        scheduledDate: baseDate,
+        startTime,
+        endTime,
+        salaId,
+        facilitadorPersonIds: team
+          .filter((row) => row.role === 'FACILITADOR')
+          .map((row) => row.personId),
+        warningPersonIds: team.map((row) => row.personId),
+      });
+    }
+
     const planHtml = normalizeHtml(dto.planHtml);
     const executedHtml = normalizeHtml(dto.executedHtml);
     const conclusionHtml = normalizeHtml(dto.conclusionHtml);
@@ -2400,6 +2597,7 @@ export class ActionsService {
         ...(dto.percursoId !== undefined
           ? { percursoId: dto.percursoId ?? null }
           : {}),
+        ...(dto.salaId !== undefined ? { salaId: dto.salaId ?? null } : {}),
         status: dto.status ?? undefined,
         notes:
           dto.notes === undefined
@@ -2499,7 +2697,7 @@ export class ActionsService {
       where: { id: updated.id },
       include: actionOccurrenceInclude,
     });
-    return result ? serializeMeeting(result) : result;
+    return result ? { ...serializeMeeting(result), scheduleWarnings } : result;
   }
 
   async updateActionOccurrenceBatch(
@@ -3208,7 +3406,7 @@ export class ActionsService {
   ) {
     await this.ensureProjectExists(user.tenantId, projectId);
     await this.ensureProjectActionExists(user, projectId, actionId);
-    await this.ensureActionOccurrenceExists(
+    const occurrence = await this.ensureActionOccurrenceExists(
       user.tenantId,
       actionId,
       occurrenceId,
@@ -3256,6 +3454,23 @@ export class ActionsService {
       }
     }
 
+    // Fase 10: facilitador adicionado aqui (aba Responsaveis), nao so na
+    // criacao do Encontro, tambem entra na checagem de conflito - senao o
+    // bloqueio da decisao 10 seria contornavel so adicionando depois.
+    const scheduleWarnings =
+      newPersonIds.length > 0
+        ? await this.checkMeetingScheduleConflicts({
+            tenantId: user.tenantId,
+            projectId,
+            excludeMeetingId: occurrenceId,
+            scheduledDate: occurrence.scheduledDate,
+            startTime: occurrence.startTime,
+            endTime: occurrence.endTime,
+            facilitadorPersonIds: role === 'FACILITADOR' ? newPersonIds : [],
+            warningPersonIds: newPersonIds,
+          })
+        : [];
+
     const cascaded: Array<{
       personId: string;
       fullName: string;
@@ -3297,6 +3512,7 @@ export class ActionsService {
       created: newPersonIds.length,
       skipped: personIds.length - newPersonIds.length,
       cascaded,
+      scheduleWarnings,
     };
   }
 

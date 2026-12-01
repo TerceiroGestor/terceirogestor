@@ -29,6 +29,7 @@ import { ReferralsModule } from './modules/referrals/referrals.module';
 import { CasesModule } from './modules/cases/cases.module';
 import { EixosModule } from './modules/eixos/eixos.module';
 import { PercursosModule } from './modules/percursos/percursos.module';
+import { SalasModule } from './modules/salas/salas.module';
 import { PendenciasModule } from './modules/pendencias/pendencias.module';
 import { PrismaModule } from './core/prisma/prisma.module';
 import { FilesModule } from './core/files/files.module';
@@ -80,6 +81,7 @@ const rootEnvFilePaths = [
     CasesModule,
     EixosModule,
     PercursosModule,
+    SalasModule,
     PendenciasModule,
     RegistrationModule,
     DashboardModule,

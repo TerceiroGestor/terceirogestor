@@ -145,6 +145,12 @@ export function MeetingResponsiblesSection({
             description: `${names} ${cascadedUp.length > 1 ? "foram adicionados a" : "foi adicionado a"} ${scopes.join(" e ")}.`,
           });
         }
+        if (result.scheduleWarnings?.length) {
+          toast({
+            title: "Aviso de agenda",
+            description: result.scheduleWarnings.join(" "),
+          });
+        }
         await load();
       } catch (err) {
         const message =

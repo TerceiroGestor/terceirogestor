@@ -19,6 +19,7 @@ import {
   type ApiMeeting,
   type ApiOficinaPercurso,
 } from "@/modules/actions/api";
+import { listSalas, type ApiSala } from "@/modules/salas/api";
 import {
   meetingsDetailModuleDefinition,
 } from "@/modules/actions/features/meetings/config/meetings-module-contract";
@@ -58,6 +59,7 @@ function buildDraft(meeting?: ApiMeeting | null): MeetingDetailDraft {
       status: "SCHEDULED",
       peopleGroupIds: [],
       percursoId: "",
+      salaId: "",
       notes: "",
       planHtml: "",
       executedHtml: "",
@@ -73,6 +75,7 @@ function buildDraft(meeting?: ApiMeeting | null): MeetingDetailDraft {
     status: meeting.status,
     peopleGroupIds: meeting.peopleGroupIds,
     percursoId: meeting.percursoId ?? "",
+    salaId: meeting.salaId ?? "",
     notes: meeting.notes ?? "",
     planHtml: meeting.planHtml ?? "",
     executedHtml: meeting.executedHtml ?? "",
@@ -99,6 +102,7 @@ function toUpdatePayload(draft: MeetingDetailDraft) {
     status: normalized.status,
     peopleGroupIds: normalized.peopleGroupIds,
     percursoId: normalized.percursoId || null,
+    salaId: normalized.salaId || null,
     notes: normalized.notes || null,
     planHtml: normalized.planHtml || null,
     executedHtml: normalized.executedHtml || null,
@@ -136,9 +140,25 @@ export function MeetingsDetailEngineClientPage() {
   const [draft, setDraft] = React.useState<MeetingDetailDraft>(buildDraft(null));
   const [groups, setGroups] = React.useState<ApiActivityPeopleGroup[]>([]);
   const [percursos, setPercursos] = React.useState<ApiOficinaPercurso[]>([]);
+  const [salas, setSalas] = React.useState<ApiSala[]>([]);
   const [loading, setLoading] = React.useState(isEdit);
   const [busy, setBusy] = React.useState(false);
   const [photoUploading, setPhotoUploading] = React.useState(false);
+
+  // Fase 10 (plano Oficinas/Percursos): aviso de conflito (sala/
+  // facilitador bloqueiam com 400 - nem chegam aqui; so pessoa entre
+  // projetos diferentes retorna como aviso informativo) junto da
+  // resposta de sucesso, nunca separado dela.
+  const showScheduleWarnings = React.useCallback(
+    (warnings?: string[]) => {
+      if (!warnings?.length) return;
+      toast({
+        title: "Aviso de agenda",
+        description: warnings.join(" "),
+      });
+    },
+    [toast],
+  );
 
   // Participantes/Responsáveis são abas "autocontidas" (buscam os
   // próprios dados dentro da própria seção, sem acoplar ao engine) - sem
@@ -169,12 +189,13 @@ export function MeetingsDetailEngineClientPage() {
     async (nextDraft: MeetingDetailDraft) => {
       if (!token || !projectId || !actionId || !id) return nextDraft;
       const updated = await updateMeeting(token, projectId, actionId, id, toUpdatePayload(nextDraft));
+      showScheduleWarnings(updated.scheduleWarnings);
       const savedDraft = buildDraft(updated);
       setMeeting(updated);
       setDraft(savedDraft);
       return savedDraft;
     },
-    [token, projectId, actionId, id],
+    [token, projectId, actionId, id, showScheduleWarnings],
   );
 
   const autoSave = useDetailAutoSaveController<MeetingDetailDraft>({
@@ -215,6 +236,16 @@ export function MeetingsDetailEngineClientPage() {
   }, [token, projectId, actionId]);
 
   React.useEffect(() => {
+    if (!token) {
+      setSalas([]);
+      return;
+    }
+    listSalas(token, { isActive: true, all: true })
+      .then((response) => setSalas(response.data))
+      .catch(() => setSalas([]));
+  }, [token]);
+
+  React.useEffect(() => {
     if (!token || !canAccessPage || !isEdit || !id) {
       setLoading(false);
       return;
@@ -252,9 +283,11 @@ export function MeetingsDetailEngineClientPage() {
         endTime: draft.endTime || null,
         peopleGroupIds: draft.peopleGroupIds,
         percursoId: draft.percursoId || null,
+        salaId: draft.salaId || null,
         notes: draft.notes.trim() || null,
       });
       toast({ title: "Encontro criado" });
+      showScheduleWarnings(created.scheduleWarnings);
       router.replace(
         withTenantPath(`/meetings/${created.id}?projectId=${projectId}&actionId=${actionId}`, tenantSlug),
       );
@@ -267,7 +300,7 @@ export function MeetingsDetailEngineClientPage() {
     } finally {
       setBusy(false);
     }
-  }, [canCreate, token, projectId, actionId, draft, router, tenantSlug, toast]);
+  }, [canCreate, token, projectId, actionId, draft, router, tenantSlug, toast, showScheduleWarnings]);
 
   const handleUploadPhoto = React.useCallback(
     async (file: File) => {
@@ -329,6 +362,7 @@ export function MeetingsDetailEngineClientPage() {
       setDraft,
       groups,
       percursos,
+      salas,
       photoUploading,
       participantsCount,
       responsiblesCount,
@@ -349,6 +383,7 @@ export function MeetingsDetailEngineClientPage() {
       draft,
       groups,
       percursos,
+      salas,
       photoUploading,
       participantsCount,
       responsiblesCount,
