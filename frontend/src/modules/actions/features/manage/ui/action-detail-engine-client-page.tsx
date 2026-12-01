@@ -58,6 +58,9 @@ export function buildDraft(action?: ApiActivity | null): ActivityDetailDraft {
     pedagogicalPlanHtml: action?.pedagogicalPlanHtml ?? "",
     tags: action?.tags ?? [],
     internalNotes: action?.internalNotes ?? null,
+    ageMin: action?.ageMin != null ? String(action.ageMin) : "",
+    ageMax: action?.ageMax != null ? String(action.ageMax) : "",
+    percursoIds: action?.percursoIds ?? [],
   };
 }
 
@@ -75,6 +78,9 @@ export function normalizeDraft(draft: ActivityDetailDraft): ActivityDetailDraft 
     pedagogicalPlanHtml: draft.pedagogicalPlanHtml ?? "",
     tags: Array.from(new Set((draft.tags ?? []).map((tag) => tag.trim()).filter(Boolean))),
     internalNotes: draft.internalNotes?.trim() ? draft.internalNotes.trim() : null,
+    ageMin: draft.ageMin.trim(),
+    ageMax: draft.ageMax.trim(),
+    percursoIds: draft.percursoIds ?? [],
   };
 }
 
@@ -148,6 +154,9 @@ export function ActionDetailEngineClientPage() {
         pedagogicalPlanHtml: normalized.pedagogicalPlanHtml || null,
         tags: normalized.tags,
         internalNotes: normalized.internalNotes,
+        ageMin: normalized.ageMin ? Number(normalized.ageMin) : null,
+        ageMax: normalized.ageMax ? Number(normalized.ageMax) : null,
+        percursoIds: normalized.percursoIds,
       });
       const savedDraft = buildDraft(updated);
       setAction(updated);

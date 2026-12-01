@@ -13,9 +13,11 @@ import {
   listActivityPeopleGroups,
   listMeetingAttendances,
   listMeetingTeamParticipations,
+  listOficinaPercursos,
   updateMeeting,
   type ApiActivityPeopleGroup,
   type ApiMeeting,
+  type ApiOficinaPercurso,
 } from "@/modules/actions/api";
 import {
   meetingsDetailModuleDefinition,
@@ -55,6 +57,7 @@ function buildDraft(meeting?: ApiMeeting | null): MeetingDetailDraft {
       endTime: "",
       status: "SCHEDULED",
       peopleGroupIds: [],
+      percursoId: "",
       notes: "",
       planHtml: "",
       executedHtml: "",
@@ -69,6 +72,7 @@ function buildDraft(meeting?: ApiMeeting | null): MeetingDetailDraft {
     endTime: meeting.endTime ? toTimeInputValue(meeting.endTime) : "",
     status: meeting.status,
     peopleGroupIds: meeting.peopleGroupIds,
+    percursoId: meeting.percursoId ?? "",
     notes: meeting.notes ?? "",
     planHtml: meeting.planHtml ?? "",
     executedHtml: meeting.executedHtml ?? "",
@@ -94,6 +98,7 @@ function toUpdatePayload(draft: MeetingDetailDraft) {
     endTime: normalized.endTime || null,
     status: normalized.status,
     peopleGroupIds: normalized.peopleGroupIds,
+    percursoId: normalized.percursoId || null,
     notes: normalized.notes || null,
     planHtml: normalized.planHtml || null,
     executedHtml: normalized.executedHtml || null,
@@ -130,6 +135,7 @@ export function MeetingsDetailEngineClientPage() {
   const [meeting, setMeeting] = React.useState<ApiMeeting | null>(null);
   const [draft, setDraft] = React.useState<MeetingDetailDraft>(buildDraft(null));
   const [groups, setGroups] = React.useState<ApiActivityPeopleGroup[]>([]);
+  const [percursos, setPercursos] = React.useState<ApiOficinaPercurso[]>([]);
   const [loading, setLoading] = React.useState(isEdit);
   const [busy, setBusy] = React.useState(false);
   const [photoUploading, setPhotoUploading] = React.useState(false);
@@ -199,6 +205,16 @@ export function MeetingsDetailEngineClientPage() {
   }, [token, projectId, actionId]);
 
   React.useEffect(() => {
+    if (!token || !projectId || !actionId) {
+      setPercursos([]);
+      return;
+    }
+    listOficinaPercursos(token, projectId, actionId)
+      .then(setPercursos)
+      .catch(() => setPercursos([]));
+  }, [token, projectId, actionId]);
+
+  React.useEffect(() => {
     if (!token || !canAccessPage || !isEdit || !id) {
       setLoading(false);
       return;
@@ -235,6 +251,7 @@ export function MeetingsDetailEngineClientPage() {
         startTime: draft.startTime,
         endTime: draft.endTime || null,
         peopleGroupIds: draft.peopleGroupIds,
+        percursoId: draft.percursoId || null,
         notes: draft.notes.trim() || null,
       });
       toast({ title: "Encontro criado" });
@@ -311,6 +328,7 @@ export function MeetingsDetailEngineClientPage() {
       draft,
       setDraft,
       groups,
+      percursos,
       photoUploading,
       participantsCount,
       responsiblesCount,
@@ -330,6 +348,7 @@ export function MeetingsDetailEngineClientPage() {
       meeting,
       draft,
       groups,
+      percursos,
       photoUploading,
       participantsCount,
       responsiblesCount,

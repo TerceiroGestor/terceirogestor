@@ -6,6 +6,13 @@ import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
 import { getTenantSlugFromPath } from "@/lib/tenant-path";
 import {
@@ -17,18 +24,24 @@ import {
 import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
 import { ListView } from "@/web-client/views/ListView";
 
+const NONE_SCORE_VALUE = "__none__";
+const QUALITY_SCORE_OPTIONS = [1, 2, 3, 4, 5];
+
 /**
  * Presença de um único Encontro, na tela de Detail. Fase 3 do plano de
  * Oficinas/Percursos (2026-11-29): checkbox (marcado = presente) +
  * "selecionar todos" no cabeçalho, em vez do Select de 3 opções antigo.
- * A avaliação (nota 1-5 + observação) saiu desta tela de propósito -
- * volta como aba própria quando a avaliação por Percurso existir (Fase 7
- * do mesmo plano); os campos continuam no banco/API, só não são mais
- * editados aqui.
+ * A avaliação (nota 1-5 + observação) saiu desta tela de propósito ali e
+ * volta aqui na Fase 7 (2026-12-01, decisão 1:1 Encontro↔Percurso):
+ * colunas de avaliação só aparecem quando o Encontro tem um Percurso
+ * vinculado, já que `qualityScore`/`qualityNotes` representam a
+ * avaliação da pessoa *naquele Percurso*.
  */
 type AttendanceDraftRow = {
   present: boolean;
   notes: string;
+  qualityScore: number | null;
+  qualityNotes: string;
 };
 
 function resolveAttendanceStatus(
@@ -48,21 +61,24 @@ function resolveErrorMessage(err: unknown, fallback: string) {
 }
 
 /**
- * Campo de justificativa isolado num componente próprio, com estado local
- * (nao controlado pelo `drafts` do pai a cada tecla). Commit só no blur -
+ * Campo de texto isolado num componente próprio, com estado local (nao
+ * controlado pelo `drafts` do pai a cada tecla). Commit só no blur -
  * pedido explícito do usuário ("autosave deve ser feito ao sair do
  * texto") e, de quebra, resolve o bug de perder foco a cada letra: como
  * digitar não dispara `setDrafts` no componente pai, a tabela não
  * recalcula `columns` (que depende de `drafts`) nem remonta a célula no
- * meio da digitação.
+ * meio da digitação. Reaproveitado pela Justificativa e pela Observação
+ * da avaliação (Fase 7) - mesmo mecanismo, só placeholder diferente.
  */
-function JustificationInput({
+function CommitOnBlurInput({
   value,
   disabled,
+  placeholder,
   onCommit,
 }: {
   value: string;
   disabled: boolean;
+  placeholder: string;
   onCommit: (value: string) => void;
 }) {
   const [draftValue, setDraftValue] = React.useState(value);
@@ -79,7 +95,7 @@ function JustificationInput({
         if (draftValue !== value) onCommit(draftValue);
       }}
       disabled={disabled}
-      placeholder="Motivo da falta (opcional)"
+      placeholder={placeholder}
       className="h-8 text-xs"
     />
   );
@@ -90,6 +106,7 @@ export function MeetingParticipantsSection({
   projectId,
   actionId,
   occurrenceId,
+  percursoId,
   canUpdate,
   onCountChange,
 }: {
@@ -97,6 +114,7 @@ export function MeetingParticipantsSection({
   projectId: string;
   actionId: string;
   occurrenceId: string;
+  percursoId: string | null;
   canUpdate: boolean;
   onCountChange?: (count: number) => void;
 }) {
@@ -137,6 +155,8 @@ export function MeetingParticipantsSection({
       drafts[row.enrollment.id] ?? {
         present: (row.attendance?.status ?? "PRESENT") === "PRESENT",
         notes: row.attendance?.notes ?? "",
+        qualityScore: row.attendance?.qualityScore ?? null,
+        qualityNotes: row.attendance?.qualityNotes ?? "",
       },
     [drafts],
   );
@@ -156,7 +176,7 @@ export function MeetingParticipantsSection({
       setDrafts(() => {
         const next: Record<string, AttendanceDraftRow> = {};
         for (const row of rows) {
-          next[row.enrollment.id] = { present, notes: getEffective(row).notes };
+          next[row.enrollment.id] = { ...getEffective(row), present };
         }
         return next;
       });
@@ -181,6 +201,8 @@ export function MeetingParticipantsSection({
         enrollmentId,
         status: resolveAttendanceStatus(draft),
         notes: draft.notes.trim() ? draft.notes.trim() : null,
+        qualityScore: draft.qualityScore,
+        qualityNotes: draft.qualityNotes.trim() ? draft.qualityNotes.trim() : null,
       }));
       const result = await upsertMeetingAttendances(token, projectId, actionId, occurrenceId, items);
       toast({
@@ -262,15 +284,68 @@ export function MeetingParticipantsSection({
             return <span className="text-xs text-muted-foreground">—</span>;
           }
           return (
-            <JustificationInput
+            <CommitOnBlurInput
               key={row.original.enrollment.id}
               value={effective.notes}
               disabled={!canUpdate || saving}
+              placeholder="Motivo da falta (opcional)"
               onCommit={(nextValue) => updateDraft(row.original, { notes: nextValue })}
             />
           );
         },
       },
+      ...(percursoId
+        ? ([
+            {
+              id: "qualityScore",
+              header: "Avaliação do Percurso",
+              accessorFn: (row) => getEffective(row).qualityScore ?? 0,
+              cell: ({ row }) => {
+                const effective = getEffective(row.original);
+                return (
+                  <Select
+                    value={effective.qualityScore ? String(effective.qualityScore) : NONE_SCORE_VALUE}
+                    onValueChange={(next) =>
+                      updateDraft(row.original, {
+                        qualityScore: next === NONE_SCORE_VALUE ? null : Number(next),
+                      })
+                    }
+                    disabled={!canUpdate || saving}
+                  >
+                    <SelectTrigger className="h-8 w-28 text-xs">
+                      <SelectValue placeholder="Sem nota" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE_SCORE_VALUE}>Sem nota</SelectItem>
+                      {QUALITY_SCORE_OPTIONS.map((score) => (
+                        <SelectItem key={score} value={String(score)}>
+                          {score}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                );
+              },
+            },
+            {
+              id: "qualityNotes",
+              header: "Observação da avaliação",
+              accessorFn: (row) => getEffective(row).qualityNotes,
+              cell: ({ row }) => {
+                const effective = getEffective(row.original);
+                return (
+                  <CommitOnBlurInput
+                    key={row.original.enrollment.id}
+                    value={effective.qualityNotes}
+                    disabled={!canUpdate || saving}
+                    placeholder="Observação (opcional)"
+                    onCommit={(nextValue) => updateDraft(row.original, { qualityNotes: nextValue })}
+                  />
+                );
+              },
+            },
+          ] as ColumnDef<MeetingAttendancesListItem>[])
+        : []),
     ],
     [
       canUpdate,
@@ -278,6 +353,7 @@ export function MeetingParticipantsSection({
       getEffective,
       handleToggleAll,
       headerCheckedState,
+      percursoId,
       rows.length,
       saving,
       tenantSlug,
@@ -289,6 +365,11 @@ export function MeetingParticipantsSection({
 
   return (
     <div className="flex flex-col gap-3">
+      {!loading && rows.length > 0 && !percursoId ? (
+        <p className="text-xs text-muted-foreground">
+          Vincule um Percurso a este Encontro (aba Detalhes) para habilitar a avaliação por Percurso.
+        </p>
+      ) : null}
       {loading ? (
         <p className="text-xs text-muted-foreground">Carregando...</p>
       ) : rows.length === 0 ? (

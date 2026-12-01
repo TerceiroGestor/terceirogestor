@@ -111,6 +111,16 @@ export class EixosService {
 
   async delete(tenantId: string, id: string) {
     await this.ensureEixoExists(tenantId, id);
+
+    const usage = await this.prisma.percurso.count({
+      where: { tenantId, eixoId: id },
+    });
+    if (usage > 0) {
+      throw new BadRequestException(
+        'Nao e possivel excluir: Eixo ja utilizado em um ou mais Percursos',
+      );
+    }
+
     await this.prisma.eixo.delete({ where: { id } });
     return { ok: true as const };
   }

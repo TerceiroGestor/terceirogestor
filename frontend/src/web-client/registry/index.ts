@@ -30,6 +30,15 @@ import {
   eixosListAction,
 } from "@/web-client/registry/actions/eixos";
 import {
+  percursosCreateAction,
+  percursosDetailAction,
+  percursosListAction,
+} from "@/web-client/registry/actions/percursos";
+import {
+  pendenciasDetailAction,
+  pendenciasListAction,
+} from "@/web-client/registry/actions/pendencias";
+import {
   meetingsCreateAction,
   meetingsDetailAction,
 } from "@/web-client/registry/actions/meetings";
@@ -127,6 +136,14 @@ import {
   eixosSearchView,
 } from "@/web-client/registry/searchViews/eixos";
 import {
+  percursosDetailSearchView,
+  percursosSearchView,
+} from "@/web-client/registry/searchViews/percursos";
+import {
+  pendenciasDetailSearchView,
+  pendenciasSearchView,
+} from "@/web-client/registry/searchViews/pendencias";
+import {
   pantryDonorsSearchView,
   pantryEntriesSearchView,
   pantryExitsSearchView,
@@ -186,6 +203,11 @@ const WINDOW_ACTIONS: WindowAction[] = [
   eixosListAction,
   eixosDetailAction,
   eixosCreateAction,
+  percursosListAction,
+  percursosDetailAction,
+  percursosCreateAction,
+  pendenciasListAction,
+  pendenciasDetailAction,
   meetingsDetailAction,
   meetingsCreateAction,
   adminOverviewAction,
@@ -252,6 +274,10 @@ const SEARCH_VIEWS: SearchViewDefinition[] = [
   casesDetailSearchView,
   eixosSearchView,
   eixosDetailSearchView,
+  percursosSearchView,
+  percursosDetailSearchView,
+  pendenciasSearchView,
+  pendenciasDetailSearchView,
   adminSingletonSearchView,
   adminUsersSearchView,
   adminRolesSearchView,

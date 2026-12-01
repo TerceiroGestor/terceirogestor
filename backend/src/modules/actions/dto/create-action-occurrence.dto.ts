@@ -68,6 +68,10 @@ export class CreateActionOccurrenceDto {
   teamParticipants?: MeetingTeamParticipantInputDto[];
 
   @IsOptional()
+  @IsUUID('4')
+  percursoId?: string | null;
+
+  @IsOptional()
   @IsString()
   notes?: string | null;
 

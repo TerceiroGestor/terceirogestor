@@ -74,6 +74,13 @@ import {
   updateEixoRecord,
 } from "@/web-client/data-provider/rest/eixos";
 import {
+  createPercursoRecord,
+  deletePercursoRecord,
+  readPercurso,
+  searchPercursos,
+  updatePercursoRecord,
+} from "@/web-client/data-provider/rest/percursos";
+import {
   deletePendenciaRecord,
   readPendencia,
   searchPendencias,
@@ -361,6 +368,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
             return (await searchCases(authToken, args)) as unknown as SearchResult<T>;
           case "eixos.list":
             return (await searchEixos(authToken, args)) as unknown as SearchResult<T>;
+          case "percursos.list":
+            return (await searchPercursos(authToken, args)) as unknown as SearchResult<T>;
           case "pendencias.list":
             return (await searchPendencias(authToken, args)) as unknown as SearchResult<T>;
           case "projects.list":
@@ -521,6 +530,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
             return (await readCase(authToken, id)) as unknown as T;
           case "eixos.detail":
             return (await readEixo(authToken, id)) as unknown as T;
+          case "percursos.detail":
+            return (await readPercurso(authToken, id)) as unknown as T;
           case "pendencias.detail":
             return (await readPendencia(authToken, id)) as unknown as T;
           case "projects.detail":
@@ -571,6 +582,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return (await createCaseRecord(authToken, payload as never)) as unknown as T;
         case "eixos.detail":
           return (await createEixoRecord(authToken, payload as never)) as unknown as T;
+        case "percursos.detail":
+          return (await createPercursoRecord(authToken, payload as never)) as unknown as T;
         case "projects.detail":
           return (await createProjectRecord(authToken, payload as never)) as unknown as T;
         case "tasks.detail":
@@ -620,6 +633,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return (await updateCaseRecord(authToken, id, payload as never)) as unknown as T;
         case "eixos.detail":
           return (await updateEixoRecord(authToken, id, payload as never)) as unknown as T;
+        case "percursos.detail":
+          return (await updatePercursoRecord(authToken, id, payload as never)) as unknown as T;
         case "pendencias.detail":
           return (await updatePendenciaRecord(authToken, id, payload as never)) as unknown as T;
         case "projects.detail":
@@ -686,6 +701,9 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return;
         case "eixos.detail":
           await deleteEixoRecord(authToken, id);
+          return;
+        case "percursos.detail":
+          await deletePercursoRecord(authToken, id);
           return;
         case "pendencias.detail":
           await deletePendenciaRecord(authToken, id);

@@ -16,6 +16,7 @@ import type {
 } from '../../generated/prisma';
 import type { JwtUser } from '../../core/auth/strategies/jwt.strategy';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { calculateAge } from '../../core/utils/age';
 import { parseDateInput } from '../../core/utils/dates';
 import {
   buildPaginationMeta,
@@ -103,6 +104,66 @@ function ensureValidPeriod(params: {
   if (startsAt && endsAt && startsAt > endsAt) {
     throw new BadRequestException('Periodo invalido: inicio maior que termino');
   }
+}
+
+/// Fase 4 (plano Oficinas/Percursos, redefinida 2026-11-30): faixa etaria
+/// e da Oficina, nao do tipo (mesmo ActivityType pode servir publicos
+/// diferentes). Mesma forma de ensureValidAgeRange (people-groups.service.ts).
+function ensureValidActivityAgeRange(params: {
+  ageMin?: number | null;
+  ageMax?: number | null;
+}) {
+  const ageMin = params.ageMin ?? null;
+  const ageMax = params.ageMax ?? null;
+  if (ageMin !== null && ageMax !== null && ageMin > ageMax) {
+    throw new BadRequestException(
+      'Faixa etaria invalida: minima maior que maxima',
+    );
+  }
+}
+
+/// Entrada direta de Participante (createProjectActionPeopleParticipation):
+/// bloqueia (400) fora da faixa - mesmo padrao de assertPersonFitsAgeRange
+/// (Fase 9). Fan-out de Grupo usa a variante nao-throwing abaixo.
+function assertPersonFitsActivityAgeRange(params: {
+  activityTitle: string;
+  ageMin: number | null;
+  ageMax: number | null;
+  birthDate: Date | null;
+  atDate: Date;
+}) {
+  if (params.ageMin === null && params.ageMax === null) return;
+  if (!params.birthDate) return;
+
+  const age = calculateAge(params.birthDate, params.atDate);
+  if (params.ageMin !== null && age < params.ageMin) {
+    throw new BadRequestException(
+      `Pessoa tem ${age} anos; a Oficina "${params.activityTitle}" exige no minimo ${params.ageMin}.`,
+    );
+  }
+  if (params.ageMax !== null && age > params.ageMax) {
+    throw new BadRequestException(
+      `Pessoa tem ${age} anos; a Oficina "${params.activityTitle}" exige no maximo ${params.ageMax}.`,
+    );
+  }
+}
+
+/// Fan-out de Grupo -> Participante direto (syncParticipantPeopleGroupScope):
+/// decisao do usuario (2026-11-30) e so pular quem esta fora da faixa, sem
+/// bloquear o vinculo do Grupo inteiro a Oficina.
+function personFitsActivityAgeRange(params: {
+  ageMin: number | null;
+  ageMax: number | null;
+  birthDate: Date | null;
+  atDate: Date;
+}): boolean {
+  if (params.ageMin === null && params.ageMax === null) return true;
+  if (!params.birthDate) return true;
+
+  const age = calculateAge(params.birthDate, params.atDate);
+  if (params.ageMin !== null && age < params.ageMin) return false;
+  if (params.ageMax !== null && age > params.ageMax) return false;
+  return true;
 }
 
 function normalizeHtml(value: string | null | undefined) {
@@ -267,6 +328,15 @@ function serializeProjectAction(action: any) {
     ),
     comments: action.comments?.map(mapProjectActionCommentItem) ?? [],
     attachments: action.attachments?.map(mapProjectActionAttachmentItem) ?? [],
+    percursoIds: (action.percursos ?? []).map(
+      (row: { percursoId: string }) => row.percursoId,
+    ),
+    percursos: (action.percursos ?? []).map(
+      (row: { percursoId: string; percurso: unknown }) => ({
+        percursoId: row.percursoId,
+        percurso: row.percurso,
+      }),
+    ),
     // Total de Encontros (Meeting, relacao `occurrences`) dessa Atividade -
     // coluna "Encontros" na lista (actions-list-module-client-page.tsx).
     meetingsCount: action._count?.occurrences ?? 0,
@@ -355,6 +425,7 @@ const actionOccurrenceInclude = {
     include: { peopleGroup: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'asc' },
   },
+  percurso: { select: { id: true, name: true } },
 } satisfies Prisma.MeetingInclude;
 
 function serializeMeeting(occurrence: {
@@ -560,6 +631,56 @@ export class ActionsService {
     if (!etapa) throw new BadRequestException('Etapa invalida');
   }
 
+  /// Fase 6 (plano Oficinas/Percursos): Percurso e catalogo tenant-wide
+  /// (nao por projeto, diferente de Goal/Etapa) - so precisa existir no
+  /// tenant pra entrar em `Activity.percursoIds`.
+  private async ensurePercursoExists(tenantId: string, percursoId: string) {
+    const percurso = await this.prisma.percurso.findFirst({
+      where: { id: percursoId, tenantId },
+      select: { id: true },
+    });
+    if (!percurso) throw new BadRequestException('Percurso invalido');
+  }
+
+  /// Fase 6: Encontro->Percurso e 1:1, restrito aos Percursos ja
+  /// vinculados a Oficina (OficinaPercurso) - mesma logica de
+  /// ensurePeopleGroupBelongsToAction.
+  private async ensurePercursoBelongsToAction(
+    tenantId: string,
+    actionId: string,
+    percursoId: string,
+  ) {
+    const link = await this.prisma.oficinaPercurso.findFirst({
+      where: { tenantId, actionId, percursoId },
+      select: { id: true },
+    });
+    if (!link)
+      throw new BadRequestException('Percurso invalido para esta oficina');
+  }
+
+  /// Fase 6: join simples Oficina<->Percurso (OficinaPercurso), sem
+  /// fan-out de pessoas - diferente de syncParticipantPeopleGroupScope,
+  /// que fan-out participantes do Grupo. So deleteMany + createMany.
+  private async syncOficinaPercursos(params: {
+    tenantId: string;
+    actionId: string;
+    percursoIds: string[];
+  }) {
+    await this.prisma.oficinaPercurso.deleteMany({
+      where: { tenantId: params.tenantId, actionId: params.actionId },
+    });
+
+    if (params.percursoIds.length) {
+      await this.prisma.oficinaPercurso.createMany({
+        data: params.percursoIds.map((percursoId) => ({
+          tenantId: params.tenantId,
+          actionId: params.actionId,
+          percursoId,
+        })),
+      });
+    }
+  }
+
   // Fase 3 do plano mestre: uma pessoa pode ter presenca em N encontros
   // (Meeting) no mesmo dia, mas conta como 1 unico dia de permanencia no
   // servico. Reavalia do zero (nao incrementa/decrementa) para que
@@ -665,6 +786,21 @@ export class ActionsService {
           },
           orderBy: { createdAt: 'asc' },
         },
+        percursos: {
+          include: {
+            percurso: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                sensitive: true,
+                isActive: true,
+                eixoId: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
         targetEnrollment: {
           include: {
             person: {
@@ -747,6 +883,11 @@ export class ActionsService {
     tenantId: string;
     projectId: string;
     peopleGroupId: string;
+    /// Faixa etaria da Oficina (Fase 4) - so se aplica ao fan-out de
+    /// Participante direto; omitido (null) pro fan-out de presenca do
+    /// Encontro (fanOutGroupsToMeetingAttendance), que nao tem esse filtro.
+    ageMin?: number | null;
+    ageMax?: number | null;
     linkPerson: (enrollmentId: string, personId: string) => Promise<void>;
   }) {
     const members = await this.prisma.peopleGroupParticipation.findMany({
@@ -756,10 +897,25 @@ export class ActionsService {
         isActive: true,
         deletedAt: null,
       },
-      select: { personId: true, person: { select: { personType: true } } },
+      select: {
+        personId: true,
+        person: { select: { personType: true, birthDate: true } },
+      },
     });
 
+    const atDate = new Date();
     for (const member of members) {
+      if (
+        !personFitsActivityAgeRange({
+          ageMin: params.ageMin ?? null,
+          ageMax: params.ageMax ?? null,
+          birthDate: member.person.birthDate,
+          atDate,
+        })
+      ) {
+        continue;
+      }
+
       let enrollment = await this.prisma.projectEnrollment.findFirst({
         where: {
           tenantId: params.tenantId,
@@ -810,6 +966,8 @@ export class ActionsService {
     actionId: string;
     peopleGroupIds: string[];
     previousPeopleGroupIds?: string[];
+    ageMin?: number | null;
+    ageMax?: number | null;
   }) {
     await this.prisma.activityPeopleGroup.deleteMany({
       where: {
@@ -837,6 +995,8 @@ export class ActionsService {
         tenantId: params.tenantId,
         projectId: params.projectId,
         peopleGroupId,
+        ageMin: params.ageMin ?? null,
+        ageMax: params.ageMax ?? null,
         linkPerson: async (enrollmentId, personId) => {
           const existing =
             await this.prisma.projectActionPeopleParticipation.findFirst({
@@ -1138,6 +1298,13 @@ export class ActionsService {
       );
     }
 
+    const percursoIds = dto.percursoIds ?? [];
+    await Promise.all(
+      percursoIds.map((percursoId) =>
+        this.ensurePercursoExists(user.tenantId, percursoId),
+      ),
+    );
+
     const plannedStartAt = parseDateInput(dto.plannedStartAt);
     const plannedEndAt = parseDateInput(dto.plannedEndAt, { endOfDay: true });
     ensureValidPeriod({
@@ -1154,6 +1321,8 @@ export class ActionsService {
 
     const title = (dto.title ?? '').trim();
     if (!title) throw new BadRequestException('Titulo e obrigatorio');
+
+    ensureValidActivityAgeRange({ ageMin: dto.ageMin, ageMax: dto.ageMax });
 
     const created = await this.prisma.activity.create({
       data: {
@@ -1172,6 +1341,8 @@ export class ActionsService {
           ? dto.internalNotes.trim()
           : null,
         completionPercent: dto.completionPercent ?? null,
+        ageMin: dto.ageMin ?? null,
+        ageMax: dto.ageMax ?? null,
         status: dto.status ?? 'PLANNED',
         plannedStartAt,
         plannedEndAt,
@@ -1184,6 +1355,13 @@ export class ActionsService {
       projectId,
       actionId: created.id,
       peopleGroupIds: scope.peopleGroupIds,
+      ageMin: created.ageMin,
+      ageMax: created.ageMax,
+    });
+    await this.syncOficinaPercursos({
+      tenantId: user.tenantId,
+      actionId: created.id,
+      percursoIds,
     });
     return this.getProjectAction(user, projectId, created.id);
   }
@@ -1256,6 +1434,16 @@ export class ActionsService {
       );
     }
 
+    const percursoIdsInput =
+      dto.percursoIds === undefined
+        ? ((existing.percursoIds as string[] | undefined) ?? [])
+        : (dto.percursoIds ?? []);
+    await Promise.all(
+      percursoIdsInput.map((percursoId) =>
+        this.ensurePercursoExists(user.tenantId, percursoId),
+      ),
+    );
+
     const plannedStartAt =
       dto.plannedStartAt === undefined
         ? existing.plannedStartAt
@@ -1298,6 +1486,15 @@ export class ActionsService {
     const normalizedTags =
       dto.tags !== undefined ? normalizeTags(dto.tags) : undefined;
 
+    const resolvedAgeMin =
+      dto.ageMin !== undefined ? dto.ageMin : (existing.ageMin ?? null);
+    const resolvedAgeMax =
+      dto.ageMax !== undefined ? dto.ageMax : (existing.ageMax ?? null);
+    ensureValidActivityAgeRange({
+      ageMin: resolvedAgeMin,
+      ageMax: resolvedAgeMax,
+    });
+
     await this.prisma.activity.update({
       where: { id: existing.id },
       data: {
@@ -1339,6 +1536,8 @@ export class ActionsService {
         ...(dto.completionPercent !== undefined
           ? { completionPercent: dto.completionPercent ?? null }
           : {}),
+        ...(dto.ageMin !== undefined ? { ageMin: dto.ageMin ?? null } : {}),
+        ...(dto.ageMax !== undefined ? { ageMax: dto.ageMax ?? null } : {}),
         ...(dto.plannedStartAt !== undefined ? { plannedStartAt } : {}),
         ...(dto.plannedEndAt !== undefined ? { plannedEndAt } : {}),
         ...(dto.executedStartAt !== undefined ? { executedStartAt } : {}),
@@ -1356,6 +1555,15 @@ export class ActionsService {
         actionId: existing.id,
         peopleGroupIds: scope.peopleGroupIds,
         previousPeopleGroupIds: (existing.peopleGroupIds as string[] | undefined) ?? [],
+        ageMin: resolvedAgeMin,
+        ageMax: resolvedAgeMax,
+      });
+    }
+    if (dto.percursoIds !== undefined) {
+      await this.syncOficinaPercursos({
+        tenantId: user.tenantId,
+        actionId: existing.id,
+        percursoIds: percursoIdsInput,
       });
     }
     return this.getProjectAction(user, projectId, existing.id);
@@ -1547,6 +1755,25 @@ export class ActionsService {
     });
   }
 
+  /// Fase 6: Percursos que a Oficina pode trabalhar (OficinaPercurso) -
+  /// usado pelo Select de Percurso no form do Encontro, que so pode
+  /// escolher entre esses (ensurePercursoBelongsToAction valida o mesmo
+  /// escopo na gravacao).
+  async listOficinaPercursos(
+    user: JwtUser,
+    projectId: string,
+    actionId: string,
+  ) {
+    await this.ensureProjectExists(user.tenantId, projectId);
+    await this.ensureProjectActionExists(user, projectId, actionId);
+
+    return this.prisma.oficinaPercurso.findMany({
+      where: { tenantId: user.tenantId, actionId },
+      include: { percurso: true },
+      orderBy: { percurso: { name: 'asc' } },
+    });
+  }
+
   async createActionPeopleGroup(
     user: JwtUser,
     projectId: string,
@@ -1697,6 +1924,14 @@ export class ActionsService {
       )
       : [];
 
+    if (dto.percursoId) {
+      await this.ensurePercursoBelongsToAction(
+        user.tenantId,
+        actionId,
+        dto.percursoId,
+      );
+    }
+
     const scheduledDate = parseDateInput(dto.scheduledDate);
     if (!scheduledDate)
       throw new BadRequestException('Data do encontro invalida');
@@ -1723,6 +1958,7 @@ export class ActionsService {
         scheduledDate,
         startTime,
         endTime,
+        percursoId: dto.percursoId ?? null,
         notes: dto.notes?.trim() ? dto.notes.trim() : null,
         planHtml: normalizeHtml(dto.planHtml) ?? null,
         executedHtml: normalizeHtml(dto.executedHtml) ?? null,
@@ -2104,6 +2340,14 @@ export class ActionsService {
         )
         : undefined;
 
+    if (dto.percursoId) {
+      await this.ensurePercursoBelongsToAction(
+        user.tenantId,
+        actionId,
+        dto.percursoId,
+      );
+    }
+
     const scheduledDate = dto.scheduledDate
       ? parseDateInput(dto.scheduledDate)
       : existing.scheduledDate;
@@ -2153,6 +2397,9 @@ export class ActionsService {
         scheduledDate: baseDate,
         startTime,
         endTime,
+        ...(dto.percursoId !== undefined
+          ? { percursoId: dto.percursoId ?? null }
+          : {}),
         status: dto.status ?? undefined,
         notes:
           dto.notes === undefined
@@ -2627,11 +2874,11 @@ export class ActionsService {
     dto: CreateProjectActionPeopleParticipationDto,
   ) {
     await this.ensureProjectExists(user.tenantId, projectId);
-    await this.ensureProjectActionExists(user, projectId, actionId);
+    const action = await this.ensureProjectActionExists(user, projectId, actionId);
 
     const person = await this.prisma.person.findFirst({
       where: { id: dto.personId, tenantId: user.tenantId },
-      select: { id: true },
+      select: { id: true, birthDate: true },
     });
     if (!person) throw new BadRequestException('Pessoa invalida');
 
@@ -2672,6 +2919,16 @@ export class ActionsService {
       dto.participationKind ?? 'TEAM';
     const activeKey = `${actionId}:${dto.personId}:${participationKind}:${role}`;
     const startsAt = parseDateInput(dto.startsAt) ?? new Date();
+
+    if (participationKind === 'PARTICIPANT') {
+      assertPersonFitsActivityAgeRange({
+        activityTitle: action.title,
+        ageMin: action.ageMin,
+        ageMax: action.ageMax,
+        birthDate: person.birthDate,
+        atDate: startsAt,
+      });
+    }
 
     const existing =
       await this.prisma.projectActionPeopleParticipation.findFirst({

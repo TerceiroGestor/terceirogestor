@@ -13,7 +13,12 @@ import {
 import { RichText } from "@/components/ui/richtext/RichText";
 import { Textarea } from "@/components/ui/textarea";
 import { resolveMediaUrl } from "@/lib/api";
-import type { ApiActivityPeopleGroup, ApiMeeting, OccurrenceStatus } from "@/modules/actions/api";
+import type {
+  ApiActivityPeopleGroup,
+  ApiMeeting,
+  ApiOficinaPercurso,
+  OccurrenceStatus,
+} from "@/modules/actions/api";
 import { OCCURRENCE_STATUS_OPTIONS } from "@/modules/actions/shared/domain/actions.constants";
 import { MeetingParticipantsSection } from "@/modules/actions/features/meetings/ui/meeting-participants-section";
 import { MeetingResponsiblesSection } from "@/modules/actions/features/manage/ui/meeting-responsibles-section";
@@ -33,6 +38,7 @@ const MEETING_DETAIL_INPUT_CLASS =
 const MEETING_DETAIL_TEXTAREA_CLASS =
   "min-h-[100px] rounded-none border-0 border-b border-border/70 bg-transparent px-0 py-3 text-sm shadow-none resize-none focus-visible:border-primary focus-visible:ring-0";
 const MEETING_DETAIL_SECTION_CLASS = "border-y border-border/60 bg-transparent px-0 py-4";
+const NONE_VALUE = "__none__";
 
 export type MeetingDetailDraft = {
   title: string;
@@ -41,6 +47,7 @@ export type MeetingDetailDraft = {
   endTime: string;
   status: OccurrenceStatus;
   peopleGroupIds: string[];
+  percursoId: string;
   notes: string;
   planHtml: string;
   executedHtml: string;
@@ -59,6 +66,7 @@ export type MeetingDetailLayoutContext = {
   draft: MeetingDetailDraft;
   setDraft: React.Dispatch<React.SetStateAction<MeetingDetailDraft>>;
   groups: ApiActivityPeopleGroup[];
+  percursos: ApiOficinaPercurso[];
   photoUploading: boolean;
   participantsCount: number;
   responsiblesCount: number;
@@ -78,6 +86,7 @@ function MeetingDetailMain({
   readOnly,
   onCommitField,
   groups,
+  percursos,
   mode,
   photoUploading,
   onUploadPhoto,
@@ -89,6 +98,7 @@ function MeetingDetailMain({
   | "readOnly"
   | "onCommitField"
   | "groups"
+  | "percursos"
   | "mode"
   | "photoUploading"
   | "onUploadPhoto"
@@ -182,6 +192,35 @@ function MeetingDetailMain({
             noOptionsLabel="Nenhum Grupos vinculado a esta oficina."
             emptyLabel="Sem Grupos específico - vale para qualquer participante da oficina."
           />
+        </DetailSectionField>
+      </div>
+
+      <div className="mt-6">
+        <DetailSectionField label="Percurso">
+          {/* Fase 6 (plano Oficinas/Percursos, decisao 2026-12-01): 1:1 -
+              so pode escolher entre os Percursos ja vinculados a Oficina
+              (ensurePercursoBelongsToAction valida o mesmo escopo). */}
+          <Select
+            value={draft.percursoId || NONE_VALUE}
+            onValueChange={(next) => {
+              const nextValue = next === NONE_VALUE ? "" : next;
+              setDraft((previous) => ({ ...previous, percursoId: nextValue }));
+              onCommitField("percursoId", nextValue);
+            }}
+            disabled={readOnly}
+          >
+            <SelectTrigger className={MEETING_DETAIL_INPUT_CLASS}>
+              <SelectValue placeholder="Sem percurso vinculado" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE_VALUE}>Sem percurso vinculado</SelectItem>
+              {percursos.map((link) => (
+                <SelectItem key={link.percursoId} value={link.percursoId}>
+                  {link.percurso.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </DetailSectionField>
       </div>
 
@@ -291,13 +330,25 @@ function MeetingDetailMain({
 export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext> = {
   editing: AUTO_SAVE_EDITING,
   mainTab: { key: "details", label: "Detalhes" },
-  main: ({ draft, setDraft, readOnly, onCommitField, groups, mode, photoUploading, onUploadPhoto, onDeletePhoto }) => (
+  main: ({
+    draft,
+    setDraft,
+    readOnly,
+    onCommitField,
+    groups,
+    percursos,
+    mode,
+    photoUploading,
+    onUploadPhoto,
+    onDeletePhoto,
+  }) => (
     <MeetingDetailMain
       draft={draft}
       setDraft={setDraft}
       readOnly={readOnly}
       onCommitField={onCommitField}
       groups={groups}
+      percursos={percursos}
       mode={mode}
       photoUploading={photoUploading}
       onUploadPhoto={onUploadPhoto}
@@ -317,6 +368,7 @@ export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext>
             projectId={projectId}
             actionId={actionId}
             occurrenceId={meeting.id}
+            percursoId={meeting.percursoId}
             canUpdate={!readOnly}
             onCountChange={onParticipantsCountChange}
           />

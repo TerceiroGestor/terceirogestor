@@ -28,6 +28,39 @@ export type ApiActivityPeopleGroupLink = {
   } | null;
 };
 
+export type ApiOficinaPercursoLink = {
+  percursoId: string;
+  percurso?: {
+    id: string;
+    name: string;
+    description?: string | null;
+    sensitive?: boolean;
+    isActive?: boolean;
+    eixoId?: string;
+  } | null;
+};
+
+/**
+ * Fase 6 (plano Oficinas/Percursos): linha completa de `OficinaPercurso`
+ * (join Oficina<->Percurso), retornada por `listOficinaPercursos` -
+ * mesma forma de `ApiActivityPeopleGroup`.
+ */
+export type ApiOficinaPercurso = {
+  id: string;
+  tenantId: string;
+  actionId: string;
+  percursoId: string;
+  createdAt: string;
+  percurso: {
+    id: string;
+    name: string;
+    description: string | null;
+    sensitive: boolean;
+    isActive: boolean;
+    eixoId: string;
+  };
+};
+
 export type ApiActivity = {
   id: string;
   tenantId: string;
@@ -36,6 +69,8 @@ export type ApiActivity = {
   peopleGroupId: string | null;
   peopleGroupIds: string[];
   peopleGroups?: ApiActivityPeopleGroupLink[];
+  percursoIds: string[];
+  percursos?: ApiOficinaPercursoLink[];
   targetEnrollmentId: string | null;
   actionTypeId: string;
   goalId: string | null;
@@ -46,6 +81,8 @@ export type ApiActivity = {
   tags: string[];
   internalNotes: string | null;
   completionPercent: number | null;
+  ageMin: number | null;
+  ageMax: number | null;
   meetingsCount: number;
   status: ActionStatus;
   plannedStartAt: string | null;
@@ -140,8 +177,11 @@ export type ActivityInput = {
   tags?: string[];
   internalNotes?: string | null;
   completionPercent?: number | null;
+  ageMin?: number | null;
+  ageMax?: number | null;
   status?: ActionStatus;
   peopleGroupIds?: string[];
+  percursoIds?: string[];
   targetEnrollmentId?: string | null;
   goalId?: string | null;
   etapaId?: string | null;
@@ -328,11 +368,13 @@ export type ApiMeeting = {
   conclusionHtml: string | null;
   photoPaths: string[] | null;
   recurrenceBatchId: string | null;
+  percursoId: string | null;
   createdAt: string;
   updatedAt: string;
   peopleGroup: { id: string; name: string } | null;
   peopleGroups: ApiActionOccurrencePeopleGroup[];
   teamPeopleGroups: ApiActionOccurrenceTeamGroup[];
+  percurso: { id: string; name: string } | null;
 };
 
 export type MeetingsListResponse = {
@@ -385,6 +427,7 @@ export type MeetingInput = {
   endTime?: string | null;
   peopleGroupIds?: string[];
   teamPeopleGroupIds?: string[];
+  percursoId?: string | null;
   notes?: string | null;
   planHtml?: string | null;
   executedHtml?: string | null;
@@ -400,6 +443,7 @@ export type MeetingUpdateInput = {
   endTime?: string | null;
   peopleGroupIds?: string[];
   teamPeopleGroupIds?: string[];
+  percursoId?: string | null;
   status?: OccurrenceStatus;
   notes?: string | null;
   planHtml?: string | null;

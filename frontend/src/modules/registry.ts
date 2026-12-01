@@ -12,6 +12,8 @@ import { depositManifest } from "@/modules/deposit/manifest";
 import { programsManifest } from "@/modules/programs/manifest";
 import { projectsManifest } from "@/modules/projects/manifest";
 import { eixosManifest } from "@/modules/eixos/manifest";
+import { percursosManifest } from "@/modules/percursos/manifest";
+import { pendenciasManifest } from "@/modules/pendencias/manifest";
 import { tasksManifest } from "@/modules/tasks/manifest";
 import { NAV_GROUP_ORDER } from "@/modules/nav/groups";
 
@@ -22,11 +24,13 @@ export const moduleManifests: ModuleManifest[] = [
   programsManifest,
   projectsManifest,
   eixosManifest,
+  percursosManifest,
   actionsManifest,
   occurrencesManifest,
   attendancesManifest,
   referralsManifest,
   casesManifest,
+  pendenciasManifest,
   pantryManifest,
   depositManifest,
   tasksManifest,

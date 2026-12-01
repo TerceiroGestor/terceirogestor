@@ -68,6 +68,9 @@ export function ActionCreateEngineClientPage() {
         pedagogicalPlanHtml: normalized.pedagogicalPlanHtml || null,
         tags: normalized.tags,
         internalNotes: normalized.internalNotes,
+        ageMin: normalized.ageMin ? Number(normalized.ageMin) : null,
+        ageMax: normalized.ageMax ? Number(normalized.ageMax) : null,
+        percursoIds: normalized.percursoIds,
       });
       toast({ title: "Oficina criada" });
       router.replace(

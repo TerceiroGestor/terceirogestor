@@ -261,6 +261,16 @@ export class ProjectActionsController {
     );
   }
 
+  @Get(':projectId/actions/:actionId/percursos')
+  @Permissions('actions.read')
+  async listOficinaPercursos(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Param('actionId', new ParseUUIDPipe({ version: '4' })) actionId: string,
+  ) {
+    return this.service.listOficinaPercursos(user, projectId, actionId);
+  }
+
   @Post(':projectId/actions/:actionId/people-groups')
   @Permissions('actions.update')
   async createPeopleGroup(

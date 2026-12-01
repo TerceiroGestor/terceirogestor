@@ -44,6 +44,18 @@ export class CreateProjectActionDto {
   completionPercent?: number | null;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(130)
+  ageMin?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(130)
+  ageMax?: number | null;
+
+  @IsOptional()
   @IsEnum(ActionStatus)
   status?: ActionStatus;
 
@@ -51,6 +63,11 @@ export class CreateProjectActionDto {
   @IsArray()
   @IsUUID('4', { each: true })
   peopleGroupIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  percursoIds?: string[];
 
   @IsOptional()
   @IsUUID('4')

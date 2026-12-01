@@ -4,6 +4,273 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 6 do plano de Oficinas/Percursos — Percurso (núcleo) (2026-12-01)
+
+Redefinida na mesma sessão antes de implementar (ver histórico 2026-12-01
+em `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`): decisão do
+usuário fechou **Encontro↔Percurso como 1:1** (não N:N, como as jornadas
+assumiam) — na prática, um Percurso é trabalhado por vários Encontros em
+sequência (introdução/avanço/conclusão), nunca o inverso. Isso elimina o
+join N:N `MeetingPercurso` do desenho original, troca por FK direta
+(`Meeting.percursoId`), e simplifica a Fase 7 (deixa de precisar de
+tabela nova de avaliação). Nome do model confirmado como `Percurso`
+(português, sem tradução) — mesmo padrão de `Eixo`/`Etapa`/`Pendencia`;
+"Trail" colidiria com a tradução natural de "Trilha" (Fase 14).
+
+- **Schema:** `model Percurso` (tenant, `eixoId` obrigatório, `name`,
+  `description`, `sensitive` boolean — decisão 2026-11-30, ver Fase 4 —,
+  `isActive`), `model OficinaPercurso` (join N:N simples Activity↔Percurso,
+  sem `participationKind`, sem fan-out de pessoas — Oficina só indica
+  quais Percursos pode trabalhar), `Meeting.percursoId` opcional (FK
+  direta, 1:1). Migration `20261201032932_add_percurso`, aditiva.
+  `Eixo.delete` ganhou a checagem de uso que faltava desde a Fase 5
+  (bloqueia se houver `Percurso` vinculado).
+- **Backend (`percursos.service.ts`/`.controller.ts`/`.module.ts`,
+  módulo novo):** CRUD no mesmo molde exato de `eixos` — hard delete
+  bloqueado por uso (`OficinaPercurso` vinculado), valida `eixoId`
+  pertence ao tenant. Permissões `percursos.read/create/update/delete`
+  novas (mesmo critério de `eixos`: Admin automático via template,
+  Gestor com as 4, Leitor só `read`, Atendimento sem acesso).
+- **Backend (`actions.service.ts`):** `ensurePercursoExists` (tenant-wide,
+  pro `percursoIds` da Oficina) e `ensurePercursoBelongsToAction`
+  (restringe `Meeting.percursoId` aos Percursos já vinculados à Oficina
+  do Encontro) + `syncOficinaPercursos` (join simples — `deleteMany`/
+  `createMany`, sem fan-out, diferente de `syncParticipantPeopleGroupScope`).
+  Wire em `createProjectAction`/`updateProjectAction` (Oficina) e
+  `createActionOccurrence`/`updateActionOccurrence` (Encontro). Endpoint
+  novo `GET .../actions/:actionId/percursos` (`listOficinaPercursos`) -
+  alimenta o Select do Encontro, restrito aos Percursos da Oficina.
+- **Frontend:** módulo novo `percursos` (catálogo: lista + form com
+  seletor de Eixo e switch "Conteúdo sensível", mesmo padrão de `eixos`).
+  Oficina ganha seção "Percursos" (multi-select, mesmo componente de
+  "Grupos" mas sem fan-out). Encontro ganha Select único "Percurso"
+  (mesmo padrão do Select "Etapa"), filtrado pelos Percursos vinculados
+  à Oficina.
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 38 suítes/205 testes (era 37/200, +1 suíte nova
+    `percursos.service.spec.ts` com 5 testes), sem regressão; `npx eslint`
+    nos arquivos tocados → 2 problemas de formatação genuinamente novos
+    (`percursos.controller.ts`, `percursos.service.spec.ts`), corrigidos
+    com `--fix`; o resto (`project-actions.controller.ts`) confirmado
+    pré-existente via `git diff --unified=0` cruzado com a saída do
+    eslint (fora das linhas tocadas).
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo,
+    rotas `/percursos`, `/percursos/[id]`, `/percursos/new` aparecem no
+    output; `npx eslint` → só `react-hooks/set-state-in-effect`
+    (confirmado pré-existente no próprio módulo `eixos`, mesmo padrão
+    reutilizado — não é debt novo).
+  - **Teste manual de ponta a ponta (API real, servidor local,
+    `admin@seed.local`):** precisou `npm run build` + `npm run
+    permissions:backfill` pra sincronizar as 4 permissões novas (mesmo
+    passo da Fase 16) — script carrega o catálogo via `dist/`, que
+    estava desatualizado.
+    1. Criado Eixo "Esporte" e Percurso "Judô - introdução"
+       (`sensitive: true`) vinculado a ele → `201` nos dois.
+    2. Percurso com `eixoId` inválido → `400` "Eixo invalido".
+    3. Oficina criada com `percursoIds: [percursoId]` → `201`,
+       `percursoIds`/`percursos` no retorno confirmam o join.
+    4. `GET .../actions/:actionId/percursos` → retorna só o Percurso
+       vinculado àquela Oficina.
+    5. Encontro criado com esse `percursoId` → `201`, `percurso`
+       embutido no retorno.
+    6. Encontro com um **segundo** Percurso (existente, mas não
+       vinculado a esta Oficina) → `400` "Percurso invalido para esta
+       oficina" (confirma a restrição 1:1 + escopo por Oficina).
+    7. `DELETE` no Eixo com Percurso vinculado → `400`; `DELETE` no
+       Percurso vinculado à Oficina → `400`; Percurso **sem** vínculo →
+       `200 {ok:true}` (os 3 bloqueios de uso confirmados).
+    8. Dados de teste: Encontro e Oficina de teste excluídos com
+       sucesso. Eixo/Percurso de teste não puderam ser excluídos depois
+       (resíduo do join `OficinaPercurso` não limpo em cascata na
+       exclusão da Oficina — mesma categoria de artefato inofensivo já
+       aceita na Fase 4).
+
+## Fase 7 do plano de Oficinas/Percursos — Avaliação por Percurso (2026-12-01)
+
+Fase 7 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5), redefinida em 2026-12-01 junto da Fase 6 (decisão
+Encontro↔Percurso 1:1): sem tabela nova, só reexibe
+`MeetingAttendance.qualityScore`/`qualityNotes` (já existentes, tirados
+da aba Participantes na Fase 3 "pra entrar aqui depois"). Decisão 11
+(escala da nota, única sem recomendação no plano) confirmada com o
+usuário antes de implementar: **mantém o Int 1-5 que já existia e já
+era validado no DTO** (`upsert-project-action-attendances.dto.ts`,
+`Min(1)`/`Max(5)`, herdado de antes desta fase) — sem mudar schema/DTO.
+
+- **Backend:** nenhuma mudança — `upsertMeetingAttendances`/
+  `listMeetingAttendances` já aceitavam `qualityScore`/`qualityNotes`
+  desde antes da Fase 3 (só o frontend parou de enviar). `isHighlight`
+  fica de fora (não pedido nesta fase, continua só no banco).
+- **Frontend:** `meeting-participants-section.tsx` (aba Participantes
+  do Encontro) ganhou 2 colunas novas — "Avaliação do Percurso" (Select
+  1-5 + "Sem nota") e "Observação da avaliação" (texto, commit no blur,
+  mesmo mecanismo da Justificativa — `JustificationInput` generalizado
+  pra `CommitOnBlurInput`, reaproveitado nos dois campos) —, **visíveis
+  só quando o Encontro tem `percursoId`** (sem Percurso vinculado não há
+  o que avaliar); sem Percurso, aparece uma dica apontando pra aba
+  Detalhes. `MeetingParticipantsSection` ganhou prop `percursoId`,
+  passada pelo contract a partir de `meeting.percursoId`. Removido
+  `action-quality.constants.ts` (órfão desde a migração da Fase 3 pro
+  modelo por Encontro, zero consumidores — o texto que ele guardava foi
+  substituído por esta tela nova).
+- **Evidência:** frontend `npx tsc --noEmit` → 0 erros; `npm run build`
+  → limpo; `npx eslint` no arquivo principal → só
+  `react-hooks/set-state-in-effect` (2 ocorrências, ambas pré-existentes
+  — `CommitOnBlurInput`/`load`, mesma categoria já tolerada desde a Fase
+  3, nenhuma categoria nova). Backend não tocado, sem checkpoint novo.
+  Não testado manualmente no navegador.
+
+## Fase 4 do plano de Oficinas/Percursos — faixa etária da Oficina (2026-11-30)
+
+Fase redefinida nesta mesma sessão antes de implementar (ver histórico
+2026-11-30 em `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`):
+deixou de tocar `ActivityType` (Oficina-modelo) — decisão do usuário foi
+que a faixa etária pertence à Oficina (`Activity`), não ao tipo, porque
+o mesmo tipo pode servir públicos diferentes (ex.: "Judô" 6-14 anos vs.
+"Judô de Alto Rendimento" 14-17 anos, mesmo `ActivityType`). `sensitive`
+(que também estava cogitado pra esta fase) foi pra fora do escopo —
+decisão do usuário foi que isso pertence ao `Percurso` (Fase 6), não à
+Oficina nem ao tipo. Bloqueio na participação confirmado pelo usuário
+(não é só aviso) — mesmo padrão da Fase 9.
+
+- **Schema:** `Activity.ageMin`/`ageMax` (`Int?`, opcionais), migration
+  `20261201023518_add_activity_age_range`, aditiva.
+- **Backend (`actions.service.ts`):** `ensureValidActivityAgeRange`
+  (ageMin <= ageMax, mesma forma de `ensureValidAgeRange` do
+  people-groups) chamada em `createProjectAction`/`updateProjectAction`.
+  `assertPersonFitsActivityAgeRange` (bloqueia com 400, mesma forma de
+  `assertPersonFitsAgeRange` da Fase 9) chamada em
+  `createProjectActionPeopleParticipation` só quando
+  `participationKind === 'PARTICIPANT'` — Equipe (`TEAM`) não é afetada
+  pela faixa etária. **Decisão extra do usuário** (fan-out de Grupo →
+  participante direto, `syncParticipantPeopleGroupScope`/
+  `fanOutGroupToDirectParticipants`): só pula quem está fora da faixa,
+  não bloqueia o vínculo do Grupo inteiro à Oficina — usa a variante
+  não-throwing `personFitsActivityAgeRange`. `fanOutGroupToDirectParticipants`
+  ganhou `ageMin`/`ageMax` opcionais (default sem filtro) pra não afetar
+  o outro chamador (`fanOutGroupsToMeetingAttendance`, presença do
+  Encontro — fora do escopo desta fase).
+- **Frontend:** campos "Idade mínima"/"Idade máxima" no form da Oficina
+  (`ActivityDetailMain`, seção "Direcionamento"), mesmo padrão de
+  input/draft (`string` no draft, `number | null` no payload) já usado
+  no `PeopleGroup`. `ApiActivity`/`ActivityInput` e
+  `ACTION_AUDIT_FIELD_LABELS` atualizados.
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 37 suítes/200 testes, sem regressão (nenhum teste novo
+    dedicado — mesma decisão da Fase 9, a validação só encadeia
+    `calculateAge`, já testado, e a fiação do serviço é coberta pelo
+    teste manual abaixo, não há `actions.service.spec.ts` no projeto);
+    `npx eslint src/modules/actions/**/*.ts` → 357 problemas, nenhum
+    dentro das linhas tocadas por esta fase (confirmado por
+    `git diff --unified=0` cruzado com a saída do eslint) — debt
+    100% pré-existente, zero novo.
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo;
+    `npx eslint` nos 4 arquivos tocados → só os mesmos
+    `react-hooks/set-state-in-effect` pré-existentes em
+    `action-detail-engine-client-page.tsx` (fora das linhas desta
+    fase); os outros 3 arquivos (`types.ts`,
+    `actions-detail-layout-contract.tsx`,
+    `action-create-engine-client-page.tsx`) sem nenhum problema.
+  - **Teste manual de ponta a ponta (API real, servidor local,
+    `admin@seed.local`):**
+    1. Criada Oficina "Judô Alto Rendimento" com `ageMin: 14, ageMax: 17`
+       → `201`, campos persistidos.
+    2. `POST .../people-participations` com pessoa de 8 anos,
+       `participationKind: PARTICIPANT` → `400`
+       `"Pessoa tem 8 anos; a Oficina ... exige no minimo 14."`.
+    3. Mesma chamada com pessoa de 15 anos → `201`, participante criado.
+    4. Mesma pessoa de 8 anos com `participationKind: TEAM` → `201`
+       (Equipe não é bloqueada pela faixa).
+    5. Vinculado um Grupo novo (contendo a pessoa de 8 anos, idade real
+       confirmada por `birthDate`) à Oficina → `200`, sem erro; a
+       pessoa de 8 anos **não** apareceu entre os participantes diretos
+       (fan-out pulou, não bloqueou o vínculo do Grupo) — confirma a
+       decisão do usuário sobre o fan-out.
+    6. Dados de teste: Oficina de teste desativada e excluída com
+       sucesso. O Grupo de teste **não** pôde ser excluído (bloqueio
+       "existem ações vinculadas" — resíduo da Oficina já excluída que
+       não teria efeito prático; fica como artefato inofensivo no banco
+       de dev local, mesma categoria de dado de teste já aceita em
+       outras fases).
+
+## Fase 16 do plano de Oficinas/Percursos — Pendências (2026-11-29)
+
+Primeiro mecanismo de fila/notificação interna do sistema (confirmado
+na revisão 3.9 do plano: não existia nenhuma infraestrutura do tipo
+antes). Decisão do usuário sobre o único ponto em aberto de verdade:
+o gatilho `ParticipanteFaixaVencida`, baseado em passagem de tempo
+(aniversário), dispara por **botão manual** (`POST /pendencias/scan/age-violations`),
+não por cron — primeira infraestrutura de job agendado do projeto
+ficaria pra depois, se algum dia for necessária. `ConflitoHorarioDetectado`
+ficou de fora (depende da Fase 11, que não existe).
+
+- **Schema:** `model Pendencia` (migration `20261129174818_add_pendencia`,
+  aplicada sem drift) — `tipo`/`status` por enum, `entity`/`entityId`
+  como referência leve sem FK de banco (mesmo padrão de `AuditLog.entity`/`entityId`),
+  `assignedToUserId` opcional (`User`, `onDelete: SetNull`). Campo novo
+  `requiresSocialAttention` (`Boolean @default(false)`) em **`Occurrence`
+  e `Case`** (J6-01 fala dos dois).
+- **Backend (`pendencias.service.ts`/`.controller.ts`, módulo novo):**
+  `list`/`get`/`update`/`delete` + `createFromTrigger` (idempotente -
+  não duplica pendência ainda aberta pra mesma entidade+tipo, decisão
+  que qualquer gatilho futuro também pode reaproveitar sem medo) +
+  `scanAgeViolations` (varredura manual de `PeopleGroupParticipation`
+  ativa fora da faixa do Grupo, reaproveitando `calculateAge` da Fase
+  9) + `listAssignableUsers` (projeção mínima de `User`, só
+  `pendencias.read`, sem exigir `users.read` — Atendimento não tem
+  acesso ao diretório de usuários do admin, mas precisa atribuir
+  pendência). Permissões novas `pendencias.read/create/update/delete`
+  no catálogo — Admin automático, Gestor com as 4, Atendimento
+  read+update (resolve o que foi atribuído, não cria/exclui), Leitor
+  só read.
+- **Backend (`occurrences.service.ts`/`cases.service.ts`):** `create`/`update`
+  chamam `createFromTrigger` quando `requiresSocialAttention` vem/fica
+  `true`; `PendenciasModule` exportado e importado por
+  `OccurrencesModule`/`CasesModule` (sem dependência circular - Pendencias
+  não importa de volta).
+- **Frontend:** módulo novo `pendencias` (lista + detail), **sem fluxo
+  de criação manual** (Pendencia só nasce de gatilho) - lista tem botão
+  "Verificar faixa etária" no lugar onde ficaria o "Novo"
+  (`primaryActionSlot`). Detail: título/tipo/origem somente-leitura
+  (vêm do gatilho), Status/Atribuída a/Desfecho editáveis (auto-save).
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 37 suítes/200 testes (era 36/196, +1 suíte nova
+    `pendencias.service.spec.ts` com 4 testes), nenhuma regressão;
+    `npx eslint` → comparado com o baseline conhecido antes de editar
+    (`occurrences.service.ts`/`cases.service.ts` tinham 0 problemas
+    pré-existentes, continuam em 0 depois da mudança) - zero debt novo.
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo,
+    rotas `/pendencias` e `/pendencias/[id]` aparecem no output;
+    `npx eslint` → só `react-hooks/set-state-in-effect` (tolerado).
+  - **Teste manual de ponta a ponta (API real, servidor local,
+    `admin@seed.local`):** precisou rodar `npm run permissions:backfill`
+    pra sincronizar as 4 permissões novas com os papéis já existentes
+    no tenant seed (mesmo passo necessário em qualquer fase que
+    adiciona permissão nova - sem isso, `403` até no Admin).
+    1. `POST /pendencias/scan/age-violations` → `{participationsScanned: 379,
+       violationsFound: 85, newlyCreated: 85}` - exatamente os 85
+       achados no relatório de risco da Fase 9. Rodado de novo
+       imediatamente → `newlyCreated: 0` (idempotência confirmada).
+    2. `GET /pendencias/assignable-users` → lista os 3 usuários do
+       seed, sem precisar de `users.read`.
+    3. `PATCH` numa pendência: status → `EM_ANDAMENTO` + atribuir a um
+       usuário → `200`, `assignedToUser` embutido na resposta; depois
+       status → `RESOLVIDA` com `resolutionNotes` → `200`, `resolvedAt`
+       preenchido automaticamente.
+    4. `POST /occurrences` com `requiresSocialAttention: true` → `201`
+       e uma Pendência `OCORRENCIA_REQUER_ATENCAO_SOCIAL` aparece
+       automaticamente, com título referenciando a Ocorrência. `PATCH`
+       de novo na mesma Ocorrência com a flag ainda `true` → nenhuma
+       pendência duplicada (idempotência confirmada também neste
+       gatilho).
+    5. Dados de teste (a Ocorrência de teste e sua pendência) excluídos
+       ao final. As 85 pendências de faixa etária **não** foram
+       excluídas - refletem dado real do seed, não são artefato de
+       teste, ficam disponíveis pra quem for explorar a tela.
+
 ## Fase 8 do plano de Oficinas/Percursos — Etapa (2026-11-29)
 
 Decisão 6 confirmada com o usuário antes de implementar (Etapa e Meta

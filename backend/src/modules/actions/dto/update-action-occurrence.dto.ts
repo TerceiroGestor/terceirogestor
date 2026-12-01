@@ -45,6 +45,10 @@ export class UpdateActionOccurrenceDto {
   teamPeopleGroupIds?: string[];
 
   @IsOptional()
+  @IsUUID('4')
+  percursoId?: string | null;
+
+  @IsOptional()
   @IsEnum(OccurrenceStatus)
   status?: OccurrenceStatus;
 

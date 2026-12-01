@@ -41,6 +41,7 @@ import {
   type ApiProject,
   type ApiProjectPeopleGroup,
 } from "@/modules/projects/api";
+import { listPercursos, type ApiPercurso } from "@/modules/percursos/api";
 import { MultiSelectBadges } from "@/web-client/ui/MultiSelectBadges";
 import {
   DetailSectionField,
@@ -78,6 +79,8 @@ const ACTION_AUDIT_FIELD_LABELS = {
   executedHtml: "Execução",
   conclusionHtml: "Conclusão",
   completionPercent: "Progresso",
+  ageMin: "Idade mínima",
+  ageMax: "Idade máxima",
   photoPaths: "Fotos",
   status: "Status",
   plannedStartAt: "Início planejado",
@@ -122,6 +125,9 @@ export type ActivityDetailDraft = {
   pedagogicalPlanHtml: string;
   tags: string[];
   internalNotes: string | null;
+  ageMin: string;
+  ageMax: string;
+  percursoIds: string[];
 };
 
 function ActivityDetailMain({
@@ -142,6 +148,7 @@ function ActivityDetailMain({
   const [peopleGroups, setPeopleGroups] = React.useState<ApiProjectPeopleGroup[]>([]);
   const [goals, setGoals] = React.useState<ApiGoal[]>([]);
   const [etapas, setEtapas] = React.useState<ApiEtapa[]>([]);
+  const [percursos, setPercursos] = React.useState<ApiPercurso[]>([]);
   const [projectName, setProjectName] = React.useState<string | null>(null);
   const [projects, setProjects] = React.useState<ApiProject[]>([]);
   const projectId = action?.projectId ?? contextProjectId;
@@ -152,6 +159,19 @@ function ActivityDetailMain({
     listActivityTypes(token, { isActive: true })
       .then(setActionTypes)
       .catch(() => setActionTypes([]));
+  }, [token]);
+
+  // Fase 6 (plano Oficinas/Percursos): Percurso e catalogo tenant-wide
+  // (nao por projeto, diferente de Grupos/Meta/Etapa) - a Oficina indica
+  // quais pode trabalhar (OficinaPercurso), sem fan-out de pessoas.
+  React.useEffect(() => {
+    if (!token) {
+      setPercursos([]);
+      return;
+    }
+    listPercursos(token, { isActive: true, all: true })
+      .then((response) => setPercursos(response.data))
+      .catch(() => setPercursos([]));
   }, [token]);
 
   React.useEffect(() => {
@@ -346,6 +366,65 @@ function ActivityDetailMain({
                 ))}
               </SelectContent>
             </Select>
+          </DetailSectionField>
+        </div>
+
+        <div>
+          <DetailSectionField label="Percursos">
+            {/* Fase 6 (plano Oficinas/Percursos): quais Percursos esta
+                Oficina pode trabalhar (OficinaPercurso) - so join, sem
+                fan-out de pessoas. O Encontro escolhe 1 desses no form
+                do Encontro. */}
+            <MultiSelectBadges
+              options={percursos.map((percurso) => ({
+                value: percurso.id,
+                label: percurso.name,
+              }))}
+              selectedValues={draft.percursoIds}
+              onChange={(next) => {
+                setDraft((previous) => ({ ...previous, percursoIds: next }));
+                onCommitField("percursoIds", next);
+              }}
+              disabled={readOnly}
+              addLabel="Adicionar Percursos"
+              searchPlaceholder="Pesquisar Percursos..."
+              noOptionsLabel="Nenhum Percurso disponível."
+              emptyLabel="Nenhum Percurso selecionado."
+            />
+          </DetailSectionField>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2 md:items-end">
+          <DetailSectionField label="Idade mínima">
+            <Input
+              type="number"
+              min={0}
+              max={130}
+              value={draft.ageMin}
+              onChange={(event) =>
+                setDraft((previous) => ({ ...previous, ageMin: event.target.value }))
+              }
+              onBlur={() => onCommitField("ageMin")}
+              className={DETAIL_LINE_INPUT_CLASS_NAME}
+              placeholder="Sem mínimo"
+              readOnly={readOnly}
+            />
+          </DetailSectionField>
+
+          <DetailSectionField label="Idade máxima">
+            <Input
+              type="number"
+              min={0}
+              max={130}
+              value={draft.ageMax}
+              onChange={(event) =>
+                setDraft((previous) => ({ ...previous, ageMax: event.target.value }))
+              }
+              onBlur={() => onCommitField("ageMax")}
+              className={DETAIL_LINE_INPUT_CLASS_NAME}
+              placeholder="Sem máximo"
+              readOnly={readOnly}
+            />
           </DetailSectionField>
         </div>
       </div>

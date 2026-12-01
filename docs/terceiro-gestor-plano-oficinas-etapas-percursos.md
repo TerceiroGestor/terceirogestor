@@ -45,6 +45,34 @@ achados que originaram este documento) e `docs/jornadas-terceiro-gestor.md`
   nenhuma delas começou a ser implementada, então a renumeração não
   quebra nenhuma evidência já registrada em `PLAN.md` (só a Fase 0, que
   continua Fase 0).
+- **2026-11-30:** decisão do usuário muda o escopo da Fase 4 e resolve
+  uma dúvida de fluxo que não chegou a virar decisão formal:
+  (a) **Fase 4 deixa de tocar `ActivityType`** — `ageMin`/`ageMax` vai
+  direto em `Activity` (a Oficina), porque o mesmo tipo pode ser
+  oferecido a públicos diferentes (ex.: "Judô" pra 6-14 anos e "Judô de
+  Alto Rendimento" pra 14-17 anos, mesmo `ActivityType`); bloqueio na
+  participação, mesmo padrão da Fase 9. `theme`/`axis`/`sensitive`
+  saem de Fase 4 por completo — `sensitive` vai pro `Percurso` (Fase 6,
+  não pra Oficina nem pro tipo), porque conteúdo sensível é
+  característica do que um Encontro específico trabalha, não da
+  Oficina inteira. Ver 3.1 (revisado) e Fase 4 (redefinida). (b) **Não
+  existe lacuna de "plano de trabalho pedagógico"** — o fluxo
+  Coordenador agenda datas primeiro (Fase 11) e depois
+  Coordenador/Facilitador vão preenchendo o planejamento de cada
+  Encontro no dia a dia (já existe, `Meeting.planHtml`) já cobre o caso;
+  nenhuma fase nova foi criada pra isso.
+- **2026-12-01:** decisão 4 resolvida — **Encontro↔Percurso é 1:1**, não
+  N:N como as jornadas assumiam: na prática, um Percurso é trabalhado
+  por vários Encontros em sequência (introdução, avanço, conclusão).
+  Fase 6 perde o join N:N (`Meeting.percursoId` direto) e a Fase 7
+  volta a reaproveitar `MeetingAttendance.qualityScore`/`qualityNotes`
+  em vez de precisar de tabela nova. Ver 3.7 (revisado), Fase 6/7
+  (redefinidas) e decisão 4 (seção 4). **Nome do model confirmado:
+  `Percurso` (português), não traduzido** — mesmo padrão já usado por
+  `Eixo`/`Etapa`/`Pendencia` (nome de domínio em português, campos
+  genéricos como `name`/`description` em inglês); traduzir pra `Trail`
+  colidiria com a tradução natural de "Trilha" (Fase 14, camada de
+  gamificação por cima do Percurso).
 
 ## 0. Como ler este documento
 
@@ -69,7 +97,8 @@ achados que originaram este documento) e `docs/jornadas-terceiro-gestor.md`
 | --- | --- | --- | --- |
 | Tenant/Programa/Projeto | Tenant/Programa/Projeto | `Tenant`/`Program`/`Project` | Igual, sem mudança |
 | Atividade (termo antigo) | **Oficina** | `Activity` (`@@map("ProjectAction")`) | **Já existe** — só o rótulo muda. Feito na Fase 0 |
-| Oficina-modelo (catálogo reutilizável, tema/eixo/faixas/sensível) | **Oficina-modelo** | `ActivityType` (`@@map("ActionType")`) | **Existe só a casca** — sem tema/eixo/faixas aplicáveis/flag sensível/versionamento |
+| Oficina-modelo (catálogo reutilizável, tema/eixo/faixas/sensível) | **Oficina-modelo** | `ActivityType` (`@@map("ActionType")`) | **Decisão 2026-11-30: fica só a casca, como está hoje.** Faixa etária foi pro nível da Oficina (ver linha `Activity.ageMin/ageMax` abaixo) e "sensível" foi pro Percurso (Fase 6) — nenhum campo novo entra em `ActivityType` |
+| Faixa etária da Oficina (nova, 2026-11-30) | — | Não existe | Net-new — `Activity.ageMin`/`ageMax`, bloqueio na participação (mesmo padrão da Fase 9/`assertPersonFitsAgeRange`). Pertence à Oficina, não ao tipo, porque o mesmo `ActivityType` pode servir públicos diferentes. Ver Fase 4 (redefinida) |
 | Encontro | Encontro | `Meeting` (`@@map("ActionOccurrence")`) | Igual |
 | **Eixo** (catálogo do tenant, agrupa Percursos por tema pedagógico) | **Eixo** | Não existe | Net-new — trazido pelas jornadas (J1-03), ver 3.5 e Fase 5 |
 | Percurso (temática/trilha de conteúdo que o Encontro trabalha) | **Percurso** | Não existe | Net-new, mas barato — pertence a 1 Eixo (J1-04), ver Fase 6 |
@@ -77,11 +106,11 @@ achados que originaram este documento) e `docs/jornadas-terceiro-gestor.md`
 | Etapa (bloco de calendário do Projeto, só "quando") | **Etapa** | Não existe. `Goal` é parecido mas sem datas | Net-new, escopo menor que a proposta original (perdeu o "eixo" pro Percurso) |
 | Encontro × Grupo N:N | — | `ActionOccurrencePeopleGroup` (+ `ActionOccurrenceTeamGroup` pra equipe) | **Já existe e já é N:N** |
 | Oficina × Percurso N:N (J1-06) | — | Não existe | Net-new — join simples, mesmo padrão de `ActivityPeopleGroup` |
-| Encontro × Percurso | — | Não existe | **N:N** (jornadas D-03, ver 1.1) — decisão que já estava em aberto neste plano (antiga decisão "1:1 ou N:N"), agora com suposição de produto adotada nas jornadas |
+| Encontro × Percurso | — | Não existe | **Decisão do usuário (2026-12-01): 1:1**, não N:N — as jornadas (D-03) assumiam N:N, mas na prática da instituição um Percurso é trabalhado por vários Encontros em sequência (introdução, avanço, conclusão), nunca o inverso. `Meeting.percursoId` opcional, restrito aos Percursos vinculados à Oficina do Encontro |
 | Fases do encontro (Perceber/Refletir/Agir) | — | `Meeting.planHtml`/`executedHtml`/`conclusionHtml` | 3 campos de texto livre, não uma tabela estruturada por fase nomeada |
 | Plano da Oficina (J4-01) | — | `Activity.pedagogicalPlanHtml` | **Já existe** — confirmado em código, já é um nível separado do planejamento do Encontro (`Meeting.planHtml`). Resolve D-09 das jornadas: sim, já são 2 níveis |
 | Presença | — | `MeetingAttendance` (`@@map("ProjectActionAttendance")`) | Vinculada a `ProjectEnrollment`, já tem `qualityScore`/`qualityNotes`/`isHighlight` por pessoa por Encontro |
-| Avaliação por Percurso (J5-03) | — | Não existe | Net-new — **não dá mais pra só reaproveitar `qualityScore`** como a versão anterior deste plano assumia, porque esse campo é 1 por `MeetingAttendance` (pessoa × Encontro), e com Encontro↔Percurso N:N a avaliação precisa ser por pessoa × Encontro × Percurso. Ver 3.7 e Fase 7 |
+| Avaliação por Percurso (J5-03) | — | Não existe | Net-new — **decisão de 2026-12-01 (Encontro↔Percurso 1:1) reabilita `qualityScore`**: como cada Encontro agora tem no máximo 1 Percurso, 1 nota por `MeetingAttendance` (pessoa × Encontro) já basta, sem tabela nova dedicada. Ver 3.7 e Fase 7 |
 | Matrícula no projeto | — | `ProjectEnrollment` | Igual |
 | People-group com faixa etária | — | `PeopleGroup.ageMin`/`ageMax` | Campo já existe, mas nunca é comparado com a idade real da pessoa — ver Fase 9 |
 | Vínculo pessoa↔grupo com histórico | — | `PeopleGroupParticipation` (`isActive`/`startsAt`/`endsAt`) | Igual |
@@ -205,19 +234,23 @@ apontam de volta pra estas duas fases, sem adicionar achado novo.
 
 ## 3. Divergências e achados técnicos
 
-### 3.1 Oficina-modelo não é um model novo — é `ActivityType` crescendo
+### 3.1 Oficina-modelo não é um model novo — e não precisa crescer
 
 Criar uma tabela nova duplicaria o papel de `ActivityType`, que já é
 catálogo por tenant, reutilizável entre projetos, referenciado por toda
-Oficina. O caminho correto é **estender** `ActivityType` com os campos
-que faltam (tema, eixo, faixa etária aplicável, flag `sensivel`), não
-criar uma segunda tabela de catálogo concorrente. Versionamento (se a
-Oficina-modelo mudar, o que acontece com Oficinas já ofertadas a partir
-da versão antiga?) é a única parte realmente nova aqui — vale perguntar
-se é necessário de fato ou se "a Oficina ofertada congela uma cópia dos
-campos relevantes no momento da criação" já resolve, sem versionamento
-formal (mais barato — e é exatamente a suposição que as jornadas J1-05/
-D-07 já adotaram). Ver decisão 1 (seção 4).
+Oficina. A ideia original desta seção era **estender** `ActivityType`
+com tema/eixo/faixa etária/flag `sensivel`. **Decisão do usuário
+(2026-11-30): nenhum desses campos pertence ao tipo.** Faixa etária é
+da Oficina, não do tipo — o mesmo `ActivityType` ("Judô") pode ter
+Oficinas com públicos diferentes ("Judô" 6-14 anos vs. "Judô de Alto
+Rendimento" 14-17 anos). "Sensível" é do Percurso trabalhado num
+Encontro específico, não da Oficina inteira (uma Oficina pode não ter
+nada sensível na maior parte do tempo e, pontualmente, um Encontro
+trabalhar um Percurso que é). "Tema"/"eixo" no nível do tipo ficou
+redundante depois que Eixo (Fase 5) e Percurso (Fase 6) já classificam
+o conteúdo. Resultado: **`ActivityType` não ganha nenhum campo novo** —
+decisão 1 (versionamento) fica sem objeto, porque não há campo
+versionável sendo adicionado.
 
 ### 3.2 Bloqueio de faixa etária: o campo existe, a validação não
 
@@ -273,20 +306,21 @@ serviço, ver 3.3), só a severidade muda: sala/facilitador rejeita com
 400; pessoa só retorna um aviso informativo junto da resposta de
 sucesso.
 
-### 3.7 Avaliação por Percurso precisa de granularidade própria
+### 3.7 Avaliação por Percurso reaproveita `qualityScore` (decisão 2026-12-01: 1:1)
 
 A versão anterior deste plano (Fase 5 antiga) assumia reaproveitar
 `MeetingAttendance.qualityScore` como a avaliação de desenvolvimento no
 Percurso, contando com `Meeting.percursoId` (1:1). As jornadas (J4-03/
-D-03) assumem **Encontro↔Percurso N:N** — um Encontro pode trabalhar
-mais de um Percurso ao mesmo tempo. Isso invalida o atalho: um único
-`qualityScore` por `MeetingAttendance` (pessoa × Encontro) não dá conta
-de "como foi o avanço da pessoa em **cada** Percurso daquele Encontro"
-quando há mais de um. **Correção:** uma tabela própria de avaliação,
-granularidade pessoa × Encontro × Percurso (ex.: `AttendancePercursoEvaluation`,
-FK pra `MeetingAttendance` + `Percurso`, com algo equivalente a
-`qualityScore`/`qualityNotes`). A escala exata da nota fica em aberto
-(decisão nova, ver seção 4, D-08 das jornadas). Ver Fase 7.
+D-03) chegaram a assumir **Encontro↔Percurso N:N**, o que forçaria uma
+tabela nova (pessoa × Encontro × Percurso). **O usuário confirmou 1:1**
+(2026-12-01): na prática da instituição, um Percurso é trabalhado por
+**vários Encontros em sequência** (introdução, avanço, conclusão) —
+nunca o inverso, um Encontro com mais de um Percurso ao mesmo tempo.
+Isso reabilita o atalho original: `Meeting.percursoId` (FK opcional,
+restrita aos Percursos vinculados à Oficina do Encontro) e 1 único
+`qualityScore`/`qualityNotes` por `MeetingAttendance` (pessoa × Encontro)
+já bastam — sem tabela nova dedicada. A escala exata da nota continua em
+aberto (decisão nova, ver seção 4, D-08 das jornadas). Ver Fase 7.
 
 ### 3.8 Encontro é excluído de verdade hoje — contradiz a regra de não apagar histórico
 
@@ -312,9 +346,9 @@ quem vê o quê, se precisa de e-mail ou só de tela).
 
 ## 4. Decisões pendentes de confirmação
 
-1. **Oficina-modelo precisa de versionamento?** — ver 3.1. Se não,
-   "congelar cópia no momento da criação" é mais barato. *As jornadas
-   (D-07) já assumem que não, até confirmação.*
+1. ~~Oficina-modelo precisa de versionamento?~~ **Sem objeto desde
+   2026-11-30** — ver 3.1: nenhum campo novo entra em `ActivityType`,
+   então não há nada pra versionar.
 2. **Acesso após aniversário saindo da faixa etária:** bloquear
    automaticamente ou manter acesso até a equipe decidir? **Recomendo
    manter o acesso ativo até a equipe decidir** — o projeto já tem o
@@ -325,10 +359,11 @@ quem vê o quê, se precisa de e-mail ou só de tela).
    plano desde a versão anterior. Não é mais uma decisão em aberto, só
    registrado aqui pra lembrar que é diferente do caso de sala/
    facilitador (decisão 10 abaixo).
-4. **Encontro↔Percurso é 1:1 ou N:N?** As jornadas (D-03) já assumem
-   **N:N** "até confirmação". Isso muda o modelo de avaliação (3.7) —
-   vale confirmar antes de desenhar schema, porque reverter depois de
-   implementado é caro (mexeria em dado já registrado).
+4. ~~Encontro↔Percurso é 1:1 ou N:N?~~ **Decidido 2026-12-01: 1:1.**
+   As jornadas (D-03) assumiam N:N; o usuário confirmou que na prática
+   um Percurso é trabalhado por vários Encontros em sequência
+   (introdução/avanço/conclusão), nunca um Encontro com mais de um
+   Percurso. Reabilita `qualityScore` pra avaliação (3.7, Fase 7).
 5. ~~Rename de rótulo "Atividade"→"Oficina"~~ **Feito — Fase 0
    concluída em 2026-11-25.**
 6. **Etapa e Meta (`Goal`) são conceitos realmente distintos** no uso
@@ -456,14 +491,24 @@ Evidência completa em `PLAN.md`.
   presença salva — nenhum dos dois precisou de trabalho novo. Evidência
   completa em `PLAN.md`.
 
-### Fase 4 — Oficina-modelo (`ActivityType` cresce)
+### Fase 4 — Faixa etária da Oficina (redefinida em 2026-11-30) — `[x]` concluída (2026-11-30)
 
-- Schema: adicionar `theme`/`axis`/`ageMin`/`ageMax`/`sensitive` em
-  `ActivityType`. Aditivo, sem quebra.
-- Backend/Frontend: DTOs e formulário de tipo de Oficina ganham os
-  campos novos; a Oficina pode herdar/exibir os valores do tipo
-  escolhido como sugestão (cópia congelada, decisão 1).
-- **Esforço:** baixo. **Risco:** baixo. **Depende de:** decisão 1.
+- **Redefinida pela decisão do usuário em 3.1** — não toca
+  `ActivityType`; o campo pertence à Oficina, porque o mesmo tipo pode
+  ser oferecido a públicos diferentes (exemplo do Judô, 3.1).
+- Schema: adicionar `ageMin`/`ageMax` (opcionais) em `Activity`.
+  Aditivo, sem quebra.
+- Backend: bloqueio na participação — mesmo padrão de
+  `assertPersonFitsAgeRange` (Fase 9), comparando `Person.birthDate`
+  com `Activity.ageMin`/`ageMax` ao criar
+  `ProjectActionPeopleParticipation`/`ProjectEnrollment` com
+  `participationKind: PARTICIPANT`. **Decisão do usuário: deve
+  bloquear (400), não só avisar.**
+- Frontend: campos de faixa etária no formulário da Oficina.
+- **Esforço:** baixo. **Risco:** médio — mesmo cuidado da Fase 9, rodar
+  relatório de violações contra dado existente antes de ativar o
+  bloqueio. **Depende de:** nada (decisão 1 ficou sem objeto — não há
+  mais campo de catálogo sendo adicionado, ver 3.1).
 
 ### Fase 5 — Eixo (catálogo) — `[x]` concluída (2026-11-29)
 
@@ -494,32 +539,37 @@ Evidência completa em `PLAN.md`.
   registrado em `docs/backlog.md` como melhoria sistêmica (não é só
   deste módulo). Evidência completa em `PLAN.md`.
 
-### Fase 6 — Percurso (núcleo)
+### Fase 6 — Percurso (núcleo) — redefinida em 2026-12-01 (Encontro↔Percurso 1:1) — `[x]` concluída (2026-12-01)
 
 - Schema: novo model `Percurso` — tenant-wide, `eixoId` obrigatório
-  (3.5), `nome`, `descricao`. Join `OficinaPercurso` (N:N, Oficina
-  indica quais Percursos trabalha — J1-06). Join `MeetingPercurso`
-  (N:N, Encontro escolhe quais Percursos daquela Oficina está
-  trabalhando — J4-03/decisão 4), restrito aos Percursos já vinculados
-  à Oficina do Encontro.
+  (3.5), `nome`, `descricao`, **`sensitive` (flag booleana, decisão
+  2026-11-30 — ver 3.1)**. Join `OficinaPercurso` (N:N, Oficina
+  indica quais Percursos pode trabalhar — J1-06). **`Meeting.percursoId`**
+  (FK opcional, **1:1** — decisão do usuário 2026-12-01, não é mais join
+  N:N: um Percurso é trabalhado por vários Encontros em sequência, nunca
+  o inverso), restrito aos Percursos já vinculados à Oficina do Encontro.
 - Frontend: módulo `percursos` (catálogo, lista + form, com seletor de
-  Eixo); seção "Percursos" no form de Oficina; seletor multi de
-  Percursos no form de Encontro (filtrado pelos da Oficina).
+  Eixo); seção "Percursos" no form de Oficina; seletor único (não mais
+  multi-select) de Percurso no form de Encontro (filtrado pelos da
+  Oficina).
 - **Esforço:** médio. **Risco:** baixo — módulo novo, não altera
-  comportamento existente. **Depende de:** Fase 5, decisão 4.
+  comportamento existente. **Depende de:** Fase 5.
 
-### Fase 7 — Avaliação por Percurso
+### Fase 7 — Avaliação por Percurso — redefinida em 2026-12-01 (reaproveita `qualityScore`)
 
-- Schema: nova tabela (ex.: `AttendancePercursoEvaluation`), FK pra
-  `MeetingAttendance` + `Percurso`, com nota/observação — granularidade
-  pessoa × Encontro × Percurso (3.7). Escala exata depende da decisão
-  11 (D-08).
+- Schema: **sem tabela nova** (decisão 2026-12-01 - ver 3.7) — com
+  Encontro↔Percurso 1:1, `MeetingAttendance.qualityScore`/`qualityNotes`
+  (já existentes) já representam a avaliação da pessoa naquele Percurso.
+  Escala exata depende da decisão 11 (D-08).
 - Backend: ao registrar presença (Fase 3) ou depois, o facilitador
-  avalia cada Percurso daquele Encontro pra cada pessoa presente.
-- Frontend: tela de avaliação na aba Participantes do Encontro, 1
-  campo por Percurso vinculado ao Encontro daquela pessoa.
-- **Esforço:** médio. **Risco:** baixo (módulo novo, aditivo).
-  **Depende de:** Fase 6, decisão 11.
+  avalia a pessoa no Percurso daquele Encontro usando os campos já
+  existentes de `MeetingAttendance`.
+- Frontend: reaproveita a aba Participantes do Encontro (Fase 3) - os
+  campos de nota/observação que saíram dali por decisão do usuário
+  (ver evidência da Fase 3 no `PLAN.md`) voltam a aparecer ali, agora
+  rotulados como avaliação do Percurso.
+- **Esforço:** baixo (não é mais tabela nova, só exibir campos que já
+  existem). **Risco:** baixo. **Depende de:** Fase 6, decisão 11.
 
 ### Fase 8 — Etapa — `[x]` concluída (2026-11-29)
 
@@ -669,7 +719,7 @@ Evidência completa em `PLAN.md`.
   conclusão de Nível/Trilha) — sem infraestrutura de eventos nova.
 - **Esforço:** baixo (depois da Fase 14 pronta). **Risco:** baixo.
 
-### Fase 16 — Pendências (fila da equipe técnica) e notificação à Assistente Social
+### Fase 16 — Pendências (fila da equipe técnica) e notificação à Assistente Social — `[x]` concluída (2026-11-29)
 
 - Módulo novo e genérico: `Pendencia` (tenant, tipo, referência
   polimórfica leve, status, atribuída a um `User`, criada a partir de
@@ -683,6 +733,23 @@ Evidência completa em `PLAN.md`.
   marcado para atenção social).
 - **Esforço:** médio. **Risco:** baixo — módulo isolado, não altera
   nada existente.
+- **Implementação:** confirmado com o usuário que `ConflitoHorarioDetectado`
+  fica de fora por ora (depende da Fase 11, não implementada - sem
+  produtor de evento real hoje). Os outros 2 gatilhos têm produtor de
+  verdade: `ParticipanteFaixaVencida` via varredura manual (decisão do
+  usuário - sem cron, botão "Verificar faixa etária" na lista de
+  Pendências, reaproveitando `calculateAge` da Fase 9) e
+  `OcorrenciaRequerAtencaoSocial` via campo novo `requiresSocialAttention`
+  em `Occurrence` **e** `Case` (J6-01 fala dos dois). `createFromTrigger`
+  é idempotente (nunca duplica pendência aberta pra mesma
+  entidade+tipo), confirmado em teste manual rodando a varredura duas
+  vezes e marcando a mesma Ocorrência duas vezes. Sem papel "Assistente
+  Social" pronto no catálogo (o sistema já permite criar papéis
+  customizados) - `assignedToUserId` é opcional, atribuível a qualquer
+  usuário do tenant via endpoint próprio (`GET /pendencias/assignable-users`,
+  não exige `users.read`, só `pendencias.read`). Frontend: módulo novo
+  `pendencias` (lista + detail, sem criação manual - nasce sempre de
+  gatilho), no padrão canônico. Evidência completa em `PLAN.md`.
 
 ### Fase 17 — Acompanhamento e relatórios gerenciais (Jornada 7)
 
@@ -745,7 +812,7 @@ Evidência completa em `PLAN.md`.
    ponto da fila** — é isolada e corrige um risco de dado já presente
    hoje, não um risco introduzido por este plano.
 3. **A estrutura nova segue a ordem de dependência real:**
-   Oficina-modelo (4) → Eixo (5) → Percurso (6) → Avaliação por
+   Faixa etária da Oficina (4) → Eixo (5) → Percurso (6) → Avaliação por
    Percurso (7) → Etapa (8) e faixa etária (9) em paralelo (sem
    dependência forte) → Sala/conflitos (10) → Séries (11) → Relatório
    do Encontro (13, depende da 7) → Trilha (14) → Conquistas (15) →
@@ -765,13 +832,16 @@ primeiro":
    `delete` por um `update` condicional; lógica já mapeada (3.8).
 3. **Fase 3** — presença por checkbox. Isolada.
 4. **Fase 5** — Eixo. Catálogo simples, sem tocar em nada existente.
-5. **Fase 4** — Oficina-modelo ganha campos. Só depende da decisão 1.
+5. **Fase 4** — Oficina ganha faixa etária (`ageMin`/`ageMax`
+   em `Activity`, não em `ActivityType` — redefinida em 2026-11-30).
+   Sem dependência de decisão.
 6. **Fase 8** — Etapa. Model novo pequeno.
 7. **Fase 16** — Pendências. Módulo isolado e genérico (a notificação
    à Assistente Social soma escopo, mas continua sem tocar código
    existente).
 8. **Fase 6** — Percurso. Mais trabalho que as anteriores, mas risco
-   baixo: catálogo novo + 2 joins N:N.
+   baixo: catálogo novo + 1 join N:N (Oficina↔Percurso) + 1 FK direta
+   (Encontro↔Percurso, 1:1). `[x]` concluída.
 9. **Fase 9** — faixa etária. Esforço baixo, mas sobe de risco por
    causa do dado de seed/produção que pode já violar a regra.
 10. **Fase 1** — padrão único de Equipe. Esforço médio, mas tem teste

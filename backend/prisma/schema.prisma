@@ -372,6 +372,8 @@ model Tenant {
   eixos                              Eixo[]
   etapas                             Etapa[]
   pendencias                         Pendencia[]
+  percursos                          Percurso[]
+  oficinaPercursos                   OficinaPercurso[]
 
   @@index([status])
 }
@@ -1579,10 +1581,9 @@ model ActivityType {
 }
 
 /// Fase 5 (plano Oficinas/Percursos): catalogo de Eixos, mesmo padrao de
-/// ActivityType. Sera referenciado por Percurso.eixoId na Fase 6 - quando
-/// essa FK existir, o delete aqui precisa ganhar a mesma checagem de uso
-/// que ActivityType.delete ja tem (bloquear exclusao se houver Percurso
-/// vinculado), hoje nao ha nada pra checar.
+/// ActivityType. Referenciado por Percurso.eixoId (Fase 6) - delete aqui
+/// bloqueia se houver Percurso vinculado (mesma checagem de uso que
+/// ActivityType.delete ja tem).
 model Eixo {
   id          String   @id @default(uuid()) @db.Char(36)
   tenantId    String   @db.Char(36)
@@ -1592,12 +1593,66 @@ model Eixo {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id])
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  percursos Percurso[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
   @@index([name])
   @@index([isActive])
+}
+
+/// Fase 6 (plano Oficinas/Percursos): catalogo de Percursos - temas/
+/// trilhas de conteudo que um Encontro trabalha. Pertence a 1 Eixo
+/// (3.5). `sensitive` decide se o conteudo exige cuidado extra (decisao
+/// 2026-11-30: fica aqui, nao na Oficina nem no ActivityType - a mesma
+/// Oficina pode ter a maior parte do tempo sem nada sensivel e, num
+/// Encontro pontual, trabalhar um Percurso que e). Encontro->Percurso e
+/// 1:1 (decisao 2026-11-30: um Percurso e trabalhado por varios
+/// Encontros em sequencia - introducao/avanco/conclusao -, nunca o
+/// inverso), ver Meeting.percursoId.
+model Percurso {
+  id          String   @id @default(uuid()) @db.Char(36)
+  tenantId    String   @db.Char(36)
+  eixoId      String   @db.Char(36)
+  name        String
+  description String?  @db.Text
+  sensitive   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id])
+  eixo       Eixo              @relation(fields: [eixoId], references: [id])
+  activities OficinaPercurso[]
+  meetings   Meeting[]
+
+  @@unique([tenantId, eixoId, name])
+  @@index([tenantId])
+  @@index([eixoId])
+  @@index([name])
+  @@index([isActive])
+}
+
+/// Fase 6 (plano Oficinas/Percursos): join N:N Oficina<->Percurso - quais
+/// Percursos a Oficina pode trabalhar (J1-06). Sem participationKind
+/// (nao se aplica aqui, diferente de ActivityPeopleGroup) - join simples,
+/// sem fan-out de pessoas.
+model OficinaPercurso {
+  id         String   @id @default(uuid()) @db.Char(36)
+  tenantId   String   @db.Char(36)
+  actionId   String   @db.Char(36)
+  percursoId String   @db.Char(36)
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  action   Activity @relation(fields: [actionId], references: [id])
+  percurso Percurso @relation(fields: [percursoId], references: [id])
+
+  @@unique([tenantId, actionId, percursoId])
+  @@index([tenantId])
+  @@index([actionId])
+  @@index([percursoId])
 }
 
 model Activity {
@@ -1615,6 +1670,8 @@ model Activity {
   tags                String?      @db.Text
   internalNotes       String?      @db.Text
   completionPercent   Int?
+  ageMin              Int?
+  ageMax              Int?
   status              ActionStatus @default(PLANNED)
   plannedStartAt      DateTime?
   plannedEndAt        DateTime?
@@ -1637,6 +1694,7 @@ model Activity {
   peopleParticipations ProjectActionPeopleParticipation[]
   comments             ProjectActionComment[]
   attachments          ProjectActionAttachment[]
+  percursos            OficinaPercurso[]
 
   @@index([tenantId])
   @@index([projectId])
@@ -1728,11 +1786,17 @@ model Meeting {
   conclusionHtml    String?          @db.Text
   photoPaths        Json?
   recurrenceBatchId String?          @db.Char(36)
+  /// Fase 6 (plano Oficinas/Percursos, decisao 2026-12-01): 1:1, nao N:N -
+  /// um Percurso e trabalhado por varios Encontros em sequencia, nunca o
+  /// inverso. Restrito aos Percursos ja vinculados a Oficina do Encontro
+  /// (ensurePercursoBelongsToAction).
+  percursoId        String?          @db.Char(36)
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
   tenant           Tenant                        @relation(fields: [tenantId], references: [id])
   action           Activity                      @relation(fields: [actionId], references: [id])
+  percurso         Percurso?                     @relation(fields: [percursoId], references: [id])
   attendances      MeetingAttendance[]
   teamPeopleGroups ActionOccurrenceTeamGroup[]
   peopleGroups     ActionOccurrencePeopleGroup[]
@@ -1742,6 +1806,7 @@ model Meeting {
   @@index([tenantId, actionId])
   @@index([tenantId, scheduledDate])
   @@index([recurrenceBatchId])
+  @@index([percursoId])
   @@map("ActionOccurrence")
 }
 
