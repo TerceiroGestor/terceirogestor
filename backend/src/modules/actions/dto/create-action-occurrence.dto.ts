@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsOptional,
@@ -69,6 +70,11 @@ export class CreateActionOccurrenceDto {
   @IsOptional()
   @IsUUID('4')
   salaId?: string | null;
+
+  /// Fase 11 (sub-entrega 2, J2-06): Encontro avulso fora de serie.
+  @IsOptional()
+  @IsBoolean()
+  isExtraordinary?: boolean;
 
   @IsOptional()
   @IsString()
@@ -201,4 +207,32 @@ export class BulkCreateActionOccurrencesDto {
   @IsArray()
   @IsString({ each: true })
   excludedDates?: string[];
+}
+
+/**
+ * Fase 11 (sub-entrega 2, J2-03): prevê o impacto de mudar horario/
+ * sala dos Encontros futuros de uma serie - mantem a scheduledDate de
+ * cada um, so troca a hora (e opcionalmente a Sala). Mesmo par
+ * preview/confirmar da sub-entrega 1, so que pra Encontros que ja
+ * existem em vez de datas novas.
+ */
+export class PreviewActionOccurrenceBatchUpdateDto {
+  @IsOptional()
+  @IsString()
+  fromDate?: string;
+
+  @Matches(TIME_OF_DAY_PATTERN, {
+    message: 'startTime deve estar no formato HH:mm',
+  })
+  startTime!: string;
+
+  @IsOptional()
+  @Matches(TIME_OF_DAY_PATTERN, {
+    message: 'endTime deve estar no formato HH:mm',
+  })
+  endTime?: string | null;
+
+  @IsOptional()
+  @IsUUID('4')
+  salaId?: string | null;
 }

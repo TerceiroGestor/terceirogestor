@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -23,6 +24,8 @@ import type { ApiSala } from "@/modules/salas/api";
 import { OCCURRENCE_STATUS_OPTIONS } from "@/modules/actions/shared/domain/actions.constants";
 import { MeetingParticipantsSection } from "@/modules/actions/features/meetings/ui/meeting-participants-section";
 import { MeetingResponsiblesSection } from "@/modules/actions/features/manage/ui/meeting-responsibles-section";
+import { MeetingSeriesSection } from "@/modules/actions/features/meetings/ui/meeting-series-section";
+import { MeetingReportSection } from "@/modules/actions/features/meetings/ui/meeting-report-section";
 import { MultiSelectBadges } from "@/web-client/ui/MultiSelectBadges";
 import { DetailSectionField } from "@/web-client/detail/DetailFormSection";
 import type { DetailLayoutConfig } from "@/web-client/registry/types";
@@ -50,6 +53,7 @@ export type MeetingDetailDraft = {
   peopleGroupIds: string[];
   percursoId: string;
   salaId: string;
+  isExtraordinary: boolean;
   notes: string;
   planHtml: string;
   executedHtml: string;
@@ -81,6 +85,8 @@ export type MeetingDetailLayoutContext = {
   onDeletePhoto: (path: string) => void;
   onParticipantsCountChange: (count: number) => void;
   onResponsiblesCountChange: (count: number) => void;
+  reloadMeeting: () => void;
+  onSalaCreated: (sala: ApiSala) => void;
 };
 
 function MeetingDetailMain({
@@ -260,6 +266,24 @@ function MeetingDetailMain({
       </div>
 
       <div className="mt-6">
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={draft.isExtraordinary}
+            onCheckedChange={(checked) => {
+              const nextValue = checked === true;
+              setDraft((previous) => ({ ...previous, isExtraordinary: nextValue }));
+              onCommitField("isExtraordinary", nextValue);
+            }}
+            disabled={readOnly}
+          />
+          Encontro extraordinário
+        </label>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Avulso, fora de série - ex. uma palestra que surgiu de repente.
+        </p>
+      </div>
+
+      <div className="mt-6">
         <DetailSectionField label="Notas">
           <Textarea
             value={draft.notes}
@@ -429,6 +453,44 @@ export const meetingDetailLayout: DetailLayoutConfig<MeetingDetailLayoutContext>
           />
         ) : null,
       emptyLabel: "Salve o encontro para registrar responsáveis.",
+    },
+    {
+      key: "series",
+      label: "Série",
+      visible: ({ mode, meeting }) => mode === "edit" && Boolean(meeting?.recurrenceBatchId),
+      content: ({
+        token,
+        projectId,
+        actionId,
+        meeting,
+        readOnly,
+        salas,
+        reloadMeeting,
+        onSalaCreated,
+      }) =>
+        meeting ? (
+          <MeetingSeriesSection
+            token={token}
+            projectId={projectId}
+            actionId={actionId}
+            meeting={meeting}
+            readOnly={readOnly}
+            salas={salas}
+            onSalaCreated={onSalaCreated}
+            onReload={reloadMeeting}
+          />
+        ) : null,
+      emptyLabel: "Este Encontro não faz parte de uma série.",
+    },
+    {
+      key: "report",
+      label: "Relatório",
+      visible: ({ mode }) => mode === "edit",
+      content: ({ token, projectId, actionId, meeting }) =>
+        meeting ? (
+          <MeetingReportSection token={token} projectId={projectId} actionId={actionId} meeting={meeting} />
+        ) : null,
+      emptyLabel: "Salve o encontro para ver o relatório.",
     },
   ],
 };

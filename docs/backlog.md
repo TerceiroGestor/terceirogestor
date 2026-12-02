@@ -1146,3 +1146,44 @@ limpar linhas históricas de Encontros criados antes desta mudança.
 dependa dessa tabela (ex.: nenhum relatório/export a referencia) -
 dropar via migration "contrair" (2 deploys: parar de escrever primeiro
 - já feito -, depois remover a tabela).
+
+## Troca de facilitador em lote e mover série pra outro dia da semana (escopo recusado na Fase 11, sub-entrega 2, 2026-12-02)
+
+Decisão ao planejar "editar série" (J2-03): a edição em lote cobre só
+horário (início/término) e Sala de cada Encontro, dentro do próprio dia
+já definido - não cobre (1) trocar facilitador em N Encontros de uma vez
+(é uma operação M:N diferente - várias `MeetingTeamParticipation` por
+Encontro, decisão de "substituir" vs. "adicionar mais um" - e não é o
+verbo principal da jornada J2-03) nem (2) mover a série inteira pra
+outro(s) dia(s) da semana (regenerar datas, não só a hora - pra isso já
+existe "cancelar + recriar", J2-05). **Gatilho:** se o usuário pedir
+qualquer um dos dois depois de usar "Editar série" e sentir falta.
+
+## `ACTION_MANAGE_TEXT.report`/`action-report.constants.ts` são código órfão, sem nenhuma tela ligada (achado na Fase 13, 2026-12-02)
+
+Ao planejar o relatório do Encontro (J5-04), a referência do próprio
+plano ("mesmo princípio já usado no relatório da Oficina") se mostrou
+desatualizada: confirmado em código que não existe hoje nenhuma
+aba/rota/endpoint de "Relatório" funcionando no nível da Oficina -
+`ACTION_MANAGE_TEXT.report` (`action-manage.constants.ts`) e todo o
+arquivo `action-report.constants.ts` (`ACTION_REPORT_TEXT`) não são
+importados por nenhum componente. Sobraram de uma versão anterior da
+tela de Oficina (commit `3376cac`, "FASE 3 — OPERAÇÃO DIÁRIA", 2026-02-17),
+antes da reescrita pro padrão atual de `tabTemplates`/engine. Não
+apagado nesta rodada (fora do escopo da Fase 13, que é sobre o
+Encontro, não a Oficina). **Gatilho:** se a Oficina também ganhar uma
+aba "Relatório" (mesmo padrão agora criado pro Encontro na Fase 13) -
+nesse caso os textos podem servir de referência antes de apagar; ou,
+se ninguém pedir isso, apagar os dois na próxima limpeza de código
+morto do frontend.
+
+## Enviar relatório do Encontro ao Coordenador Pedagógico (escopo recusado na Fase 13, 2026-12-02)
+
+J5-04 menciona "pode ser enviado ao Coordenador Pedagógico na
+conclusão" - sem decisão nem gatilho definido pra isso (diferente da
+Fase 16/Pendências, que é genérica mas não tem nenhum gatilho hoje
+amarrado a relatório de Encontro). Fase 13 entregou só a
+visualização/preenchimento do relatório (aba "Relatório" no Detail do
+Encontro, com Imprimir). **Gatilho:** se o usuário pedir - a
+implementação natural é um botão "Enviar ao Coordenador" que cria uma
+`Pendencia` (Fase 16) vinculada ao Encontro.

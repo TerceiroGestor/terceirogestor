@@ -1820,6 +1820,10 @@ model Meeting {
   /// de horario na mesma Sala e checado em actions.service.ts, bloqueia
   /// a gravacao (3.6, decisao 10).
   salaId            String?          @db.Char(36)
+  /// Fase 11 (sub-entrega 2, J2-06): Encontro avulso, fora de serie
+  /// (ex. uma palestra que surgiu de repente) - so marcado no create/
+  /// update singular, nao faz sentido numa leva gerada em lote.
+  isExtraordinary   Boolean          @default(false)
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 

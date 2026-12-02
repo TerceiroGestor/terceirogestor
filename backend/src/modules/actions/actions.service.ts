@@ -45,6 +45,7 @@ import { CreateActionPeopleGroupDto } from './dto/create-action-people-group.dto
 import {
   BulkCreateActionOccurrencesDto,
   CreateActionOccurrenceDto,
+  PreviewActionOccurrenceBatchUpdateDto,
   PreviewActionOccurrencesDto,
 } from './dto/create-action-occurrence.dto';
 import { ListActionOccurrencesQueryDto } from './dto/list-action-occurrences-query.dto';
@@ -826,6 +827,11 @@ export class ActionsService {
     salaId?: string | null;
     facilitadorPersonIds?: string[];
     warningPersonIds?: string[];
+    /// Fase 11 (sub-entrega 2): ids dos proprios Encontros sendo
+    /// editados (nao datas novas) - excluidos das 3 queries de
+    /// candidato pra um Encontro nao "conflitar com ele mesmo" (mesma
+    /// sala/horario atual, antes da mudanca proposta).
+    excludeMeetingIds?: string[];
   }): Promise<{
     blockedDates: Map<string, string>;
     warningsByDate: Map<string, string[]>;
@@ -851,6 +857,9 @@ export class ActionsService {
     }
     const rangeStart = params.dates[0];
     const rangeEnd = params.dates[params.dates.length - 1];
+    const excludeFilter = params.excludeMeetingIds?.length
+      ? { id: { notIn: params.excludeMeetingIds } }
+      : {};
 
     let salaCandidates: ScheduleConflictCandidate[] = [];
     if (params.salaId) {
@@ -860,6 +869,7 @@ export class ActionsService {
           salaId: params.salaId,
           scheduledDate: { gte: rangeStart, lte: rangeEnd },
           status: { not: 'CANCELED' },
+          ...excludeFilter,
         },
         select: {
           title: true,
@@ -887,6 +897,7 @@ export class ActionsService {
             meeting: {
               scheduledDate: { gte: rangeStart, lte: rangeEnd },
               status: { not: 'CANCELED' },
+              ...excludeFilter,
             },
           },
           select: {
@@ -921,6 +932,7 @@ export class ActionsService {
               scheduledDate: { gte: rangeStart, lte: rangeEnd },
               status: { not: 'CANCELED' },
               action: { projectId: { not: params.projectId } },
+              ...excludeFilter,
             },
           },
           select: {
@@ -2246,6 +2258,7 @@ export class ActionsService {
         endTime,
         percursoId: dto.percursoId ?? null,
         salaId: dto.salaId ?? null,
+        isExtraordinary: dto.isExtraordinary ?? false,
         notes: dto.notes?.trim() ? dto.notes.trim() : null,
         planHtml: normalizeHtml(dto.planHtml) ?? null,
         executedHtml: normalizeHtml(dto.executedHtml) ?? null,
@@ -2762,6 +2775,9 @@ export class ActionsService {
           ? { percursoId: dto.percursoId ?? null }
           : {}),
         ...(dto.salaId !== undefined ? { salaId: dto.salaId ?? null } : {}),
+        ...(dto.isExtraordinary !== undefined
+          ? { isExtraordinary: dto.isExtraordinary }
+          : {}),
         status: dto.status ?? undefined,
         notes:
           dto.notes === undefined
@@ -2830,6 +2846,214 @@ export class ActionsService {
     return result ? { ...serializeMeeting(result), scheduleWarnings } : result;
   }
 
+  /// Fase 11 (sub-entrega 2): monta o `where` comum de recurrenceBatchId
+  /// (+ fromDate opcional) reaproveitado por preview/confirmar de
+  /// "editar serie" e pelo "cancelar a partir desta data" (status-only).
+  private buildMeetingBatchWhere(
+    tenantId: string,
+    actionId: string,
+    recurrenceBatchId: string,
+    fromDateInput?: string,
+  ): Prisma.MeetingWhereInput {
+    const fromDate = fromDateInput ? parseDateInput(fromDateInput) : null;
+    if (fromDateInput && !fromDate) {
+      throw new BadRequestException('Data inicial invalida');
+    }
+    return {
+      tenantId,
+      actionId,
+      recurrenceBatchId,
+      ...(fromDate ? { scheduledDate: { gte: fromDate } } : {}),
+    };
+  }
+
+  /// Fase 11 (sub-entrega 2, J2-03): separa os Encontros do batch em
+  /// elegiveis (SCHEDULED, sem registro - meetingHasRecords, Fase 12)
+  /// e inelegiveis (ja viram skippedMeetings aqui, com motivo). Datas
+  /// duplicadas entre elegiveis do MESMO batch tambem viram
+  /// skippedMeetings - sem essa checagem, excluir todos os ids do
+  /// batch da query de conflito (excludeMeetingIds) mascararia um
+  /// choque real entre 2 Encontros da mesma serie que, por edicao
+  /// manual anterior (updateActionOccurrence singular nao valida
+  /// colisao de data dentro do batch), acabaram na mesma scheduledDate.
+  private async resolveEligibleBatchMeetings(
+    tenantId: string,
+    where: Prisma.MeetingWhereInput,
+  ): Promise<{
+    eligible: Array<{ id: string; scheduledDate: Date }>;
+    skippedMeetings: Array<{ meetingId: string; date: string; reason: string }>;
+  }> {
+    const meetings = await this.prisma.meeting.findMany({
+      where,
+      select: {
+        id: true,
+        scheduledDate: true,
+        status: true,
+        notes: true,
+        planHtml: true,
+        executedHtml: true,
+        conclusionHtml: true,
+        photoPaths: true,
+      },
+    });
+    if (meetings.length === 0) {
+      return { eligible: [], skippedMeetings: [] };
+    }
+
+    const attendanceCounts = await this.prisma.meetingAttendance.groupBy({
+      by: ['occurrenceId'],
+      where: {
+        tenantId,
+        occurrenceId: { in: meetings.map((meeting) => meeting.id) },
+      },
+      _count: { _all: true },
+    });
+    const attendanceCountByMeetingId = new Map(
+      attendanceCounts.map((row) => [row.occurrenceId, row._count._all]),
+    );
+
+    const skippedMeetings: Array<{
+      meetingId: string;
+      date: string;
+      reason: string;
+    }> = [];
+    const candidates: Array<{ id: string; scheduledDate: Date }> = [];
+    for (const meeting of meetings) {
+      const dateLabel = toDateOnlyString(meeting.scheduledDate);
+      if (meeting.status !== 'SCHEDULED') {
+        skippedMeetings.push({
+          meetingId: meeting.id,
+          date: dateLabel,
+          reason: 'Encontro ja realizado ou cancelado.',
+        });
+        continue;
+      }
+      const attendanceCount = attendanceCountByMeetingId.get(meeting.id) ?? 0;
+      if (meetingHasRecords(meeting, attendanceCount)) {
+        skippedMeetings.push({
+          meetingId: meeting.id,
+          date: dateLabel,
+          reason:
+            'Encontro ja tem registro (presenca, planejamento ou relato).',
+        });
+        continue;
+      }
+      candidates.push({ id: meeting.id, scheduledDate: meeting.scheduledDate });
+    }
+
+    const dateCounts = new Map<string, number>();
+    for (const candidate of candidates) {
+      const key = toDateOnlyString(candidate.scheduledDate);
+      dateCounts.set(key, (dateCounts.get(key) ?? 0) + 1);
+    }
+    const eligible: Array<{ id: string; scheduledDate: Date }> = [];
+    for (const candidate of candidates) {
+      const key = toDateOnlyString(candidate.scheduledDate);
+      if ((dateCounts.get(key) ?? 0) > 1) {
+        skippedMeetings.push({
+          meetingId: candidate.id,
+          date: key,
+          reason:
+            'Conflita com outro Encontro desta mesma serie na mesma data.',
+        });
+        continue;
+      }
+      eligible.push(candidate);
+    }
+
+    return { eligible, skippedMeetings };
+  }
+
+  /// Fase 11 (sub-entrega 2): facilitador/pessoa pra checar conflito
+  /// numa serie ja existente - aproximacao "safe-biased" (uniao de
+  /// todo mundo que participa de algum Encontro elegivel do batch,
+  /// aplicada a todos eles), ja que trocar facilitador por Encontro em
+  /// lote esta fora de escopo nesta rodada.
+  private async resolveBatchTeamPersonIds(
+    tenantId: string,
+    meetingIds: string[],
+  ): Promise<{ facilitadorPersonIds: string[]; warningPersonIds: string[] }> {
+    if (meetingIds.length === 0) {
+      return { facilitadorPersonIds: [], warningPersonIds: [] };
+    }
+    const participations = await this.prisma.meetingTeamParticipation.findMany({
+      where: { tenantId, meetingId: { in: meetingIds } },
+      select: { personId: true, role: true },
+    });
+    return {
+      facilitadorPersonIds: Array.from(
+        new Set(
+          participations
+            .filter((row) => row.role === 'FACILITADOR')
+            .map((row) => row.personId),
+        ),
+      ),
+      warningPersonIds: Array.from(
+        new Set(participations.map((row) => row.personId)),
+      ),
+    };
+  }
+
+  async previewActionOccurrenceBatchUpdate(
+    user: JwtUser,
+    projectId: string,
+    actionId: string,
+    recurrenceBatchId: string,
+    dto: PreviewActionOccurrenceBatchUpdateDto,
+  ) {
+    await this.ensureProjectExists(user.tenantId, projectId);
+    await this.ensureProjectActionExists(user, projectId, actionId);
+
+    if (dto.salaId) {
+      await this.ensureSalaExists(user.tenantId, dto.salaId);
+    }
+
+    const where = this.buildMeetingBatchWhere(
+      user.tenantId,
+      actionId,
+      recurrenceBatchId,
+      dto.fromDate,
+    );
+    const existing = await this.prisma.meeting.count({ where });
+    if (existing === 0) {
+      throw new NotFoundException('Leva de encontros nao encontrada');
+    }
+
+    const { eligible, skippedMeetings } =
+      await this.resolveEligibleBatchMeetings(user.tenantId, where);
+    if (eligible.length === 0) {
+      return { changed: [], skippedMeetings };
+    }
+
+    const eligibleIds = eligible.map((meeting) => meeting.id);
+    const { facilitadorPersonIds, warningPersonIds } =
+      await this.resolveBatchTeamPersonIds(user.tenantId, eligibleIds);
+    const { blockedDates, warningsByDate } =
+      await this.checkBulkMeetingScheduleConflicts({
+        tenantId: user.tenantId,
+        projectId,
+        dates: eligible.map((meeting) => meeting.scheduledDate),
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        salaId: dto.salaId,
+        facilitadorPersonIds,
+        warningPersonIds,
+        excludeMeetingIds: eligibleIds,
+      });
+
+    const changed = eligible.map((meeting) => {
+      const key = toDateOnlyString(meeting.scheduledDate);
+      return {
+        meetingId: meeting.id,
+        date: key,
+        blocked: blockedDates.get(key) ?? null,
+        warnings: warningsByDate.get(key) ?? [],
+      };
+    });
+
+    return { changed, skippedMeetings };
+  }
+
   async updateActionOccurrenceBatch(
     user: JwtUser,
     projectId: string,
@@ -2840,17 +3064,42 @@ export class ActionsService {
     await this.ensureProjectExists(user.tenantId, projectId);
     await this.ensureProjectActionExists(user, projectId, actionId);
 
-    const fromDate = dto.fromDate ? parseDateInput(dto.fromDate) : null;
-    if (dto.fromDate && !fromDate) {
-      throw new BadRequestException('Data inicial invalida');
+    if (dto.status !== undefined && dto.startTime !== undefined) {
+      throw new BadRequestException(
+        'Informe status ou horario/sala, nao os dois na mesma chamada',
+      );
+    }
+    if (dto.status === undefined && dto.startTime === undefined) {
+      throw new BadRequestException('Informe status ou horario/sala');
     }
 
-    const where: Prisma.MeetingWhereInput = {
-      tenantId: user.tenantId,
+    if (dto.status !== undefined) {
+      return this.applyStatusOnlyBatch(user, actionId, recurrenceBatchId, dto);
+    }
+    return this.applyScheduleBatch(
+      user,
+      projectId,
       actionId,
       recurrenceBatchId,
-      ...(fromDate ? { scheduledDate: { gte: fromDate } } : {}),
-    };
+      dto,
+    );
+  }
+
+  /// Caminho original (status em lote, ex. "Cancelar a partir desta
+  /// data") - comportamento idêntico a antes da Fase 11 sub-entrega 2,
+  /// extraído sem nenhuma mudança de logica.
+  private async applyStatusOnlyBatch(
+    user: JwtUser,
+    actionId: string,
+    recurrenceBatchId: string,
+    dto: UpdateActionOccurrenceBatchDto,
+  ) {
+    const where = this.buildMeetingBatchWhere(
+      user.tenantId,
+      actionId,
+      recurrenceBatchId,
+      dto.fromDate,
+    );
 
     const existing = await this.prisma.meeting.count({ where });
     if (existing === 0) {
@@ -2863,6 +3112,99 @@ export class ActionsService {
     });
 
     return { ok: true as const, updated: result.count };
+  }
+
+  /// Caminho novo (J2-03, "editar serie"): mesma elegibilidade/conflito
+  /// do preview, revalidados aqui (defensivo - o tempo entre prever e
+  /// confirmar pode ter mudado algo) antes de aplicar. Bloqueados/
+  /// inelegiveis sao pulados, nao abortam a leva (mesma filosofia da
+  /// sub-entrega 1 pro bulkCreateActionOccurrences).
+  private async applyScheduleBatch(
+    user: JwtUser,
+    projectId: string,
+    actionId: string,
+    recurrenceBatchId: string,
+    dto: UpdateActionOccurrenceBatchDto,
+  ) {
+    if (dto.salaId) {
+      await this.ensureSalaExists(user.tenantId, dto.salaId);
+    }
+
+    const where = this.buildMeetingBatchWhere(
+      user.tenantId,
+      actionId,
+      recurrenceBatchId,
+      dto.fromDate,
+    );
+    const existing = await this.prisma.meeting.count({ where });
+    if (existing === 0) {
+      throw new NotFoundException('Leva de encontros nao encontrada');
+    }
+
+    const { eligible, skippedMeetings } =
+      await this.resolveEligibleBatchMeetings(user.tenantId, where);
+    if (eligible.length === 0) {
+      return {
+        ok: true as const,
+        updated: 0,
+        skippedMeetings,
+        scheduleWarnings: [] as string[],
+      };
+    }
+
+    const eligibleIds = eligible.map((meeting) => meeting.id);
+    const { facilitadorPersonIds, warningPersonIds } =
+      await this.resolveBatchTeamPersonIds(user.tenantId, eligibleIds);
+    const { blockedDates, warningsByDate } =
+      await this.checkBulkMeetingScheduleConflicts({
+        tenantId: user.tenantId,
+        projectId,
+        dates: eligible.map((meeting) => meeting.scheduledDate),
+        startTime: dto.startTime!,
+        endTime: dto.endTime,
+        salaId: dto.salaId,
+        facilitadorPersonIds,
+        warningPersonIds,
+        excludeMeetingIds: eligibleIds,
+      });
+
+    const allSkipped = [...skippedMeetings];
+    const toUpdate: Array<{ id: string; scheduledDate: Date }> = [];
+    for (const meeting of eligible) {
+      const key = toDateOnlyString(meeting.scheduledDate);
+      const blockedReason = blockedDates.get(key);
+      if (blockedReason) {
+        allSkipped.push({
+          meetingId: meeting.id,
+          date: key,
+          reason: blockedReason,
+        });
+        continue;
+      }
+      toUpdate.push(meeting);
+    }
+
+    for (const meeting of toUpdate) {
+      await this.prisma.meeting.update({
+        where: { id: meeting.id },
+        data: {
+          startTime: combineDateAndTime(meeting.scheduledDate, dto.startTime!),
+          endTime: dto.endTime
+            ? combineDateAndTime(meeting.scheduledDate, dto.endTime)
+            : null,
+          ...(dto.salaId !== undefined ? { salaId: dto.salaId ?? null } : {}),
+        },
+      });
+    }
+
+    const scheduleWarnings = Array.from(warningsByDate.values()).flat();
+
+    return {
+      ok: true as const,
+      updated: toUpdate.length,
+      skippedMeetings: allSkipped,
+      scheduleWarnings,
+    };
   }
 
   async deleteActionOccurrence(

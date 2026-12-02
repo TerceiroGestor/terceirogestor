@@ -148,7 +148,14 @@ function buildOccurrenceColumns(): ColumnDef<ApiMeeting>[] {
       id: "status",
       header: "Status",
       accessorFn: (row) => row.status,
-      cell: ({ row }) => resolveOccurrenceStatusBadge(row.original.status),
+      cell: ({ row }) => (
+        <div className="flex items-center gap-1">
+          {resolveOccurrenceStatusBadge(row.original.status)}
+          {row.original.isExtraordinary ? (
+            <Badge variant="outline">Extraordinário</Badge>
+          ) : null}
+        </div>
+      ),
     },
     {
       id: "notes",
@@ -935,7 +942,12 @@ export function ActionOccurrencesSection({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-sm font-medium">{item.title}</span>
-                  {resolveOccurrenceStatusBadge(item.status)}
+                  <div className="flex items-center gap-1">
+                    {resolveOccurrenceStatusBadge(item.status)}
+                    {item.isExtraordinary ? (
+                      <Badge variant="outline">Extraordinário</Badge>
+                    ) : null}
+                  </div>
                 </div>
                 <span className="text-xs text-muted-foreground">
                   {formatTimeOnly(item.startTime)}

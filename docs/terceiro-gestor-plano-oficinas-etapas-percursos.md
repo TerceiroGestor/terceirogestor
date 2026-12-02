@@ -659,7 +659,7 @@ Evidência completa em `PLAN.md`.
   versão visual/calendário fica para depois — backlog com gatilho).
   Evidência completa em `PLAN.md`.
 
-### Fase 11 — Séries de Encontro: prévia com conflitos, alterar em lote, cancelar e recriar, extraordinário
+### Fase 11 — Séries de Encontro: prévia com conflitos, alterar em lote, cancelar e recriar, extraordinário — `[x]` concluída (2026-12-02)
 
 Dividida em sub-entregas (seção 6 deste plano já recomendava; usuário
 confirmou em 2026-12-02): "conflito na prévia primeiro, edição em lote
@@ -701,20 +701,32 @@ concluída (2026-12-02):**
     no Detail do Encontro desde a Fase 6/7).
   - Evidência completa em `PLAN.md`.
 
-**Sub-entrega 2 — ainda não iniciada:**
+**Sub-entrega 2 — editar série, cancelar+recriar, extraordinário — `[x]`
+concluída (2026-12-02):**
 
-- Backend: `updateActionOccurrenceBatch` (hoje só muda `status` em
-  lote) ganha a opção de mudar horário/sala/facilitador em lote pros
-  Encontros futuros de uma série (J2-03) — Encontros já realizados ou
-  com registro não são afetados. Fluxo de "cancelar o restante da
-  série + gerar nova série" (J2-05) encadeia o cancelamento (Fase 12)
-  com uma nova chamada de criação em lote. Novo campo `isExtraordinary`
-  em `Meeting` pra Encontros avulsos fora de série (J2-06).
-- Frontend: UI pra alteração em lote (J2-03); flag visual de
-  "extraordinário" na lista de Encontros.
-- **Esforço:** alto — mexe em agendamento já usado em produção.
-  **Risco:** médio-alto, maior cuidado de regressão. **Depende de:**
-  Fase 10, sub-entrega 1.
+- Backend: `updateActionOccurrenceBatch` (antes só mudava `status` em
+  lote) virou um dispatcher que também aceita mudar horário/sala em
+  lote pros Encontros elegíveis de uma série (J2-03) — Encontros já
+  realizados ou com registro (`meetingHasRecords`, Fase 12) ficam em
+  `skippedMeetings`, sem serem afetados; conflito de sala/facilitador/
+  pessoa é checado antes (novo `previewActionOccurrenceBatchUpdate`) e
+  os bloqueados também são pulados na confirmação. Troca de
+  facilitador em lote **ficou fora de escopo** (decisão ao planejar) -
+  backlogada com gatilho "se o usuário pedir". "Cancelar o restante da
+  série + gerar nova série" (J2-05) implementado como **duas ações
+  separadas** (decisão ao planejar, menor risco que um wizard único):
+  botão "Cancelar a partir desta data" (reaproveita o `status` em lote
+  já existente, zero mudança de comportamento) + reabrir "Agendar
+  encontros" (sub-entrega 1) pra gerar a nova série. Novo campo
+  `isExtraordinary` em `Meeting` (migration aditiva) pra Encontros
+  avulsos fora de série (J2-06), só no create/update singular (não faz
+  sentido em criação em lote).
+- Frontend: nova aba "Série" no Detail do Encontro (visível só com
+  `recurrenceBatchId`) com os botões "Editar série a partir desta
+  data" (prévia com badges de conflito/aviso + lista de pulados) e
+  "Cancelar a partir desta data"; checkbox "Encontro extraordinário"
+  no form do Encontro + badge na lista/calendário.
+- Evidência completa em `PLAN.md`.
 
 ### Fase 12 — Cancelamento em vez de exclusão de Encontro — `[x]` concluída (2026-11-29)
 
@@ -739,15 +751,27 @@ concluída (2026-12-02):**
   de Encontros no frontend mostra "Excluídos" e "Cancelados (tinham
   registro)" separadamente. Evidência completa em `PLAN.md`.
 
-### Fase 13 — Relatório do Encontro
+### Fase 13 — Relatório do Encontro — `[x]` concluída (2026-12-02)
 
-- Backend: endpoint de relatório por Encontro, pré-preenchido com
-  presença, Percursos trabalhados e avaliações (Fase 7) — mesmo
-  princípio já usado no relatório da Oficina (`ACTION_MANAGE_TEXT.report`).
-- Frontend: aba/tela "Relatório" no Detail do Encontro; facilitador só
-  complementa observação livre (J5-04).
-- **Esforço:** médio. **Risco:** baixo — tela nova, reaproveita padrão
-  já existente no nível da Oficina. **Depende de:** Fase 7.
+- **Achado ao implementar: a premissa deste item estava errada** — não
+  existe (nem nunca esteve ligado) nenhum endpoint/aba de relatório
+  funcionando no nível da Oficina; `ACTION_MANAGE_TEXT.report`/
+  `action-report.constants.ts` são código órfão de uma versão anterior
+  da tela (ver `docs/backlog.md`). Em compensação, todos os dados que o
+  relatório do Encontro precisa já existem no schema (`Meeting`/
+  `MeetingAttendance`) — decisão do usuário: compor só no frontend
+  (`getMeeting` + `listMeetingAttendances`, já existentes), sem
+  endpoint novo.
+- Frontend: aba "Relatório" no Detail do Encontro (sempre visível em
+  modo edição) — data/horário/status/sala/percurso, resumo de
+  presença, avaliação do Percurso (média), destaques, Notas e os 3
+  RichText (Planejamento/Execução/Conclusão) em modo leitura, fotos, e
+  um botão "Imprimir" (CSS de impressão, sem lib nova). "Observação
+  livre" do facilitador (J5-04) reaproveita o campo "Notas" já
+  existente e editável na aba Detalhes - nenhum campo novo.
+- "Enviar ao Coordenador Pedagógico" (mencionado na jornada) backlogado
+  sem gatilho definido ainda (decisão do usuário).
+- Evidência completa em `PLAN.md`.
 
 ### Fase 14 — Trilha: Nível, Requisito e Matrícula (gamificação sobre o Percurso)
 

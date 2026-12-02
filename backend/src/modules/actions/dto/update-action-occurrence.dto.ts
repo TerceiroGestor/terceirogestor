@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsOptional,
   IsString,
@@ -47,6 +48,11 @@ export class UpdateActionOccurrenceDto {
   @IsUUID('4')
   salaId?: string | null;
 
+  /// Fase 11 (sub-entrega 2, J2-06): Encontro avulso fora de serie.
+  @IsOptional()
+  @IsBoolean()
+  isExtraordinary?: boolean;
+
   @IsOptional()
   @IsEnum(OccurrenceStatus)
   status?: OccurrenceStatus;
@@ -75,11 +81,40 @@ export class UpdateActionOccurrenceDto {
   photoPaths?: string[] | null;
 }
 
+const TIME_OF_DAY_PATTERN_BATCH = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * Fase 11 (sub-entrega 2): 2 operacoes distintas no mesmo DTO -
+ * `status` (uso original, ex. "Cancelar a partir desta data": so
+ * muda status em lote, sem checar conflito/registro) OU `startTime`
+ * (novo, "editar serie": muda horario/sala dos elegiveis, pulando
+ * quem ja tem registro ou conflito). O service rejeita se vierem os
+ * dois juntos ou nenhum dos dois - nao faz sentido cancelar e mudar
+ * horario na mesma chamada (mesma logica de "duas acoes separadas"
+ * ja decidida pro fluxo cancelar+recriar).
+ */
 export class UpdateActionOccurrenceBatchDto {
+  @IsOptional()
   @IsEnum(OccurrenceStatus)
-  status!: OccurrenceStatus;
+  status?: OccurrenceStatus;
 
   @IsOptional()
   @IsString()
   fromDate?: string;
+
+  @IsOptional()
+  @Matches(TIME_OF_DAY_PATTERN_BATCH, {
+    message: 'startTime deve estar no formato HH:mm',
+  })
+  startTime?: string;
+
+  @IsOptional()
+  @Matches(TIME_OF_DAY_PATTERN_BATCH, {
+    message: 'endTime deve estar no formato HH:mm',
+  })
+  endTime?: string | null;
+
+  @IsOptional()
+  @IsUUID('4')
+  salaId?: string | null;
 }

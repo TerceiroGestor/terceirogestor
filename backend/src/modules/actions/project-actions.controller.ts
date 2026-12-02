@@ -23,6 +23,7 @@ import { CreateActionPeopleGroupDto } from './dto/create-action-people-group.dto
 import {
   BulkCreateActionOccurrencesDto,
   CreateActionOccurrenceDto,
+  PreviewActionOccurrenceBatchUpdateDto,
   PreviewActionOccurrencesDto,
 } from './dto/create-action-occurrence.dto';
 import { AddMeetingTeamParticipationDto } from './dto/add-meeting-team-participation.dto';
@@ -349,6 +350,27 @@ export class ProjectActionsController {
       user,
       projectId,
       actionId,
+      dto,
+    );
+  }
+
+  @Post(
+    ':projectId/actions/:actionId/occurrences/batch/:recurrenceBatchId/preview',
+  )
+  @Permissions('actions.update')
+  async previewOccurrenceBatchUpdate(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Param('actionId', new ParseUUIDPipe({ version: '4' })) actionId: string,
+    @Param('recurrenceBatchId', new ParseUUIDPipe({ version: '4' }))
+    recurrenceBatchId: string,
+    @Body() dto: PreviewActionOccurrenceBatchUpdateDto,
+  ) {
+    return this.service.previewActionOccurrenceBatchUpdate(
+      user,
+      projectId,
+      actionId,
+      recurrenceBatchId,
       dto,
     );
   }

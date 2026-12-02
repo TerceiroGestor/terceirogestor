@@ -13,9 +13,12 @@ import type {
   BulkCreateMeetingsInput,
   BulkCreateMeetingsResponse,
   OccurrenceStatus,
+  PreviewMeetingBatchUpdateInput,
+  PreviewMeetingBatchUpdateResponse,
   PreviewMeetingsInput,
   PreviewMeetingsResponse,
   UpdateMeetingBatchInput,
+  UpdateMeetingBatchResponse,
 } from "./types";
 
 export async function listMeetings(
@@ -112,9 +115,23 @@ export async function updateMeetingBatch(
   recurrenceBatchId: string,
   patch: UpdateMeetingBatchInput,
 ) {
-  return apiRequest<{ ok: true; updated: number }>(
+  return apiRequest<UpdateMeetingBatchResponse>(
     `/projects/${projectId}/actions/${actionId}/occurrences/batch/${recurrenceBatchId}`,
     { method: "PATCH", body: JSON.stringify(patch) },
+    token,
+  );
+}
+
+export async function previewMeetingBatchUpdate(
+  token: string,
+  projectId: string,
+  actionId: string,
+  recurrenceBatchId: string,
+  input: PreviewMeetingBatchUpdateInput,
+) {
+  return apiRequest<PreviewMeetingBatchUpdateResponse>(
+    `/projects/${projectId}/actions/${actionId}/occurrences/batch/${recurrenceBatchId}/preview`,
+    { method: "POST", body: JSON.stringify(input) },
     token,
   );
 }

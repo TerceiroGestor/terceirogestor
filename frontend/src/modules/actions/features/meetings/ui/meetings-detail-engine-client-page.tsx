@@ -60,6 +60,7 @@ function buildDraft(meeting?: ApiMeeting | null): MeetingDetailDraft {
       peopleGroupIds: [],
       percursoId: "",
       salaId: "",
+      isExtraordinary: false,
       notes: "",
       planHtml: "",
       executedHtml: "",
@@ -76,6 +77,7 @@ function buildDraft(meeting?: ApiMeeting | null): MeetingDetailDraft {
     peopleGroupIds: meeting.peopleGroupIds,
     percursoId: meeting.percursoId ?? "",
     salaId: meeting.salaId ?? "",
+    isExtraordinary: meeting.isExtraordinary,
     notes: meeting.notes ?? "",
     planHtml: meeting.planHtml ?? "",
     executedHtml: meeting.executedHtml ?? "",
@@ -103,6 +105,7 @@ function toUpdatePayload(draft: MeetingDetailDraft) {
     peopleGroupIds: normalized.peopleGroupIds,
     percursoId: normalized.percursoId || null,
     salaId: normalized.salaId || null,
+    isExtraordinary: normalized.isExtraordinary,
     notes: normalized.notes || null,
     planHtml: normalized.planHtml || null,
     executedHtml: normalized.executedHtml || null,
@@ -245,11 +248,15 @@ export function MeetingsDetailEngineClientPage() {
       .catch(() => setSalas([]));
   }, [token]);
 
-  React.useEffect(() => {
-    if (!token || !canAccessPage || !isEdit || !id) {
-      setLoading(false);
-      return;
-    }
+  const handleSalaCreated = React.useCallback((sala: ApiSala) => {
+    setSalas((previous) => [...previous, sala]);
+  }, []);
+
+  // Fase 11 (sub-entrega 2): extraído pra poder ser reaproveitado pela
+  // aba "Série" (cancelar/editar série pode mudar o Encontro atual
+  // sendo visto - status ou horário - sem recarregar a página).
+  const reloadMeeting = React.useCallback(() => {
+    if (!token || !projectId || !actionId || !id) return;
     setLoading(true);
     getMeeting(token, projectId, actionId, id)
       .then((loaded) => {
@@ -266,7 +273,15 @@ export function MeetingsDetailEngineClientPage() {
         toast({ variant: "destructive", title: "Falha ao carregar", description: message });
       })
       .finally(() => setLoading(false));
-  }, [canAccessPage, token, projectId, actionId, id, isEdit, replaceSavedDraft, toast]);
+  }, [token, projectId, actionId, id, replaceSavedDraft, toast]);
+
+  React.useEffect(() => {
+    if (!token || !canAccessPage || !isEdit || !id) {
+      setLoading(false);
+      return;
+    }
+    reloadMeeting();
+  }, [canAccessPage, token, isEdit, id, reloadMeeting]);
 
   const handleCreate = React.useCallback(async () => {
     if (!canCreate || !token || !projectId || !actionId) return;
@@ -284,6 +299,7 @@ export function MeetingsDetailEngineClientPage() {
         peopleGroupIds: draft.peopleGroupIds,
         percursoId: draft.percursoId || null,
         salaId: draft.salaId || null,
+        isExtraordinary: draft.isExtraordinary,
         notes: draft.notes.trim() || null,
       });
       toast({ title: "Encontro criado" });
@@ -371,6 +387,8 @@ export function MeetingsDetailEngineClientPage() {
       onDeletePhoto: (path) => void handleDeletePhoto(path),
       onParticipantsCountChange: reportParticipantsCount,
       onResponsiblesCountChange: reportResponsiblesCount,
+      reloadMeeting,
+      onSalaCreated: handleSalaCreated,
     }),
     [
       mode,
@@ -392,6 +410,8 @@ export function MeetingsDetailEngineClientPage() {
       commitField,
       handleUploadPhoto,
       handleDeletePhoto,
+      reloadMeeting,
+      handleSalaCreated,
     ],
   );
 

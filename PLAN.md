@@ -4,6 +4,187 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 13 do plano de Oficinas/Percursos — Relatório do Encontro (2026-12-02)
+
+Fase 13 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5), J5-04 ("relatório curto ao final do Encontro, com campos
+pré-preenchidos... o facilitador só complementa o que é observação").
+**Achado ao explorar o código antes de implementar:** a premissa do
+próprio plano ("mesmo princípio já usado no relatório da Oficina —
+`ACTION_MANAGE_TEXT.report`") estava desatualizada — confirmado que não
+existe hoje nenhuma aba/rota/endpoint de Relatório funcionando no nível
+da Oficina; `ACTION_MANAGE_TEXT.report` e todo o arquivo
+`action-report.constants.ts` são código órfão de uma versão anterior
+(commit `3376cac`, 2026-02-17), sem nenhum componente importando-os —
+anotado em `docs/backlog.md`. Em compensação, **todos os dados que o
+relatório do Encontro precisa já existem no schema** (`notes`,
+`planHtml`, `executedHtml`, `conclusionHtml`, `photoPaths`, `percurso`,
+`sala`, `status` em `Meeting`; `status`/`qualityScore`/`qualityNotes`/
+`isHighlight` em `MeetingAttendance`) — zero migration, zero endpoint
+novo. Decisões confirmadas com o usuário antes de implementar: (1) só
+frontend, compondo `getMeeting` + `listMeetingAttendances` já
+existentes, sem endpoint dedicado; (2) "enviar ao Coordenador
+Pedagógico" (mencionado na jornada) fica no backlog, sem gatilho
+definido ainda; (3) botão "Imprimir" incluído nesta entrega (CSS de
+impressão simples + `window.print()`, sem dependência nova).
+
+- **Frontend:** nova aba "Relatório" (`meeting-report-section.tsx`) no
+  Detail do Encontro, sempre visível em modo edição (não depende de
+  série/percurso/sala) — mostra data/horário/status/sala/percurso/
+  extraordinário, resumo de presença (presente/ausente/justificado/não
+  registrado, calculado a partir de `listMeetingAttendances`),
+  avaliação do Percurso (quantidade + média de `qualityScore`, só
+  quando o Encontro tem Percurso vinculado), destaques (`isHighlight`,
+  com a observação da avaliação), as Notas do facilitador e os 3
+  RichText (Planejamento/Execução/Conclusão, reaproveitando o
+  componente `RichText` em modo `disabled` — mesmo padrão já usado pra
+  exibição só-leitura em outras telas, evita introduzir um renderizador
+  de HTML novo) e as fotos já enviadas. Botão "Imprimir" com
+  `window.print()` + `@media print` que esconde o resto da página e
+  mostra só o container do relatório (técnica padrão de "imprimir só
+  esta div", sem lib nova).
+- **Evidência:**
+  - Backend: nenhuma mudança — `npx tsc --noEmit -p tsconfig.build.json`
+    → 0 erros (checagem de sanidade, já que nada foi alterado).
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo;
+    `npx eslint` no arquivo novo e no `meeting-detail-layout-contract.tsx`
+    → só `react-hooks/set-state-in-effect` (1 ocorrência, mesma
+    categoria já tolerada desde Eixo/Percursos/Salas/Fase 11 —
+    confirmado comparando com `meeting-participants-section.tsx`, que
+    já tem 2 ocorrências idênticas no mesmo padrão `load()` em
+    `useEffect`).
+  - **Teste manual via API real (servidor local, `admin@seed.local`):**
+    criado 1 Encontro de teste com `notes`/`planHtml`/`executedHtml`/
+    `conclusionHtml` preenchidos via `PATCH`, Sala vinculada, e 2
+    registros de presença via `PUT .../attendances` (1 presente com
+    `isHighlight: true` + `qualityNotes`, 1 ausente) sobre os 29
+    vínculos elegíveis da Oficina de teste. Resposta de
+    `GET .../attendances` conferida e a lógica de agregação do
+    componente (contagem de presença + filtro de destaques) simulada
+    em Node contra o JSON real → `{total: 29, present: 1, absent: 1,
+    excused: 0, notRecorded: 27}` e destaque = Arthur Macedo com a nota
+    certa — confirma o cálculo. Dado de teste limpo ao final via
+    `DELETE` (`{"ok":true,"cancelled":true}` — tinha registro de
+    presença, comportamento correto da Fase 12).
+  - **Não testado manualmente no navegador** — mesma limitação já
+    registrada desde a Fase 10 (`chromium-cli`/Playwright não
+    instalados neste ambiente); a lógica de agregação foi validada via
+    simulação em Node contra dados reais da API (acima), e
+    `tsc`/`eslint`/`build` cobrem a parte estática do componente.
+
+## Fase 11 do plano de Oficinas/Percursos — Séries, sub-entrega 2 (editar série, cancelar+recriar, extraordinário) (2026-12-02)
+
+Fase 11 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5), conclusão — fecha o restante depois da sub-entrega 1
+(prévia com conflito no agendamento em lote, já concluída): J2-03
+(editar horário/sala de uma série), J2-05 (cancelar um período e
+recriar em outro horário) e J2-06 (Encontro extraordinário).
+Planejado em modo plan (aprovado pelo usuário) com revisão por um
+agente `Plan` dedicado antes da aprovação — a revisão encontrou 3
+lacunas corrigidas antes de implementar (ver "Achados da revisão"
+abaixo).
+
+- **Decisões de escopo:** ponto de entrada de "editar série" é a nova
+  aba "Série" no Detail do Encontro (não na lista), visível só quando
+  `meeting.recurrenceBatchId` existe. "Cancelar + recriar" (J2-05) via
+  duas ações separadas — botão "Cancelar a partir desta data"
+  (reaproveita `updateActionOccurrenceBatch` já existente, sem mudança
+  de comportamento) + reabrir "Agendar encontros" (sub-entrega 1) pra
+  gerar a nova série — em vez de um wizard único. "Editar série"
+  cobre só horário (início/término) e Sala, dentro do próprio dia de
+  cada Encontro (não move pra outro dia da semana); troca de
+  facilitador em lote e mover dias ficam fora de escopo, backlogados
+  com gatilho.
+- **Backend:** migration aditiva `Meeting.isExtraordinary Boolean
+  @default(false)`. `checkBulkMeetingScheduleConflicts` ganhou
+  `excludeMeetingIds?: string[]` (aplicado como `id: { notIn: ... }`
+  nas 3 queries de candidato). Novo `previewActionOccurrenceBatchUpdate`
+  (`POST .../occurrences/batch/:recurrenceBatchId/preview`): separa
+  elegíveis (SCHEDULED, sem registro via `meetingHasRecords` da Fase
+  12, contagem de presença em lote por `groupBy` em vez de N queries)
+  de inelegíveis (`skippedMeetings` com motivo), detecta datas
+  duplicadas entre elegíveis do mesmo batch (edição manual anterior
+  pode ter colidido duas datas) e as move pra `skippedMeetings` antes
+  de checar conflito, resolve `facilitadorPersonIds`/`warningPersonIds`
+  a partir da própria `MeetingTeamParticipation` dos elegíveis (união
+  de todos os papéis, aproximação "safe-biased") e chama
+  `checkBulkMeetingScheduleConflicts` com `excludeMeetingIds` dos
+  próprios elegíveis. `UpdateActionOccurrenceBatchDto.status` passou a
+  opcional, ganhou `startTime?`/`endTime?`/`salaId?`;
+  `updateActionOccurrenceBatch` virou um dispatcher fino (400 se vier
+  nenhum ou os dois) que roteia pra `applyStatusOnlyBatch` (lógica
+  antiga extraída sem mudança) ou `applyScheduleBatch` (caminho novo,
+  mesma lógica do preview + aplica por `meeting.update` individual nos
+  elegíveis não bloqueados). `isExtraordinary?: boolean` nos DTOs de
+  criar/editar 1 Encontro (não entra no DTO de criação em lote — é o
+  oposto conceitual de uma série).
+- **Achados da revisão do agente `Plan` (corrigidos antes de
+  implementar):** (1) excluir todos os ids do batch de uma vez
+  mascararia um conflito genuíno entre 2 Encontros do mesmo batch que,
+  por edição manual, caíram na mesma data — corrigido com a checagem
+  de data duplicada acima; (2) sem resolver `facilitadorPersonIds`/
+  `warningPersonIds` a partir da equipe real do batch, a checagem de
+  facilitador/pessoa seria **pulada silenciosamente** (guardada por um
+  `if` de array vazio) — corrigido com `resolveBatchTeamPersonIds`;
+  (3) `status` obrigatório no DTO de lote forçaria o caminho novo a
+  inventar um status só pra passar a validação — corrigido tornando-o
+  opcional com validação XOR explícita no service.
+- **Frontend:** nova aba "Série" (`meeting-series-section.tsx`) no
+  Detail do Encontro, visível só com `recurrenceBatchId` — botão
+  "Cancelar a partir desta data" (`useConfirm` + `updateMeetingBatch`
+  com `{status: "CANCELED", fromDate}`) e botão "Editar série a partir
+  desta data" (abre `EditSeriesDialog`, 2 passos: formulário
+  Início/Término/Sala com "+" pra criar Sala inline → prévia com
+  badges "Conflito"/"Aviso" e lista de `skippedMeetings` riscados →
+  confirmar). Checkbox "Encontro extraordinário" no form principal do
+  Encontro; badge "Extraordinário" na lista e no `CalendarView`.
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → sem regressão; `npx eslint` em `actions.service.ts`
+    → comparação mensagem-a-mensagem contra a baseline (mesma técnica
+    das Fases 10/11.1) → **324 problemas, idêntico à baseline**, zero
+    categoria nova (`--fix` em massa não usado; formatação das linhas
+    novas corrigida à mão).
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo;
+    `npx eslint` nos arquivos tocados/novos → sem categoria nova.
+  - **Teste manual de ponta a ponta (API real, servidor local
+    reiniciado, `admin@seed.local`):**
+    1. Série de 4 Encontros semanais criada (terças 03/08 a 24/08/2027,
+       09:00-10:00, batch `307d68c9-...`); presença marcada no
+       Encontro de 10/08 (torna inelegível); Sala criada e ocupada em
+       17/08 10:00-11:00 por um Encontro separado (força conflito).
+    2. `POST .../batch/:recurrenceBatchId/preview` com
+       `{startTime:"10:00", endTime:"11:00", salaId}` →
+       `changed` com 03/08 e 24/08 `blocked: null`, 17/08
+       `blocked: "Sala ja reservada..."`; 10/08 em `skippedMeetings`
+       com motivo "Encontro ja tem registro..." — confirma separação
+       elegível/inelegível/bloqueado.
+    3. `PATCH .../batch/:recurrenceBatchId` com os mesmos parâmetros →
+       `{ok:true, updated:2, skippedMeetings:[...2...],
+       scheduleWarnings:[]}`; GET individual em cada um dos 4
+       confirma que só 03/08 e 24/08 mudaram (`start=10:00`, Sala
+       aplicada) e 10/08/17/08 ficaram intocados.
+    4. `PATCH` com `{status:"CANCELED", fromDate:"2027-08-17"}`
+       (caminho antigo) → `{ok:true, updated:2}`, formato de resposta
+       preservado — sem regressão.
+    5. Validação: `{status, startTime}` juntos → `400 "Informe status
+       ou horario/sala, nao os dois na mesma chamada"`; `{}` → `400
+       "Informe status ou horario/sala"`.
+    6. `POST .../occurrences` com `isExtraordinary: true` → confirmado
+       no retorno; `PATCH` com `isExtraordinary: false` → confirmado.
+    7. Dados de teste (4 Encontros da série + 1 de conflito + 1 de
+       extraordinário + 1 Sala) limpos ao final via `DELETE` — os 2
+       Encontros sem nenhum registro foram excluídos de fato; o que
+       tinha presença marcada foi **cancelado** em vez de excluído
+       (`{"ok":true,"cancelled":true}`), comportamento correto da
+       Fase 12 (nunca apaga histórico de presença), não uma falha de
+       limpeza.
+  - **Não testado manualmente no navegador** — mesma limitação já
+    registrada na Fase 10/11.1 (`chromium-cli`/Playwright não
+    instalados neste ambiente).
+
+**Fase 11 completa** (sub-entregas 1 e 2).
+
 ## Fase 11 do plano de Oficinas/Percursos — Séries, sub-entrega 1 (prévia com conflito) (2026-12-02)
 
 Fase 11 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`

@@ -364,6 +364,7 @@ export type ApiMeeting = {
   recurrenceBatchId: string | null;
   percursoId: string | null;
   salaId: string | null;
+  isExtraordinary: boolean;
   createdAt: string;
   updatedAt: string;
   peopleGroup: { id: string; name: string } | null;
@@ -434,6 +435,7 @@ export type MeetingInput = {
   peopleGroupIds?: string[];
   percursoId?: string | null;
   salaId?: string | null;
+  isExtraordinary?: boolean;
   notes?: string | null;
   planHtml?: string | null;
   executedHtml?: string | null;
@@ -450,6 +452,7 @@ export type MeetingUpdateInput = {
   peopleGroupIds?: string[];
   percursoId?: string | null;
   salaId?: string | null;
+  isExtraordinary?: boolean;
   status?: OccurrenceStatus;
   notes?: string | null;
   planHtml?: string | null;
@@ -514,7 +517,44 @@ export type PreviewMeetingsResponse = {
   dates: Array<{ date: string; blocked: string | null; warnings: string[] }>;
 };
 
-export type UpdateMeetingBatchInput = {
-  status: OccurrenceStatus;
+/**
+ * Fase 11 (sub-entrega 2): 2 operações distintas no mesmo input -
+ * `status` (ex. "Cancelar a partir desta data", comportamento
+ * original, sem mudança) OU `startTime` (novo, "editar série": muda
+ * horário/sala dos Encontros futuros elegíveis, pulando quem já tem
+ * registro ou conflito). Nunca os dois juntos.
+ */
+export type UpdateMeetingBatchInput =
+  | { status: OccurrenceStatus; fromDate?: string }
+  | {
+      fromDate?: string;
+      startTime: string;
+      endTime?: string | null;
+      salaId?: string | null;
+    };
+
+export type SkippedBatchMeeting = { meetingId: string; date: string; reason: string };
+
+export type UpdateMeetingBatchResponse = {
+  ok: true;
+  updated: number;
+  skippedMeetings?: SkippedBatchMeeting[];
+  scheduleWarnings?: string[];
+};
+
+export type PreviewMeetingBatchUpdateInput = {
   fromDate?: string;
+  startTime: string;
+  endTime?: string | null;
+  salaId?: string | null;
+};
+
+export type PreviewMeetingBatchUpdateResponse = {
+  changed: Array<{
+    meetingId: string;
+    date: string;
+    blocked: string | null;
+    warnings: string[];
+  }>;
+  skippedMeetings: SkippedBatchMeeting[];
 };
