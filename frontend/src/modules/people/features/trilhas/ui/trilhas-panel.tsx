@@ -32,7 +32,10 @@ import { DetailRelationTablePanel } from "@/web-client/detail/DetailRelationTabl
  * de Pessoa - sub-recurso leve (MatriculaTrilha), mesmo padrao de
  * health-conditions/educations. Progresso (Nivel atual/proximo) vem
  * pre-calculado do backend (on-read, nunca armazenado) - esta tela so
- * exibe e resume em texto curto, sem recalcular nada aqui.
+ * exibe e resume em texto curto, sem recalcular nada aqui. Fase 15
+ * (Conquistas): os selos tambem vem prontos do backend (concedidos na
+ * hora em que o progresso e lido) - coluna "Selos" so exibe, sem
+ * logica de concessao aqui.
  */
 
 function resolveErrorMessage(err: unknown, fallback: string) {
@@ -271,6 +274,25 @@ export function TrilhasPanel({ personId }: { personId: string }) {
         cell: ({ row }) => (
           <span className="text-sm text-muted-foreground">{describeNextNivel(row.original.progress)}</span>
         ),
+      },
+      {
+        id: "conquistas",
+        header: "Selos",
+        cell: ({ row }) => {
+          const conquistas = row.original.progress.conquistas;
+          if (conquistas.length === 0) {
+            return <span className="text-sm text-muted-foreground">-</span>;
+          }
+          return (
+            <div className="flex flex-wrap gap-1">
+              {conquistas.map((conquista) => (
+                <Badge key={conquista.nivelId} variant="outline" title={`Concedido em ${new Date(conquista.grantedAt).toLocaleDateString("pt-BR")}`}>
+                  {conquista.nivelName}
+                </Badge>
+              ))}
+            </div>
+          );
+        },
       },
       {
         id: "actions",

@@ -152,6 +152,17 @@ export class TrilhasService {
     // Requisito e sub-recurso exclusivo do Nivel (sem reuso entre
     // Niveis, ao contrario de Percurso) - cascade no schema
     // (`onDelete: Cascade`) cuida da limpeza, sem guarda de uso.
+    // Conquista (Fase 15) e diferente - e um selo historico permanente,
+    // entao bloqueia a exclusao (mesma guarda de uso de Eixo/Percurso)
+    // em vez de apagar junto.
+    const conquistasCount = await this.prisma.conquista.count({
+      where: { tenantId, nivelId: id },
+    });
+    if (conquistasCount > 0) {
+      throw new BadRequestException(
+        'Nao e possivel excluir: Nivel ja tem Conquistas concedidas - desative-o em vez de excluir',
+      );
+    }
     await this.prisma.nivel.delete({ where: { id } });
     return { ok: true as const };
   }
@@ -286,7 +297,49 @@ export class TrilhasService {
       })),
     }));
 
-    return computeNivelProgress({ niveis, personAge, averagesByPercursoId });
+    const result = computeNivelProgress({
+      niveis,
+      personAge,
+      averagesByPercursoId,
+    });
+
+    // Fase 15 (Conquistas): concede na hora, ao detectar - nao existe
+    // nenhum evento real de "Nivel concluido" disparando em lugar
+    // nenhum, so esta leitura on-read (decisao 2026-12-02, "sem
+    // infraestrutura de evento/fila nova"). Idempotente (upsert pela
+    // unique [tenantId, personId, nivelId]) - rodar de novo nao duplica
+    // nem apaga o que ja foi concedido antes.
+    const reachedNivelIds = result.niveis
+      .filter((status) => status.status === 'reached')
+      .map((status) => status.nivel.id);
+
+    if (reachedNivelIds.length > 0) {
+      await Promise.all(
+        reachedNivelIds.map((nivelId) =>
+          this.prisma.conquista.upsert({
+            where: {
+              tenantId_personId_nivelId: { tenantId, personId, nivelId },
+            },
+            create: { tenantId, personId, nivelId },
+            update: {},
+          }),
+        ),
+      );
+    }
+
+    const conquistasRaw = await this.prisma.conquista.findMany({
+      where: { tenantId, personId, nivel: { eixoId } },
+      include: { nivel: { select: { id: true, name: true, order: true } } },
+      orderBy: { grantedAt: 'asc' },
+    });
+    const conquistas = conquistasRaw.map((conquista) => ({
+      nivelId: conquista.nivelId,
+      nivelName: conquista.nivel.name,
+      nivelOrder: conquista.nivel.order,
+      grantedAt: conquista.grantedAt,
+    }));
+
+    return { ...result, conquistas };
   }
 
   private async ensureNivelExists(tenantId: string, id: string) {

@@ -796,12 +796,24 @@ concluída (2026-12-02):**
   (matricular/encerrar/remover + Nível atual/próximo).
 - Evidência completa em `PLAN.md`.
 
-### Fase 15 — Conquistas (selos)
+### Fase 15 — Conquistas (selos) — `[x]` concluída (2026-12-02)
 
-- Depende 100% da Fase 14 já estar testada e aceita.
-- Listener simples (método de serviço chamado após o evento de
-  conclusão de Nível/Trilha) — sem infraestrutura de eventos nova.
-- **Esforço:** baixo (depois da Fase 14 pronta). **Risco:** baixo.
+- **Achado ao planejar:** não existe nenhum evento real disparando em
+  lugar nenhum na Fase 14 (progresso sempre on-read, sem estado
+  persistido) - não há "o evento de conclusão de Nível/Trilha" pra um
+  listener escutar. Decisão do usuário: conceder a Conquista no
+  momento em que o progresso é lido (`GET /people/:id/trilhas`
+  concede o que faltar, de forma idempotente), em vez de um listener
+  de verdade - continua "sem infraestrutura de eventos nova".
+- Schema: `Conquista` (1 por Nível alcançado - não uma conquista
+  separada só pra "trilha completa"). É um registro **histórico
+  permanente** - diferente do `progress` ao vivo, que pode regredir;
+  uma vez concedida, nunca é removida/recalculada. Exclusão de Nível
+  com Conquista concedida é bloqueada (mesma guarda de uso de
+  Eixo/Percurso).
+- Frontend: coluna "Selos" na aba "Trilhas" do Detail de Pessoa, ao
+  lado do progresso de cada matrícula - sem aba nova, sem rota nova.
+- Evidência completa em `PLAN.md`.
 
 ### Fase 16 — Pendências (fila da equipe técnica) e notificação à Assistente Social — `[x]` concluída (2026-11-29)
 

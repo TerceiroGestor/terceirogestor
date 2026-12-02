@@ -4,6 +4,89 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 15 do plano de Oficinas/Percursos — Conquistas (selos) (2026-12-02)
+
+Fase 15 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+("depende 100% da Fase 14 já estar testada e aceita" — estava). Texto
+original do plano era resumido: "listener simples chamado após o
+evento de conclusão de Nível/Trilha, sem infraestrutura de eventos
+nova". **Achado ao planejar:** não existe nenhum evento real
+disparando em lugar nenhum na Fase 14 — o progresso é sempre calculado
+on-read (sem estado persistido), então não há um momento "a pessoa
+concluiu o Nível X" pra um listener escutar. Confirmado com o usuário
+antes de implementar: a saída mais simples, consistente com "sem
+infra de evento nova", é **conceder a Conquista no momento em que o
+progresso é lido** (toda `GET /people/:id/trilhas` concede o que
+faltar, de forma idempotente) — não um listener de verdade.
+
+- **Decisões confirmadas com o usuário:** concessão ao detectar na
+  leitura (não um endpoint separado pra sincronizar); 1 Conquista por
+  Nível alcançado (não uma conquista separada só pra "trilha 100%
+  completa" — alcançar o último Nível já é, por si, a conquista mais
+  alta); exibição na própria aba Trilhas, ao lado do progresso de cada
+  matrícula (sem aba nova).
+- **Backend:** migration aditiva (`model Conquista`: `tenantId`,
+  `personId`, `nivelId`, `grantedAt`, `@@unique([tenantId, personId,
+  nivelId])`). `TrilhasService.computeTrilhaProgress` ganhou, depois
+  de calcular o progresso: concede (via `upsert`, idempotente) uma
+  Conquista pra cada Nível com `status: 'reached'` que ainda não tinha
+  uma, e retorna a lista completa de Conquistas da Pessoa naquele
+  Eixo junto da resposta. **Decisão de design importante:** Conquista
+  é um registro **histórico permanente**, diferente do `progress` ao
+  vivo (que pode regredir se as avaliações mudarem ou um Nível for
+  desativado no meio da sequência, caveat já documentado na Fase 14) -
+  uma vez concedida, nunca é removida/recalculada mesmo que o
+  progresso ao vivo deixe de mostrar aquele Nível como alcançado.
+  Exclusão de Nível com Conquista concedida é **bloqueada** (nova
+  guarda de uso em `TrilhasService.delete`, mesmo padrão de
+  Eixo/Percurso) - diferente de Requisito, que continua com cascade
+  (sub-recurso sem valor histórico próprio). Nenhuma rota nova, nenhuma
+  permissão nova - Conquista viaja embutida na resposta já existente
+  de `/people/:id/trilhas`.
+- **Frontend:** nova coluna "Selos" na tabela da aba "Trilhas" do
+  Detail de Pessoa (`TrilhasPanel`) - badges com o nome do Nível e a
+  data de concessão no tooltip, sem tela nova.
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 41 suítes/230 testes, sem regressão (núcleo puro
+    `computeNivelProgress` não mudou - a concessão fica só na camada
+    de serviço, fora do que já estava testado); `npx eslint` em
+    `trilhas.service.ts` → limpo após `--fix` (arquivo já era 100%
+    nosso desde a Fase 14, sem drift de terceiros pra arriscar).
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo;
+    `npx eslint` em `trilhas-panel.tsx` → mesmas 2 ocorrências
+    pré-existentes de `react-hooks/set-state-in-effect` (categoria já
+    tolerada), zero categoria nova.
+  - **Teste manual de ponta a ponta (API real, servidor local em
+    modo watch, `admin@seed.local`):**
+    1. Criado 1 Nível sem Requisito/faixa etária (trivialmente
+       alcançado) no Eixo de teste e matriculado "Alessandro Barros".
+    2. 1ª leitura de `GET /people/:id/trilhas` → Conquista concedida
+       na hora (`grantedAt` preenchido), sem nenhuma ação manual.
+    3. 2ª leitura → mesmo `grantedAt`, sem duplicar (confirma
+       idempotência do `upsert`).
+    4. Tentativa de excluir o Nível com Conquista concedida → `400
+       "Nao e possivel excluir: Nivel ja tem Conquistas concedidas..."`
+       (guarda de uso funcionando).
+    5. Nível desativado (`isActive:false`, permitido) → progresso ao
+       vivo (`niveis`/`currentNivel`) fica vazio/nulo, **mas a
+       Conquista histórica continua aparecendo** na lista - confirma a
+       decisão de design "selo é permanente, progresso pode regredir".
+    6. Dados de teste limpos ao final (Conquista removida via SQL
+       direto - **não é bug, é decisão de design**: não existe endpoint
+       de remoção de Conquista de propósito, histórico é permanente;
+       só pra limpeza de dado de teste local foi preciso ir direto no
+       banco. Nível e matrícula removidos depois, normalmente pela API).
+  - **Não testado manualmente no navegador** — mesma limitação já
+    registrada desde a Fase 10 (`chromium-cli`/Playwright não
+    instalados neste ambiente).
+
+**Fase 15 concluída.** Ainda abertas no plano: Fase 2 (modelo de
+vínculo Pessoa↔Grupo↔Projeto - decisão 7, a mais arriscada de todas,
+deliberadamente não tocada) e Fase 17 (Acompanhamento e relatórios
+gerenciais, que agrega dado de quase tudo que veio antes - por
+design, a última da fila).
+
 ## Fase 14 do plano de Oficinas/Percursos — Trilha (Nível, Requisito, Matrícula) (2026-12-02)
 
 Fase 14 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`

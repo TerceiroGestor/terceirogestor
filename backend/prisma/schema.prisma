@@ -378,6 +378,7 @@ model Tenant {
   niveis                            Nivel[]
   requisitos                        Requisito[]
   matriculasTrilha                  MatriculaTrilha[]
+  conquistas                        Conquista[]
 
   @@index([status])
 }
@@ -564,6 +565,7 @@ model Person {
   attendancesAsProfessional  Attendance[]                       @relation("AttendanceProfessional")
   caseLinks                  CasePeople[]
   matriculasTrilha           MatriculaTrilha[]
+  conquistas                 Conquista[]
 
   @@index([tenantId])
   @@index([fullName])
@@ -1598,10 +1600,10 @@ model Eixo {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant           Tenant            @relation(fields: [tenantId], references: [id])
-  percursos        Percurso[]
-  niveis           Nivel[]
-  matriculas       MatriculaTrilha[]
+  tenant     Tenant            @relation(fields: [tenantId], references: [id])
+  percursos  Percurso[]
+  niveis     Nivel[]
+  matriculas MatriculaTrilha[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -1690,6 +1692,7 @@ model Nivel {
   tenant     Tenant      @relation(fields: [tenantId], references: [id])
   eixo       Eixo        @relation(fields: [eixoId], references: [id])
   requisitos Requisito[]
+  conquistas Conquista[]
 
   @@unique([tenantId, eixoId, name])
   @@index([tenantId])
@@ -1750,6 +1753,36 @@ model MatriculaTrilha {
   @@index([personId])
   @@index([eixoId])
   @@index([status])
+}
+
+/// Fase 15 (plano Oficinas/Percursos): selo permanente - concedido na
+/// hora em que `TrilhasService.computeTrilhaProgress` detecta um Nivel
+/// "reached" que ainda nao tem Conquista registrada (decisao
+/// 2026-12-02: "conceder ao detectar na leitura", sem infraestrutura
+/// de evento/fila nova - nao existe nenhum momento real de "a pessoa
+/// acabou de concluir X" disparando em lugar nenhum, so leitura de
+/// progresso on-read). E um registro HISTORICO, diferente do
+/// `progress` ao vivo (que pode regredir se as avaliacoes mudarem ou
+/// o catalogo de Niveis for reorganizado, ver nota em `Nivel`) - uma
+/// vez concedida, a Conquista nunca e removida/recalculada. Delete de
+/// Nivel com Conquista concedida e bloqueado (guarda de uso, mesmo
+/// padrao de Eixo/Percurso) - diferente de Requisito, que e so sub-
+/// recurso sem valor historico proprio.
+model Conquista {
+  id        String   @id @default(uuid()) @db.Char(36)
+  tenantId  String   @db.Char(36)
+  personId  String   @db.Char(36)
+  nivelId   String   @db.Char(36)
+  grantedAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  person Person @relation(fields: [personId], references: [id])
+  nivel  Nivel  @relation(fields: [nivelId], references: [id])
+
+  @@unique([tenantId, personId, nivelId])
+  @@index([tenantId])
+  @@index([personId])
+  @@index([nivelId])
 }
 
 /// Fase 10 (plano Oficinas/Percursos): cadastro de Sala (logistica,

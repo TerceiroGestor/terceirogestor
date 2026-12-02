@@ -21,10 +21,18 @@ export type ApiTrilhaNivelStatus = {
   requisitos: ApiTrilhaRequisitoResult[];
 };
 
+export type ApiConquista = {
+  nivelId: string;
+  nivelName: string;
+  nivelOrder: number;
+  grantedAt: string;
+};
+
 export type ApiTrilhaProgress = {
   niveis: ApiTrilhaNivelStatus[];
   currentNivel: { id: string; name: string; order: number } | null;
   nextNivel: ApiTrilhaNivelStatus | null;
+  conquistas: ApiConquista[];
 };
 
 export type ApiMatriculaTrilha = {
