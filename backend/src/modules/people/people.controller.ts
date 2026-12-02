@@ -46,6 +46,8 @@ import { UpdatePersonHealthConditionDto } from './dto/update-person-health-condi
 import { UpdatePersonIncomeDto } from './dto/update-person-income.dto';
 import { UpdatePersonMedicationDto } from './dto/update-person-medication.dto';
 import { UpdatePersonDto } from './dto/update-person.dto';
+import { CreatePersonTrilhaMatriculaDto } from './dto/create-person-trilha-matricula.dto';
+import { UpdatePersonTrilhaMatriculaDto } from './dto/update-person-trilha-matricula.dto';
 import { UpsertPersonSensitiveDocumentsDto } from './dto/upsert-person-sensitive-documents.dto';
 import { UpdateHouseholdTransferDto } from './dto/update-household-transfer.dto';
 import { UpdatePersonEducationDto } from './dto/update-person-education.dto';
@@ -962,6 +964,61 @@ export class PeopleController {
   ) {
     const tenantId = this.getTenantId(user);
     return this.peopleService.removeRelation(tenantId, id, relationId);
+  }
+
+  @Get(':id/trilhas')
+  @Permissions('people.read')
+  async listTrilhas(
+    @CurrentUser() user: JwtUser | undefined,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
+    const tenantId = this.getTenantId(user);
+    return this.peopleService.listPersonTrilhas(tenantId, id);
+  }
+
+  @Post(':id/trilhas')
+  @Permissions('people.update')
+  async createTrilhaMatricula(
+    @CurrentUser() user: JwtUser | undefined,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreatePersonTrilhaMatriculaDto,
+  ) {
+    const tenantId = this.getTenantId(user);
+    return this.peopleService.createPersonTrilhaMatricula(tenantId, id, dto);
+  }
+
+  @Patch(':id/trilhas/:matriculaId')
+  @Permissions('people.update')
+  async updateTrilhaMatricula(
+    @CurrentUser() user: JwtUser | undefined,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('matriculaId', new ParseUUIDPipe({ version: '4' }))
+    matriculaId: string,
+    @Body() dto: UpdatePersonTrilhaMatriculaDto,
+  ) {
+    const tenantId = this.getTenantId(user);
+    return this.peopleService.updatePersonTrilhaMatricula(
+      tenantId,
+      id,
+      matriculaId,
+      dto,
+    );
+  }
+
+  @Delete(':id/trilhas/:matriculaId')
+  @Permissions('people.update')
+  async removeTrilhaMatricula(
+    @CurrentUser() user: JwtUser | undefined,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('matriculaId', new ParseUUIDPipe({ version: '4' }))
+    matriculaId: string,
+  ) {
+    const tenantId = this.getTenantId(user);
+    return this.peopleService.removePersonTrilhaMatricula(
+      tenantId,
+      id,
+      matriculaId,
+    );
   }
 
   @Delete(':id')

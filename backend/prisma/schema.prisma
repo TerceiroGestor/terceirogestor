@@ -375,6 +375,9 @@ model Tenant {
   percursos                         Percurso[]
   oficinaPercursos                  OficinaPercurso[]
   salas                             Sala[]
+  niveis                            Nivel[]
+  requisitos                        Requisito[]
+  matriculasTrilha                  MatriculaTrilha[]
 
   @@index([status])
 }
@@ -560,6 +563,7 @@ model Person {
   attendanceLinks            AttendancePeople[]
   attendancesAsProfessional  Attendance[]                       @relation("AttendanceProfessional")
   caseLinks                  CasePeople[]
+  matriculasTrilha           MatriculaTrilha[]
 
   @@index([tenantId])
   @@index([fullName])
@@ -1594,8 +1598,10 @@ model Eixo {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id])
-  percursos Percurso[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id])
+  percursos        Percurso[]
+  niveis           Nivel[]
+  matriculas       MatriculaTrilha[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
@@ -1627,6 +1633,7 @@ model Percurso {
   eixo       Eixo              @relation(fields: [eixoId], references: [id])
   activities OficinaPercurso[]
   meetings   Meeting[]
+  requisitos Requisito[]
 
   @@unique([tenantId, eixoId, name])
   @@index([tenantId])
@@ -1654,6 +1661,95 @@ model OficinaPercurso {
   @@index([tenantId])
   @@index([actionId])
   @@index([percursoId])
+}
+
+/// Fase 14 (plano Oficinas/Percursos): gamificacao sobre o Percurso -
+/// cada Eixo tem sua propria sequencia ordenada de Niveis ("a Trilha
+/// daquele Eixo" - sem model `Trilha` separado, decisao 2026-12-02).
+/// Progressao e sequencial (so alcanca o Nivel N depois do N-1).
+/// Unicidade de `order` dentro do Eixo e so checagem de servico, nao
+/// `@@unique` - um unique ali quebraria ao trocar a ordem de 2 Niveis
+/// (colisao transitoria, sem suporte a constraint deferrable aqui).
+/// Reativar um Nivel desativado no meio da sequencia re-trava quem ja
+/// tinha avancado por cima dele - progresso e sempre recalculado
+/// on-read contra os Niveis `isActive:true` atuais, sem estado
+/// persistido; comportamento intencional, nao e bug.
+model Nivel {
+  id          String   @id @default(uuid()) @db.Char(36)
+  tenantId    String   @db.Char(36)
+  eixoId      String   @db.Char(36)
+  name        String
+  description String?  @db.Text
+  order       Int
+  ageMin      Int?
+  ageMax      Int?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  eixo       Eixo        @relation(fields: [eixoId], references: [id])
+  requisitos Requisito[]
+
+  @@unique([tenantId, eixoId, name])
+  @@index([tenantId])
+  @@index([eixoId])
+  @@index([isActive])
+}
+
+/// Fase 14: Requisito pertence a 1 Nivel e aponta pra 1 Percurso do
+/// mesmo Eixo do Nivel (validado no service). Cumprido quando a media
+/// das notas (`MeetingAttendance.qualityScore`) da pessoa naquele
+/// Percurso atinge `minAverageScore` - calculado on-read, nunca
+/// armazenado. Sub-recurso exclusivo do Nivel (ao contrario de
+/// Percurso, que e reutilizavel entre Oficinas) - por isso cascade no
+/// delete do Nivel, sem guarda de uso.
+model Requisito {
+  id              String   @id @default(uuid()) @db.Char(36)
+  tenantId        String   @db.Char(36)
+  nivelId         String   @db.Char(36)
+  percursoId      String   @db.Char(36)
+  minAverageScore Int
+  createdAt       DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  nivel    Nivel    @relation(fields: [nivelId], references: [id], onDelete: Cascade)
+  percurso Percurso @relation(fields: [percursoId], references: [id])
+
+  @@unique([tenantId, nivelId, percursoId])
+  @@index([tenantId])
+  @@index([nivelId])
+  @@index([percursoId])
+}
+
+/// Fase 14: matricula de uma Pessoa na Trilha de um Eixo - acao manual
+/// explicita (mesmo padrao de ProjectEnrollment), nao automatica. Sem
+/// bloqueio de faixa etaria na matricula em si (a faixa etaria do
+/// Nivel bloqueia avanco, computado on-read, nao a matricula). `status`
+/// reaproveita EnrollmentStatus (ACTIVE/ENDED) - ENDED continua
+/// contando na media de avaliacoes (historico legitimo); `deletedAt`
+/// e so pra corrigir matricula feita por engano (mesmo papel do
+/// `deletedAt` de ProjectEnrollment).
+model MatriculaTrilha {
+  id        String           @id @default(uuid()) @db.Char(36)
+  tenantId  String           @db.Char(36)
+  personId  String           @db.Char(36)
+  eixoId    String           @db.Char(36)
+  status    EnrollmentStatus @default(ACTIVE)
+  startsAt  DateTime         @default(now())
+  endsAt    DateTime?
+  deletedAt DateTime?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  person Person @relation(fields: [personId], references: [id])
+  eixo   Eixo   @relation(fields: [eixoId], references: [id])
+
+  @@index([tenantId])
+  @@index([personId])
+  @@index([eixoId])
+  @@index([status])
 }
 
 /// Fase 10 (plano Oficinas/Percursos): cadastro de Sala (logistica,

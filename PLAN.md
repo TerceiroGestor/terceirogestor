@@ -4,6 +4,126 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 14 do plano de Oficinas/Percursos — Trilha (Nível, Requisito, Matrícula) (2026-12-02)
+
+Fase 14 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(gamificação sobre o Percurso) — maior bloco novo do plano até aqui: 3
+models novos, 1 módulo backend novo, 1 módulo frontend novo completo
+(catálogo + todo o registro de rotas/provider) e 1 aba nova no Detail
+de Pessoa. Planejado em modo plan (aprovado pelo usuário) com revisão
+por um agente `Plan` dedicado antes da aprovação — a revisão encontrou
+6 achados corrigidos antes de implementar (ver abaixo).
+
+- **Decisões confirmadas com o usuário antes de implementar:** Nível
+  pertence a um Eixo (cada Eixo tem sua própria sequência ordenada de
+  Níveis — "a Trilha daquele Eixo", sem model `Trilha` separado);
+  progressão sequencial (só alcança o Nível N depois do N-1); Requisito
+  cumprido = nota média mínima (1-5) no Percurso vinculado, calculada
+  on-read a partir de `MeetingAttendance.qualityScore` (nunca
+  armazenada); Matrícula é ação manual explícita (mesmo padrão de
+  `ProjectEnrollment`); faixa etária do Nível bloqueia **avanço**
+  (on-read), não a matrícula em si.
+- **Nomenclatura:** mesmo precedente de `Activity`(model)↔`actions`
+  (módulo/permissão, rótulo "Oficina") — módulo/permissão/rota usa
+  `trilhas` em tudo, mesmo o model Prisma principal sendo `Nivel`.
+- **Backend:** migration aditiva (`Nivel`, `Requisito` com
+  `onDelete: Cascade` no Nivel, `MatriculaTrilha` com `deletedAt` pra
+  corrigir matrícula feita por engano). Módulo `trilhas/` (CRUD de
+  Nível + sub-recurso Requisito aninhado, mesmo padrão de
+  `percursos`/`eixos`) e núcleo puro `nivel-progress.ts`
+  (`computeNivelProgress`, testável sem Prisma, 7 testes novos: sem
+  Níveis, vacuamente alcançado, requisito não cumprido trava e tranca
+  os seguintes, faixa etária reprova mesmo com requisito cumprido,
+  sem birthDate não bloqueia, trilha completa). `MatriculaTrilha` é
+  sub-recurso de Pessoa (`/people/:id/trilhas`, mesmo padrão de
+  health-conditions/educations — sem módulo próprio), injetando
+  `TrilhasService` em `PeopleModule` pra reusar
+  `computeTrilhaProgress` sem duplicar a lógica. Permissões
+  `trilhas.read/create/update/delete` adicionadas ao array de chaves
+  **e** às roles Gestor/Leitor (não Atendimento, mesmo precedente de
+  eixos/percursos/salas).
+- **Achados da revisão do agente `Plan` (corrigidos antes de
+  implementar):** (1) `@@unique` na coluna `order` quebraria ao trocar
+  a ordem de 2 Níveis — unicidade de `order` ficou só checagem de
+  serviço; (2) média do Requisito deve filtrar
+  `enrollment.deletedAt: null` (matrícula que "não deveria existir"),
+  mas **não** filtrar por `enrollment.status` (histórico `ENDED`
+  continua contando); (3) `MatriculaTrilha` sem `deletedAt` não teria
+  nenhum jeito de desfazer um clique errado — adicionado; (4)
+  documentado (não corrigido — é intencional) que reativar um Nível
+  desativado no meio da sequência re-trava quem já tinha avançado por
+  cima dele, já que o progresso é sempre recalculado on-read; (5) o
+  módulo de catálogo de Nível/Requisito (quem cria/edita/ordena)
+  estava faltando no desenho inicial — adicionado como módulo completo
+  próprio; (6) `ageMin`/`ageMax`/`minAverageScore` ganharam bounds
+  explícitos no DTO (`@Min`/`@Max`), que não existiam no desenho
+  inicial.
+- **Frontend:** módulo `trilhas` completo (mirror exato de
+  `percursos`/`salas` nos 8 pontos de registro — `api/`, `config/`,
+  `features/`, `manifest.ts`, `web-client/data-provider/rest/trilhas.ts`,
+  5 `case` em `provider.ts`, `searchViews/trilhas.ts`,
+  `actions/trilhas.tsx`, `registry/index.ts`, `modules/registry.ts`, 3
+  páginas em `app/[tenant]/(modules)/trilhas/`) — Detail do Nível com
+  aba "Requisitos" (`NivelRequisitosSection`, tabela simples +
+  diálogo de adicionar, Percurso restrito ao mesmo Eixo do Nível). Aba
+  "Trilhas" nova no Detail de Pessoa (`TrilhasPanel`, reaproveita
+  `DetailRelationTablePanel` como Education/HealthConditions) —
+  mostra Eixo/Status/Nível atual/Próximo Nível (texto curto com o que
+  falta) e permite Matricular/Encerrar/Remover.
+- **Operacional (achado ao testar, não é bug):** tenants já existentes
+  (incluindo o seed local) não ganham as novas permissões
+  automaticamente só por reiniciar o backend — `PermissionsSyncService`
+  só sincroniza a tabela `Permission` (quais chaves existem), não a
+  associação `RolePermission` dos papéis. Precisou rodar `npm run
+  permissions:backfill` (mesmo script já usado nas fases anteriores
+  que adicionaram permissão nova) antes de testar.
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 41 suítes/230 testes (era 40/223, +7 testes novos de
+    `computeNivelProgress`), sem regressão; `npx eslint` nos arquivos
+    novos (`trilhas/*`) → limpo após `--fix` (arquivos novos, sem
+    drift pré-existente pra arriscar); `npx eslint` em
+    `people.service.ts`/`people.controller.ts` → comparação
+    mensagem-a-mensagem contra a baseline (`git stash` dos 3 arquivos
+    tocados) confirma **lista idêntica**, zero categoria nova.
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo,
+    rotas `/trilhas`, `/trilhas/[id]`, `/trilhas/new` geradas
+    corretamente; `npx eslint` nos arquivos novos → só
+    `react-hooks/set-state-in-effect` (mesma categoria já tolerada
+    desde Eixo/Percursos/Salas/Fase 11/13 — confirmado comparando
+    contagem com os arquivos equivalentes de `percursos`, mesma
+    proporção); `people-detail-layout-contract.tsx` → lista de lint
+    idêntica antes/depois (zero problemas, arquivo limpo).
+  - **Teste manual de ponta a ponta (API real, servidor local
+    reiniciado, `admin@seed.local`):**
+    1. Eixo/Percurso reaproveitados ("Eu Comigo Mesmo"/"Agressividade").
+       Criados 2 Níveis (ordem 1 sem Requisito; ordem 2 com faixa
+       etária 10-17 e 1 Requisito nota mínima 3 no Percurso).
+    2. Matriculado "Alessandro Barros" (11 anos) e "Alessandra Braga"
+       (adulta) na Trilha do Eixo.
+    3. Criado 1 Encontro com `percursoId` e 1 avaliação
+       (`qualityScore: 4`) pra Alessandro → `GET /people/:id/trilhas`
+       retornou `currentNivel: "Nivel 2 - Avancado"`, `nextNivel: null`
+       (trilha completa) — confirma idade OK + requisito cumprido
+       (`currentAverage: 4, met: true`).
+    4. Alessandra (sem avaliação, fora da faixa) → `currentNivel:
+       "Nivel 1"`, `nextNivel` = Nível 2 com `ageOk: false` e
+       `currentAverage: null, met: false` — confirma bloqueio por
+       idade e requisito simultaneamente diagnosticados.
+    5. Validações testadas e confirmadas com 400: 2ª matrícula ativa
+       no mesmo Eixo (`ensureNoActiveMatricula`); `order` duplicado no
+       mesmo Eixo; Requisito duplicado no mesmo Nível.
+    6. `PATCH` pra `ENDED` → `endsAt` auto-preenchido; nova matrícula
+       após isso aceita normalmente; `DELETE` (soft delete) → some da
+       listagem (`GET` só retorna `deletedAt: null`).
+    7. Dados de teste limpos ao final (matrículas, Requisito/Níveis
+       via cascade, matrícula de Projeto encerrada+removida, Encontro
+       de teste removido — virou `cancelled:true` por ter registro de
+       presença, comportamento correto da Fase 12).
+  - **Não testado manualmente no navegador** — mesma limitação já
+    registrada desde a Fase 10 (`chromium-cli`/Playwright não
+    instalados neste ambiente).
+
 ## Fase 13 do plano de Oficinas/Percursos — Relatório do Encontro (2026-12-02)
 
 Fase 13 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`

@@ -21,6 +21,7 @@ import {
   Network,
   Phone,
   Pill,
+  Trophy,
   Users,
   Wallet,
 } from "lucide-react";
@@ -33,6 +34,7 @@ import { HealthConditionsPanel } from "@/modules/people/features/health-conditio
 import { MedicationsPanel } from "@/modules/people/features/medications/ui/medications-panel";
 import { PeopleFinancialRelationsPanel } from "@/modules/people/features/people-financial/ui/people-financial-relations-panel";
 import { PersonSensitiveDocumentsPanel } from "@/modules/people/features/sensitive-documents/ui/person-sensitive-documents-panel";
+import { TrilhasPanel } from "@/modules/people/features/trilhas/ui/trilhas-panel";
 import {
   GENDER_LABELS,
   GENDER_OPTIONS,
@@ -720,6 +722,14 @@ export const peopleDetailLayout: DetailLayoutConfig<PeopleDetailLayoutContext> =
       flushContent: true,
       content: ({ mode, person }) =>
         mode === "edit" ? <DetentionsPanel personId={person.id} /> : UNAVAILABLE_BEFORE_SAVE,
+    },
+    {
+      key: "trilhas",
+      label: "Trilhas",
+      icon: <Trophy className="size-4" />,
+      flushContent: true,
+      content: ({ mode, person }) =>
+        mode === "edit" ? <TrilhasPanel personId={person.id} /> : UNAVAILABLE_BEFORE_SAVE,
     },
     {
       key: "atendimentos",

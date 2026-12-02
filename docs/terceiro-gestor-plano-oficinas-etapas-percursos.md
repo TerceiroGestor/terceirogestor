@@ -773,22 +773,28 @@ concluída (2026-12-02):**
   sem gatilho definido ainda (decisão do usuário).
 - Evidência completa em `PLAN.md`.
 
-### Fase 14 — Trilha: Nível, Requisito e Matrícula (gamificação sobre o Percurso)
+### Fase 14 — Trilha: Nível, Requisito e Matrícula (gamificação sobre o Percurso) — `[x]` concluída (2026-12-02)
 
-- Só faz sentido depois da Fase 6/7 (Percurso + avaliação) estarem em
-  uso real.
-- Schema: `Nivel`, `Requisito` (aponta pra `Percurso`), `MatriculaTrilha`.
+- Schema: `Nivel` (pertence a 1 Eixo, com `order` próprio - a
+  progressão é sequencial, só alcança o Nível N depois do N-1),
+  `Requisito` (pertence a 1 Nivel, aponta pra 1 Percurso do mesmo
+  Eixo, cascade no delete do Nivel), `MatriculaTrilha` (sub-recurso de
+  Pessoa, ação manual explícita - mesmo padrão de `ProjectEnrollment`,
+  com `deletedAt` pra corrigir matrícula feita por engano). Não existe
+  model `Trilha` separado - "a Trilha de um Eixo" é só a sequência
+  ordenada dos seus Níveis.
 - Regra de liberação de Nível (faixa etária + pré-requisito) é lógica
-  de serviço pura.
-- Progresso calculado on-read a partir das avaliações da Fase 7, nunca
-  armazenado em coluna própria — mesmo princípio do `getReport` de
-  `Case`/`Attendance`. Um ledger append-only (`EventoProgresso`) só
-  entra se a agregação simples não for granular o suficiente —
-  avaliar depois de uso real, não desenhar antecipado.
-- Frontend: módulo `trilhas` (Detail com Níveis/Requisitos); aba
-  "Trilhas" na tela de Pessoa.
-- **Esforço:** alto. **Risco:** médio-alto — maior bloco novo, mas sem
-  tocar código existente (módulos novos por cima do Percurso).
+  de serviço pura (`computeNivelProgress`, testada isoladamente sem
+  Prisma) - faixa etária bloqueia **avanço** por aquele Nível, não a
+  matrícula em si.
+- Progresso calculado on-read a partir das avaliações da Fase 7
+  (`MeetingAttendance.qualityScore`), nunca armazenado em coluna
+  própria. `EventoProgresso` (ledger append-only) não entrou - não foi
+  necessário, confirmado no teste manual ponta a ponta.
+- Frontend: módulo `trilhas` (catálogo de Nível, com aba "Requisitos"
+  no Detail de cada Nível); aba "Trilhas" nova na tela de Pessoa
+  (matricular/encerrar/remover + Nível atual/próximo).
+- Evidência completa em `PLAN.md`.
 
 ### Fase 15 — Conquistas (selos)
 

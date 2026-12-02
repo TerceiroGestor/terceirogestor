@@ -40,6 +40,11 @@ import {
   salasListAction,
 } from "@/web-client/registry/actions/salas";
 import {
+  trilhasCreateAction,
+  trilhasDetailAction,
+  trilhasListAction,
+} from "@/web-client/registry/actions/trilhas";
+import {
   pendenciasDetailAction,
   pendenciasListAction,
 } from "@/web-client/registry/actions/pendencias";
@@ -149,6 +154,10 @@ import {
   salasSearchView,
 } from "@/web-client/registry/searchViews/salas";
 import {
+  trilhasDetailSearchView,
+  trilhasSearchView,
+} from "@/web-client/registry/searchViews/trilhas";
+import {
   pendenciasDetailSearchView,
   pendenciasSearchView,
 } from "@/web-client/registry/searchViews/pendencias";
@@ -218,6 +227,9 @@ const WINDOW_ACTIONS: WindowAction[] = [
   salasListAction,
   salasDetailAction,
   salasCreateAction,
+  trilhasListAction,
+  trilhasDetailAction,
+  trilhasCreateAction,
   pendenciasListAction,
   pendenciasDetailAction,
   meetingsDetailAction,
@@ -290,6 +302,8 @@ const SEARCH_VIEWS: SearchViewDefinition[] = [
   percursosDetailSearchView,
   salasSearchView,
   salasDetailSearchView,
+  trilhasSearchView,
+  trilhasDetailSearchView,
   pendenciasSearchView,
   pendenciasDetailSearchView,
   adminSingletonSearchView,

@@ -21,6 +21,7 @@ import {
   resolvePagination,
 } from '../../core/utils/pagination';
 import { normalizeString } from '../../core/utils/strings';
+import { TrilhasService } from '../trilhas/trilhas.service';
 import { CreateHouseholdAssetDto } from './dto/create-household-asset.dto';
 import { CreatePersonAssetDto } from './dto/create-person-asset.dto';
 import { CreatePersonAttachmentDto } from './dto/create-person-attachment.dto';
@@ -50,6 +51,8 @@ import { UpdatePersonHealthConditionDto } from './dto/update-person-health-condi
 import { UpdatePersonIncomeDto } from './dto/update-person-income.dto';
 import { UpdatePersonMedicationDto } from './dto/update-person-medication.dto';
 import { UpdatePersonDto } from './dto/update-person.dto';
+import { CreatePersonTrilhaMatriculaDto } from './dto/create-person-trilha-matricula.dto';
+import { UpdatePersonTrilhaMatriculaDto } from './dto/update-person-trilha-matricula.dto';
 import { UpsertPersonSensitiveDocumentsDto } from './dto/upsert-person-sensitive-documents.dto';
 import { UpdateHouseholdTransferDto } from './dto/update-household-transfer.dto';
 import { UpdatePersonEducationDto } from './dto/update-person-education.dto';
@@ -962,6 +965,7 @@ export class PeopleService {
     private readonly cep: CepService,
     private readonly pii: PiiCryptoService,
     private readonly requestContext: RequestContextService,
+    private readonly trilhas: TrilhasService,
   ) {}
 
   async create(tenantId: string, dto: CreatePersonDto) {
@@ -4196,5 +4200,126 @@ export class PeopleService {
         notes: relation.notes ?? null,
       },
     });
+  }
+
+  // Fase 14 (plano Oficinas/Percursos, Trilha): MatriculaTrilha e
+  // sub-recurso de Pessoa, mesmo padrao de health-conditions/educations
+  // (rota /people/:id/trilhas, sem modulo proprio). Progresso embutido
+  // na listagem vem de TrilhasService.computeTrilhaProgress, sempre
+  // calculado on-read.
+  async listPersonTrilhas(tenantId: string, personId: string) {
+    await this.findById(tenantId, personId);
+    const matriculas = await this.prisma.matriculaTrilha.findMany({
+      where: { tenantId, personId, deletedAt: null },
+      include: { eixo: { select: { id: true, name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return Promise.all(
+      matriculas.map(async (matricula) => ({
+        ...matricula,
+        progress: await this.trilhas.computeTrilhaProgress(
+          tenantId,
+          personId,
+          matricula.eixoId,
+        ),
+      })),
+    );
+  }
+
+  async createPersonTrilhaMatricula(
+    tenantId: string,
+    personId: string,
+    dto: CreatePersonTrilhaMatriculaDto,
+  ) {
+    await this.findById(tenantId, personId);
+
+    const eixo = await this.prisma.eixo.findFirst({
+      where: { id: dto.eixoId, tenantId },
+      select: { id: true, name: true },
+    });
+    if (!eixo) throw new BadRequestException('Eixo invalido');
+
+    await this.ensureNoActiveMatricula(tenantId, personId, dto.eixoId);
+
+    return this.prisma.matriculaTrilha.create({
+      data: { tenantId, personId, eixoId: dto.eixoId },
+      include: { eixo: { select: { id: true, name: true } } },
+    });
+  }
+
+  async updatePersonTrilhaMatricula(
+    tenantId: string,
+    personId: string,
+    matriculaId: string,
+    dto: UpdatePersonTrilhaMatriculaDto,
+  ) {
+    const existing = await this.prisma.matriculaTrilha.findFirst({
+      where: { id: matriculaId, tenantId, personId, deletedAt: null },
+    });
+    if (!existing) throw new NotFoundException('Matricula nao encontrada');
+
+    if (dto.status === 'ACTIVE' && existing.status !== 'ACTIVE') {
+      await this.ensureNoActiveMatricula(
+        tenantId,
+        personId,
+        existing.eixoId,
+        existing.id,
+      );
+    }
+
+    const shouldAutoSetEndsAt =
+      dto.status === 'ENDED' && existing.endsAt === null;
+
+    return this.prisma.matriculaTrilha.update({
+      where: { id: matriculaId },
+      data: {
+        status: dto.status,
+        ...(shouldAutoSetEndsAt ? { endsAt: new Date() } : {}),
+        ...(dto.status === 'ACTIVE' ? { endsAt: null } : {}),
+      },
+      include: { eixo: { select: { id: true, name: true } } },
+    });
+  }
+
+  async removePersonTrilhaMatricula(
+    tenantId: string,
+    personId: string,
+    matriculaId: string,
+  ) {
+    const existing = await this.prisma.matriculaTrilha.findFirst({
+      where: { id: matriculaId, tenantId, personId, deletedAt: null },
+    });
+    if (!existing) throw new NotFoundException('Matricula nao encontrada');
+
+    await this.prisma.matriculaTrilha.update({
+      where: { id: matriculaId },
+      data: { deletedAt: new Date() },
+    });
+    return { ok: true as const };
+  }
+
+  private async ensureNoActiveMatricula(
+    tenantId: string,
+    personId: string,
+    eixoId: string,
+    excludeId?: string,
+  ) {
+    const existing = await this.prisma.matriculaTrilha.findFirst({
+      where: {
+        tenantId,
+        personId,
+        eixoId,
+        status: 'ACTIVE',
+        deletedAt: null,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new BadRequestException(
+        'Pessoa ja esta matriculada nesta Trilha (matricula ativa).',
+      );
+    }
   }
 }

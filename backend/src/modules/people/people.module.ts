@@ -3,11 +3,18 @@ import { PrismaModule } from '../../core/prisma/prisma.module';
 import { CepModule } from '../../core/cep/cep.module';
 import { PiiModule } from '../../core/pii/pii.module';
 import { RequestContextModule } from '../../core/request-context/request-context.module';
+import { TrilhasModule } from '../trilhas/trilhas.module';
 import { PeopleController } from './people.controller';
 import { PeopleService } from './people.service';
 
 @Module({
-  imports: [PrismaModule, CepModule, PiiModule, RequestContextModule],
+  imports: [
+    PrismaModule,
+    CepModule,
+    PiiModule,
+    RequestContextModule,
+    TrilhasModule,
+  ],
   controllers: [PeopleController],
   providers: [PeopleService],
 })

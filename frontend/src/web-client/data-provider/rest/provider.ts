@@ -88,6 +88,13 @@ import {
   updateSalaRecord,
 } from "@/web-client/data-provider/rest/salas";
 import {
+  createTrilhaRecord,
+  deleteTrilhaRecord,
+  readTrilha,
+  searchTrilhas,
+  updateTrilhaRecord,
+} from "@/web-client/data-provider/rest/trilhas";
+import {
   deletePendenciaRecord,
   readPendencia,
   searchPendencias,
@@ -379,6 +386,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
             return (await searchPercursos(authToken, args)) as unknown as SearchResult<T>;
           case "salas.list":
             return (await searchSalas(authToken, args)) as unknown as SearchResult<T>;
+          case "trilhas.list":
+            return (await searchTrilhas(authToken, args)) as unknown as SearchResult<T>;
           case "pendencias.list":
             return (await searchPendencias(authToken, args)) as unknown as SearchResult<T>;
           case "projects.list":
@@ -543,6 +552,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
             return (await readPercurso(authToken, id)) as unknown as T;
           case "salas.detail":
             return (await readSala(authToken, id)) as unknown as T;
+          case "trilhas.detail":
+            return (await readTrilha(authToken, id)) as unknown as T;
           case "pendencias.detail":
             return (await readPendencia(authToken, id)) as unknown as T;
           case "projects.detail":
@@ -597,6 +608,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return (await createPercursoRecord(authToken, payload as never)) as unknown as T;
         case "salas.detail":
           return (await createSalaRecord(authToken, payload as never)) as unknown as T;
+        case "trilhas.detail":
+          return (await createTrilhaRecord(authToken, payload as never)) as unknown as T;
         case "projects.detail":
           return (await createProjectRecord(authToken, payload as never)) as unknown as T;
         case "tasks.detail":
@@ -650,6 +663,8 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return (await updatePercursoRecord(authToken, id, payload as never)) as unknown as T;
         case "salas.detail":
           return (await updateSalaRecord(authToken, id, payload as never)) as unknown as T;
+        case "trilhas.detail":
+          return (await updateTrilhaRecord(authToken, id, payload as never)) as unknown as T;
         case "pendencias.detail":
           return (await updatePendenciaRecord(authToken, id, payload as never)) as unknown as T;
         case "projects.detail":
@@ -722,6 +737,9 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
           return;
         case "salas.detail":
           await deleteSalaRecord(authToken, id);
+          return;
+        case "trilhas.detail":
+          await deleteTrilhaRecord(authToken, id);
           return;
         case "pendencias.detail":
           await deletePendenciaRecord(authToken, id);

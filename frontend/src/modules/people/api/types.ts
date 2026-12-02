@@ -8,3 +8,4 @@ export type * from "./types/education";
 export type * from "./types/detentions";
 export type * from "./types/contacts";
 export type * from "./types/sensitive-documents";
+export type * from "./types/trilhas";

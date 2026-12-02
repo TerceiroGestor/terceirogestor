@@ -3,6 +3,7 @@ import { PrismaService } from '../../core/prisma/prisma.service';
 import { CepService } from '../../core/cep/cep.service';
 import { PiiCryptoService } from '../../core/pii/pii-crypto.service';
 import { RequestContextService } from '../../core/request-context/request-context.service';
+import { TrilhasService } from '../trilhas/trilhas.service';
 import { PeopleService } from './people.service';
 
 describe('PeopleService', () => {
@@ -19,6 +20,7 @@ describe('PeopleService', () => {
           provide: RequestContextService,
           useValue: {} as RequestContextService,
         },
+        { provide: TrilhasService, useValue: {} as TrilhasService },
       ],
     }).compile();
 

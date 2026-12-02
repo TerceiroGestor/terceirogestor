@@ -13,3 +13,4 @@ export * from "./education";
 export * from "./detentions";
 export * from "./contacts";
 export * from "./sensitive-documents";
+export * from "./trilhas";
