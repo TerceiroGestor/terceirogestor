@@ -661,22 +661,60 @@ Evidência completa em `PLAN.md`.
 
 ### Fase 11 — Séries de Encontro: prévia com conflitos, alterar em lote, cancelar e recriar, extraordinário
 
-- Backend: `previewActionOccurrences` (já existe, só gera datas) passa
-  a checar conflito de sala/facilitador/pessoa pra cada data antes de
-  confirmar (usa a validação da Fase 10). `updateActionOccurrenceBatch`
-  (hoje só muda `status` em lote) ganha a opção de mudar horário/sala/
-  facilitador em lote pros Encontros futuros de uma série (J2-03) —
-  Encontros já realizados ou com registro não são afetados. Fluxo de
-  "cancelar o restante da série + gerar nova série" (J2-05) encadeia o
-  cancelamento (Fase 12) com uma nova chamada de criação em lote. Novo
-  campo `isExtraordinary` em `Meeting` pra Encontros avulsos fora de
-  série (J2-06).
-- Frontend: tela de prévia mostra datas + conflitos antes de confirmar
-  o agendamento em lote (J2-01) e a alteração em lote (J2-03); flag
-  visual de "extraordinário" na lista de Encontros.
-- **Esforço:** alto — mexe em agendamento já usado em produção, com
-  várias regras novas ao mesmo tempo. **Risco:** médio-alto, maior
-  cuidado de regressão. **Depende de:** Fase 10.
+Dividida em sub-entregas (seção 6 deste plano já recomendava; usuário
+confirmou em 2026-12-02): "conflito na prévia primeiro, edição em lote
+depois", em vez de uma fase só em cima de endpoints já em produção.
+
+**Sub-entrega 1 — prévia com conflito + diálogo revisado — `[x]`
+concluída (2026-12-02):**
+
+- Backend: `previewActionOccurrences` (já existia, só gerava datas)
+  passa a checar conflito de sala/facilitador/pessoa pra cada data
+  (usa a validação da Fase 10, reaproveitada sem alterar o fluxo
+  singular — método novo e separado pro lote). `bulkCreateActionOccurrences`
+  ganhou `salaId`/`percursoId` e revalida o conflito antes de criar —
+  datas com conflito bloqueante são puladas automaticamente, não
+  abortam a leva inteira (decisão do usuário).
+- **Revisão do diálogo "Agendar encontros" pedida pelo usuário
+  (2026-12-02)** (`action-occurrences-section.tsx` - diálogo de criação
+  em lote/série, não a tela de Detail do Encontro, que já tem Sala/
+  Percurso desde a Fase 10):
+  - **Removido** o campo "Educadores/Equipe" (`TeamPeopleGroupPicker`/
+    `teamPeopleGroupIds`) — **confirmado em código que não era usado
+    pra nada**: gravava `ActionOccurrenceTeamGroup`, mas nenhuma tela
+    do frontend lia ou exibia esse dado. Limpeza completa (decisão do
+    usuário): removido dos 3 DTOs/métodos de Encontro (criar 1, editar
+    1, criar em lote) - a tabela `ActionOccurrenceTeamGroup` continua
+    no schema (dropar é uma migration "contrair" separada, backlogada).
+    Diferente de "Responsáveis" (`teamParticipants`/`MeetingTeamParticipation`),
+    que é usado de verdade (aba Responsáveis do Encontro) e continua.
+  - **Adicionado** seletor de Sala (mesmo padrão do Select já usado no
+    Detail do Encontro desde a Fase 10), com botão "+" abrindo um
+    diálogo de criação rápida (`SalaQuickCreateDialog`) sem sair do
+    diálogo de agendamento — **achado ao implementar: não existia
+    nenhum padrão de "criar dentro do Select" no projeto** (a
+    expectativa inicial deste plano estava errada nesse ponto); o que
+    já existe e foi reaproveitado é o padrão de diálogo de criação
+    rápida disparado por um botão (`project-action-quick-create-dialog.tsx`
+    e afins), não um item dentro do dropdown.
+  - **Adicionado** seletor de Percurso (mesmo padrão do Select já usado
+    no Detail do Encontro desde a Fase 6/7).
+  - Evidência completa em `PLAN.md`.
+
+**Sub-entrega 2 — ainda não iniciada:**
+
+- Backend: `updateActionOccurrenceBatch` (hoje só muda `status` em
+  lote) ganha a opção de mudar horário/sala/facilitador em lote pros
+  Encontros futuros de uma série (J2-03) — Encontros já realizados ou
+  com registro não são afetados. Fluxo de "cancelar o restante da
+  série + gerar nova série" (J2-05) encadeia o cancelamento (Fase 12)
+  com uma nova chamada de criação em lote. Novo campo `isExtraordinary`
+  em `Meeting` pra Encontros avulsos fora de série (J2-06).
+- Frontend: UI pra alteração em lote (J2-03); flag visual de
+  "extraordinário" na lista de Encontros.
+- **Esforço:** alto — mexe em agendamento já usado em produção.
+  **Risco:** médio-alto, maior cuidado de regressão. **Depende de:**
+  Fase 10, sub-entrega 1.
 
 ### Fase 12 — Cancelamento em vez de exclusão de Encontro — `[x]` concluída (2026-11-29)
 

@@ -58,11 +58,6 @@ export class CreateActionOccurrenceDto {
 
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
-  teamPeopleGroupIds?: string[];
-
-  @IsOptional()
-  @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MeetingTeamParticipantInputDto)
   teamParticipants?: MeetingTeamParticipantInputDto[];
@@ -110,6 +105,30 @@ export class PreviewActionOccurrencesDto {
   @ArrayMinSize(1)
   @IsIn(WEEK_DAYS, { each: true })
   daysOfWeek!: (typeof WEEK_DAYS)[number][];
+
+  /// Fase 11 (sub-entrega 1): precisa do horario (e opcionalmente Sala/
+  /// facilitador) pra calcular conflito por data na mesma chamada que
+  /// gera a previa - sem isso nao ha o que comparar.
+  @Matches(TIME_OF_DAY_PATTERN, {
+    message: 'startTime deve estar no formato HH:mm',
+  })
+  startTime!: string;
+
+  @IsOptional()
+  @Matches(TIME_OF_DAY_PATTERN, {
+    message: 'endTime deve estar no formato HH:mm',
+  })
+  endTime?: string | null;
+
+  @IsOptional()
+  @IsUUID('4')
+  salaId?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MeetingTeamParticipantInputDto)
+  teamParticipants?: MeetingTeamParticipantInputDto[];
 }
 
 export class BulkCreateActionOccurrencesDto {
@@ -120,14 +139,17 @@ export class BulkCreateActionOccurrencesDto {
 
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
-  teamPeopleGroupIds?: string[];
-
-  @IsOptional()
-  @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MeetingTeamParticipantInputDto)
   teamParticipants?: MeetingTeamParticipantInputDto[];
+
+  @IsOptional()
+  @IsUUID('4')
+  percursoId?: string | null;
+
+  @IsOptional()
+  @IsUUID('4')
+  salaId?: string | null;
 
   @IsString()
   startDate!: string;

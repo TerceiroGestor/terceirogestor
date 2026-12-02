@@ -40,11 +40,6 @@ export class UpdateActionOccurrenceDto {
   peopleGroupIds?: string[];
 
   @IsOptional()
-  @IsArray()
-  @IsUUID('4', { each: true })
-  teamPeopleGroupIds?: string[];
-
-  @IsOptional()
   @IsUUID('4')
   percursoId?: string | null;
 

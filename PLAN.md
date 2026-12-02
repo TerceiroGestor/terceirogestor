@@ -4,6 +4,99 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 11 do plano de Oficinas/Percursos — Séries, sub-entrega 1 (prévia com conflito) (2026-12-02)
+
+Fase 11 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5) — "a segunda de maior risco do plano" (seção 6): mexe em
+`previewActionOccurrences`/`bulkCreateActionOccurrences`, endpoints já
+em produção desde 2026-11-16. Dividida em sub-entregas, como o próprio
+plano recomenda ("conflito na prévia primeiro, edição em lote depois")
+e o usuário confirmou — **esta entrega fecha só a primeira**: prévia
+com conflito + diálogo "Agendar encontros" revisado. Edição em lote de
+horário/sala/facilitador, fluxo "cancelar série + recriar" (J2-05) e
+`isExtraordinary` (J2-06) ficam para a sub-entrega 2, inalterados no
+plano. Planejado em modo plan (aprovado pelo usuário) antes de
+implementar — plano revisado por um agente `Plan` dedicado antes da
+aprovação.
+
+- **Backend:** `timeRangesOverlap`/mensagens de conflito (Fase 10)
+  ganharam 3 funções puras companheiras (`buildSalaConflictMessage`/
+  `buildFacilitadorConflictMessage`/`buildPersonWarningMessage`,
+  reaproveitadas pelos dois fluxos agora) e `matchBulkScheduleConflicts`
+  (`meeting-schedule-conflicts.ts`) — núcleo puro, sem Prisma, que casa
+  candidatos já buscados contra as datas realmente geradas (não contra
+  "qualquer candidato no intervalo de calendário"). `checkMeetingScheduleConflicts`
+  (Fase 10, singular) **não foi tocado** — método novo e separado,
+  `checkBulkMeetingScheduleConflicts` (`actions.service.ts`), busca os
+  candidatos 1x pro intervalo inteiro (3 queries, não N×3 pra N datas)
+  e delega o casamento pro núcleo puro. `previewActionOccurrences`
+  ganhou `startTime`/`endTime?`/`salaId?`/`teamParticipants?` no DTO e
+  passa a retornar `{ dates: [{ date, blocked, warnings }] }` em vez de
+  `{ dates: string[] }` (único consumidor, sem e2e - breaking change
+  seguro). `bulkCreateActionOccurrences` ganhou `salaId?`/`percursoId?`
+  no DTO (aplicados a cada Encontro gerado) e revalida o conflito antes
+  do `createMany` (depois de `MAX_BULK_OCCURRENCES`, pra não gastar as
+  queries num lote que já seria rejeitado por tamanho) — datas com
+  conflito bloqueante são **puladas automaticamente** (decisão do
+  usuário: não aborta a leva inteira), resposta ganhou
+  `skippedDates`/`scheduleWarnings`. **Limpeza completa de
+  `teamPeopleGroupIds`** (decisão do usuário: "Educadores/Equipe" não
+  tinha nenhum uso em nenhuma tela, confirmado em código) nos 3 DTOs/
+  métodos de Encontro (criar 1, editar 1, criar em lote),
+  `ensureTeamPeopleGroupsBelongToAction` (sem chamador, removido) e no
+  `actionOccurrenceInclude` — a tabela `ActionOccurrenceTeamGroup`
+  **continua** no schema (dropar é uma migration "contrair" separada,
+  backlogada) e seu cascade em `deleteActionOccurrence` também continua
+  (limpa linhas históricas de antes desta mudança).
+- **Frontend:** diálogo "Agendar encontros" (`action-occurrences-section.tsx`)
+  perdeu "Educadores/Equipe" (`TeamPeopleGroupPicker` removido) e ganhou
+  Select de Sala (com botão "+" abrindo `SalaQuickCreateDialog`, criação
+  inline sem sair do diálogo - padrão novo, não existia antes um "criar
+  dentro do Select") e Select de Percurso. Etapa de prévia mostra um
+  badge por data ("Conflito"/"Aviso") e pré-marca como excluídas as
+  datas bloqueadas (mesmo mecanismo que já existia pra feriados) - o
+  usuário pode desmarcar de novo pra forçar, e o backend pula de
+  qualquer forma no confirmar. Toast final informa quantas datas foram
+  puladas por conflito e mostra os avisos de pessoa entre Projetos.
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 40 suítes/223 testes (era 40/216, +7 testes novos de
+    `matchBulkScheduleConflicts` - sem conflito, bloqueio sala/
+    facilitador, aviso de pessoa, não-duplicação de aviso, candidato
+    fora do conjunto de datas geradas ignorado, não-sobrescrita do
+    primeiro motivo de bloqueio), sem regressão; `npx eslint` em
+    `actions.service.ts` → comparação mensagem-a-mensagem contra a
+    baseline (HEAD antes desta entrada) confirma **zero categoria
+    nova** e até **menos problemas que a baseline** (324 vs. 365 - a
+    remoção de `teamPeopleGroupIds` eliminou 2 erros/3 avisos de
+    `@typescript-eslint/no-unsafe-*` que a falta de tipagem daquele
+    código causava). `--fix` em massa não foi usado (mesma lição da
+    Fase 10) - formatação das linhas novas corrigida à mão.
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo;
+    `npx eslint` nos arquivos tocados/novos → só
+    `react-hooks/set-state-in-effect` (3 ocorrências, mesma categoria
+    já tolerada desde Eixo/Percursos/Salas, nenhuma categoria nova).
+  - **Teste manual de ponta a ponta (API real, servidor local
+    reiniciado, `admin@seed.local`):**
+    1. Sala criada; Encontro pré-existente nela (06/07/2027, 10:00-
+       11:00).
+    2. `POST .../bulk/preview` (terças 06/07 a 20/07/2027, 10:30-11:30,
+       mesma Sala) → `{"date":"2027-07-06","blocked":"Sala ja
+       reservada..."}`, as outras 2 datas com `blocked: null` (confirma
+       cálculo de conflito por data, restrito às datas geradas).
+    3. `POST .../bulk` com os mesmos parâmetros (sem excluir a data
+       manualmente) → `created: 2`, `skippedDates` com a data de
+       06/07 e o motivo — confirma que pula em vez de abortar a leva.
+       Os 2 Encontros criados têm `salaId` aplicado corretamente.
+    4. `percursoId` de um Percurso **não vinculado** à Oficina em
+       `bulk` → `400 "Percurso invalido para esta oficina"` (confirma
+       a mesma validação de escopo da Fase 6/10, agora também no
+       fluxo em lote).
+    5. Dados de teste (1 Sala + 3 Encontros) limpos ao final.
+  - **Não testado manualmente no navegador** — mesma limitação já
+    registrada na Fase 10 (`chromium-cli`/Playwright não instalados
+    neste ambiente).
+
 ## Fase 10 do plano de Oficinas/Percursos — Sala + conflitos (2026-12-01)
 
 Fase 10 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
@@ -111,13 +204,31 @@ revisão do documento (fora do escopo desta entrada).
     6. `DELETE` na Sala com Encontro vinculado → `400`; Encontro A/C/
        D/E excluídos; `DELETE` na Sala sem vínculo → `200 {ok:true}`.
     7. Dados de teste todos limpos ao final (4 Encontros + 1 Sala).
-  - **Não testado manualmente no navegador** — `chromium-cli`/Playwright
-    não estão instalados neste ambiente (Windows, sem container
-    headless) e instalá-los não foi pedido; a validação de
-    comportamento ficou pela API real (mais rigorosa que clique de UI
-    pra lógica de negócio), e build/typecheck/lint confirmam que as
-    telas compilam. Fica pendente um teste de navegador se o usuário
-    quiser antes de considerar a fase encerrada.
+  - **Não testado manualmente no navegador na primeira rodada**
+    (`chromium-cli`/Playwright não instalados neste ambiente) — e essa
+    lacuna escondeu um bug real, só visível ao abrir a tela de
+    verdade: faltou registrar `salas.list`/`salas.detail` em
+    `web-client/data-provider/rest/provider.ts` (o roteador central de
+    `model` → chamada REST, usado por todo módulo via
+    `createRestDataProvider`) — arquivo **fora** de `modules/salas/`,
+    por isso passou batido ao copiar o padrão de `eixos`/`percursos`
+    módulo por módulo. `tsc`/`build`/`eslint` não detectam isso porque
+    o `model` é uma string solta (`switch` com `default: throw new
+    Error(...)`), sem checagem de tipo contra os módulos registrados -
+    só aparece em runtime, ao abrir a tela.
+    **Corrigido (2026-12-01, reportado pelo usuário):** criado
+    `web-client/data-provider/rest/salas.ts` (mesmo molde de
+    `eixos.ts`/`percursos.ts` - `searchSalas` + re-export de
+    `readSala`/`createSalaRecord`/`updateSalaRecord`/`deleteSalaRecord`),
+    e adicionados os 5 `case "salas.list"`/`"salas.detail"` que
+    faltavam nos switches de `search`/`read`/`create`/`update`/`delete`
+    de `provider.ts`. `npx tsc --noEmit` + `npm run build` + `eslint`
+    nos 2 arquivos → limpo. **Lição:** ao clonar um módulo de catálogo
+    (próxima vez que isso se repetir), checar também
+    `web-client/data-provider/rest/provider.ts` e o arquivo
+    `rest/<modulo>.ts` correspondente - não só os arquivos dentro de
+    `modules/<nome>/`. Ainda não testado no navegador depois da
+    correção.
 
 ## Fase 6 do plano de Oficinas/Percursos — Percurso (núcleo) (2026-12-01)
 

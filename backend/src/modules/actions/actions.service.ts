@@ -29,7 +29,16 @@ import {
 } from '../people/people.filters';
 import { generateOccurrenceDates } from './action-occurrence-schedule';
 import { meetingHasRecords } from './meeting-delete-rules';
-import { timeRangesOverlap } from './meeting-schedule-conflicts';
+import {
+  buildFacilitadorConflictMessage,
+  buildPersonWarningMessage,
+  buildSalaConflictMessage,
+  matchBulkScheduleConflicts,
+  timeRangesOverlap,
+  type FacilitadorConflictCandidate,
+  type PersonWarningCandidate,
+  type ScheduleConflictCandidate,
+} from './meeting-schedule-conflicts';
 import { AddMeetingTeamParticipationDto } from './dto/add-meeting-team-participation.dto';
 import { CreateActionTypeDto } from './dto/create-action-type.dto';
 import { CreateActionPeopleGroupDto } from './dto/create-action-people-group.dto';
@@ -418,10 +427,6 @@ const projectActionInclude = {
 } satisfies Prisma.ActivityInclude;
 
 const actionOccurrenceInclude = {
-  teamPeopleGroups: {
-    include: { peopleGroup: { select: { id: true, name: true } } },
-    orderBy: { createdAt: 'asc' },
-  },
   peopleGroups: {
     include: { peopleGroup: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'asc' },
@@ -536,25 +541,6 @@ export class ActionsService {
     });
     if (!peopleGroupLink)
       throw new BadRequestException('Grupos invalido');
-  }
-
-  private async ensureTeamPeopleGroupsBelongToAction(
-    tenantId: string,
-    actionId: string,
-    teamPeopleGroupIds: string[],
-  ) {
-    const uniqueIds = Array.from(new Set(teamPeopleGroupIds));
-    await Promise.all(
-      uniqueIds.map((peopleGroupId) =>
-        this.ensurePeopleGroupBelongsToAction(
-          tenantId,
-          actionId,
-          peopleGroupId,
-          'TEAM',
-        ),
-      ),
-    );
-    return uniqueIds;
   }
 
   private async ensureParticipantPeopleGroupsBelongToAction(
@@ -737,9 +723,7 @@ export class ActionsService {
         ),
       );
       if (conflict) {
-        throw new BadRequestException(
-          `Sala ja reservada para "${conflict.title}" nesse horario.`,
-        );
+        throw new BadRequestException(buildSalaConflictMessage(conflict.title));
       }
     }
 
@@ -773,7 +757,10 @@ export class ActionsService {
       );
       if (conflict) {
         throw new BadRequestException(
-          `${conflict.person.fullName} ja e facilitador(a) de "${conflict.meeting.title}" nesse horario.`,
+          buildFacilitadorConflictMessage(
+            conflict.person.fullName,
+            conflict.meeting.title,
+          ),
         );
       }
     }
@@ -813,13 +800,159 @@ export class ActionsService {
         ) {
           warnedPersonIds.add(row.personId);
           warnings.push(
-            `${row.person.fullName} tambem esta em "${row.meeting.title}" (outro projeto) nesse horario.`,
+            buildPersonWarningMessage(row.person.fullName, row.meeting.title),
           );
         }
       }
     }
 
     return warnings;
+  }
+
+  /// Fase 11 (sub-entrega 1, plano Oficinas/Percursos): versao em lote
+  /// de checkMeetingScheduleConflicts, usada so por previewActionOccurrences/
+  /// bulkCreateActionOccurrences - metodo separado (nao reaproveita o de
+  /// cima) pra nao arriscar regressao no fluxo singular, ja em producao.
+  /// Busca os candidatos 1x no intervalo [dates[0], dates[last]] (N datas
+  /// geradas = 3 queries, nao N*3); o casamento por data fica em
+  /// matchBulkScheduleConflicts (meeting-schedule-conflicts.ts), funcao
+  /// pura testada isoladamente sem mock de Prisma.
+  private async checkBulkMeetingScheduleConflicts(params: {
+    tenantId: string;
+    projectId: string;
+    dates: Date[];
+    startTime: string;
+    endTime?: string | null;
+    salaId?: string | null;
+    facilitadorPersonIds?: string[];
+    warningPersonIds?: string[];
+  }): Promise<{
+    blockedDates: Map<string, string>;
+    warningsByDate: Map<string, string[]>;
+  }> {
+    if (params.dates.length === 0) {
+      return { blockedDates: new Map(), warningsByDate: new Map() };
+    }
+
+    const dateKeys = new Set(
+      params.dates.map((date) => toDateOnlyString(date)),
+    );
+    const proposedByDate = new Map<
+      string,
+      { startTime: Date; endTime: Date | null }
+    >();
+    for (const date of params.dates) {
+      proposedByDate.set(toDateOnlyString(date), {
+        startTime: combineDateAndTime(date, params.startTime),
+        endTime: params.endTime
+          ? combineDateAndTime(date, params.endTime)
+          : null,
+      });
+    }
+    const rangeStart = params.dates[0];
+    const rangeEnd = params.dates[params.dates.length - 1];
+
+    let salaCandidates: ScheduleConflictCandidate[] = [];
+    if (params.salaId) {
+      const sameRoomMeetings = await this.prisma.meeting.findMany({
+        where: {
+          tenantId: params.tenantId,
+          salaId: params.salaId,
+          scheduledDate: { gte: rangeStart, lte: rangeEnd },
+          status: { not: 'CANCELED' },
+        },
+        select: {
+          title: true,
+          scheduledDate: true,
+          startTime: true,
+          endTime: true,
+        },
+      });
+      salaCandidates = sameRoomMeetings.map((meeting) => ({
+        dateKey: toDateOnlyString(meeting.scheduledDate),
+        startTime: meeting.startTime,
+        endTime: meeting.endTime,
+        title: meeting.title,
+      }));
+    }
+
+    let facilitadorCandidates: FacilitadorConflictCandidate[] = [];
+    if (params.facilitadorPersonIds?.length) {
+      const otherFacilitations =
+        await this.prisma.meetingTeamParticipation.findMany({
+          where: {
+            tenantId: params.tenantId,
+            role: 'FACILITADOR',
+            personId: { in: params.facilitadorPersonIds },
+            meeting: {
+              scheduledDate: { gte: rangeStart, lte: rangeEnd },
+              status: { not: 'CANCELED' },
+            },
+          },
+          select: {
+            person: { select: { fullName: true } },
+            meeting: {
+              select: {
+                title: true,
+                scheduledDate: true,
+                startTime: true,
+                endTime: true,
+              },
+            },
+          },
+        });
+      facilitadorCandidates = otherFacilitations.map((row) => ({
+        dateKey: toDateOnlyString(row.meeting.scheduledDate),
+        startTime: row.meeting.startTime,
+        endTime: row.meeting.endTime,
+        title: row.meeting.title,
+        fullName: row.person.fullName,
+      }));
+    }
+
+    let personCandidates: PersonWarningCandidate[] = [];
+    if (params.warningPersonIds?.length) {
+      const otherParticipations =
+        await this.prisma.meetingTeamParticipation.findMany({
+          where: {
+            tenantId: params.tenantId,
+            personId: { in: params.warningPersonIds },
+            meeting: {
+              scheduledDate: { gte: rangeStart, lte: rangeEnd },
+              status: { not: 'CANCELED' },
+              action: { projectId: { not: params.projectId } },
+            },
+          },
+          select: {
+            personId: true,
+            person: { select: { fullName: true } },
+            meeting: {
+              select: {
+                title: true,
+                scheduledDate: true,
+                startTime: true,
+                endTime: true,
+              },
+            },
+          },
+        });
+      personCandidates = otherParticipations.map((row) => ({
+        dateKey: toDateOnlyString(row.meeting.scheduledDate),
+        startTime: row.meeting.startTime,
+        endTime: row.meeting.endTime,
+        title: row.meeting.title,
+        personId: row.personId,
+        fullName: row.person.fullName,
+      }));
+    }
+
+    return matchBulkScheduleConflicts({
+      dateKeys,
+      proposedByDate,
+      salaCandidates,
+      facilitadorCandidates,
+      personCandidates,
+    });
   }
 
   // Fase 3 do plano mestre: uma pessoa pode ter presenca em N encontros
@@ -2057,14 +2190,6 @@ export class ActionsService {
       )
       : [];
 
-    const teamPeopleGroupIds = dto.teamPeopleGroupIds?.length
-      ? await this.ensureTeamPeopleGroupsBelongToAction(
-        user.tenantId,
-        actionId,
-        dto.teamPeopleGroupIds,
-      )
-      : [];
-
     if (dto.percursoId) {
       await this.ensurePercursoBelongsToAction(
         user.tenantId,
@@ -2126,16 +2251,6 @@ export class ActionsService {
         executedHtml: normalizeHtml(dto.executedHtml) ?? null,
         conclusionHtml: normalizeHtml(dto.conclusionHtml) ?? null,
         photoPaths: (normalizePhotoPaths(dto.photoPaths) as any) ?? null,
-        teamPeopleGroups: teamPeopleGroupIds.length
-          ? {
-            createMany: {
-              data: teamPeopleGroupIds.map((peopleGroupId) => ({
-                tenantId: user.tenantId,
-                peopleGroupId,
-              })),
-            },
-          }
-          : undefined,
         peopleGroups: peopleGroupIds.length
           ? {
             createMany: {
@@ -2301,7 +2416,33 @@ export class ActionsService {
       );
     }
 
-    return { dates: dates.map((date) => toDateOnlyString(date)) };
+    const previewTeamParticipants = dto.teamParticipants ?? [];
+    const { blockedDates, warningsByDate } =
+      await this.checkBulkMeetingScheduleConflicts({
+        tenantId: user.tenantId,
+        projectId,
+        dates,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        salaId: dto.salaId,
+        facilitadorPersonIds: previewTeamParticipants
+          .filter((participant) => participant.role === 'FACILITADOR')
+          .map((participant) => participant.personId),
+        warningPersonIds: previewTeamParticipants.map(
+          (participant) => participant.personId,
+        ),
+      });
+
+    return {
+      dates: dates.map((date) => {
+        const key = toDateOnlyString(date);
+        return {
+          date: key,
+          blocked: blockedDates.get(key) ?? null,
+          warnings: warningsByDate.get(key) ?? [],
+        };
+      }),
+    };
   }
 
   async bulkCreateActionOccurrences(
@@ -2321,13 +2462,17 @@ export class ActionsService {
       )
       : [];
 
-    const teamPeopleGroupIds = dto.teamPeopleGroupIds?.length
-      ? await this.ensureTeamPeopleGroupsBelongToAction(
+    if (dto.percursoId) {
+      await this.ensurePercursoBelongsToAction(
         user.tenantId,
         actionId,
-        dto.teamPeopleGroupIds,
-      )
-      : [];
+        dto.percursoId,
+      );
+    }
+
+    if (dto.salaId) {
+      await this.ensureSalaExists(user.tenantId, dto.salaId);
+    }
 
     const startDate = parseDateInput(dto.startDate);
     const endDate = parseDateInput(dto.endDate);
@@ -2370,6 +2515,41 @@ export class ActionsService {
       }
     }
 
+    // Fase 11 (sub-entrega 1): revalidacao defensiva - a previa (mesmo
+    // calculo, endpoint separado) pode ter ficado desatualizada entre o
+    // usuario ver as datas e confirmar. Datas com conflito bloqueante
+    // (sala/facilitador) sao puladas, nao abortam a leva inteira
+    // (decisao do usuario) - por isso roda depois de MAX_BULK_OCCURRENCES
+    // (nao vale gastar as queries de conflito num lote que ja seria
+    // rejeitado por tamanho) e antes do createMany.
+    const bulkTeamParticipants = dto.teamParticipants ?? [];
+    const { blockedDates, warningsByDate } =
+      await this.checkBulkMeetingScheduleConflicts({
+        tenantId: user.tenantId,
+        projectId,
+        dates,
+        startTime: dto.startTime,
+        endTime: endTimeOfDay,
+        salaId: dto.salaId,
+        facilitadorPersonIds: bulkTeamParticipants
+          .filter((participant) => participant.role === 'FACILITADOR')
+          .map((participant) => participant.personId),
+        warningPersonIds: bulkTeamParticipants.map(
+          (participant) => participant.personId,
+        ),
+      });
+    const skippedDates = dates
+      .map((date) => ({ date, key: toDateOnlyString(date) }))
+      .filter(({ key }) => blockedDates.has(key))
+      .map(({ date, key }) => ({
+        date: toDateOnlyString(date),
+        reason: blockedDates.get(key)!,
+      }));
+    const scheduleWarnings = Array.from(warningsByDate.values()).flat();
+    const datesToCreate = dates.filter(
+      (date) => !blockedDates.has(toDateOnlyString(date)),
+    );
+
     const recurrenceBatchId = randomUUID();
     const notes = dto.notes?.trim() ? dto.notes.trim() : null;
     const planHtml = normalizeHtml(dto.planHtml) ?? null;
@@ -2378,7 +2558,7 @@ export class ActionsService {
     const photoPaths = (normalizePhotoPaths(dto.photoPaths) as any) ?? null;
 
     await this.prisma.meeting.createMany({
-      data: dates.map((scheduledDate) => ({
+      data: datesToCreate.map((scheduledDate) => ({
         tenantId: user.tenantId,
         actionId,
         title: buildDefaultMeetingTitle(scheduledDate),
@@ -2387,6 +2567,8 @@ export class ActionsService {
         endTime: endTimeOfDay
           ? combineDateAndTime(scheduledDate, endTimeOfDay)
           : null,
+        percursoId: dto.percursoId ?? null,
+        salaId: dto.salaId ?? null,
         notes,
         planHtml,
         executedHtml,
@@ -2397,23 +2579,12 @@ export class ActionsService {
     });
 
     const createdOccurrenceIds =
-      teamPeopleGroupIds.length || peopleGroupIds.length || dto.teamParticipants?.length
+      peopleGroupIds.length || bulkTeamParticipants.length
         ? await this.prisma.meeting.findMany({
           where: { tenantId: user.tenantId, actionId, recurrenceBatchId },
           select: { id: true },
         })
         : [];
-    if (teamPeopleGroupIds.length && createdOccurrenceIds.length) {
-      await this.prisma.actionOccurrenceTeamGroup.createMany({
-        data: createdOccurrenceIds.flatMap((occurrence) =>
-          teamPeopleGroupIds.map((peopleGroupId) => ({
-            tenantId: user.tenantId,
-            occurrenceId: occurrence.id,
-            peopleGroupId,
-          })),
-        ),
-      });
-    }
     if (peopleGroupIds.length && createdOccurrenceIds.length) {
       await this.prisma.actionOccurrencePeopleGroup.createMany({
         data: createdOccurrenceIds.flatMap((occurrence) =>
@@ -2440,7 +2611,7 @@ export class ActionsService {
       projectId,
       actionId,
       meetingIds: createdOccurrenceIds.map((occurrence) => occurrence.id),
-      teamParticipants: dto.teamParticipants ?? [],
+      teamParticipants: bulkTeamParticipants,
     });
 
     const created = await this.prisma.meeting.findMany({
@@ -2453,6 +2624,8 @@ export class ActionsService {
       recurrenceBatchId,
       created: created.length,
       data: created.map((item) => serializeMeeting(item)),
+      skippedDates,
+      scheduleWarnings,
     };
   }
 
@@ -2490,15 +2663,6 @@ export class ActionsService {
           user.tenantId,
           actionId,
           dto.peopleGroupIds,
-        )
-        : undefined;
-
-    const teamPeopleGroupIds =
-      dto.teamPeopleGroupIds !== undefined
-        ? await this.ensureTeamPeopleGroupsBelongToAction(
-          user.tenantId,
-          actionId,
-          dto.teamPeopleGroupIds,
         )
         : undefined;
 
@@ -2615,40 +2779,6 @@ export class ActionsService {
           : {}),
       },
     });
-
-    if (teamPeopleGroupIds !== undefined) {
-      const current = await this.prisma.actionOccurrenceTeamGroup.findMany({
-        where: { tenantId: user.tenantId, occurrenceId: existing.id },
-        select: { id: true, peopleGroupId: true },
-      });
-      const toRemove = current.filter(
-        (row) => !teamPeopleGroupIds.includes(row.peopleGroupId),
-      );
-      const toAdd = teamPeopleGroupIds.filter(
-        (peopleGroupId) =>
-          !current.some((row) => row.peopleGroupId === peopleGroupId),
-      );
-      await this.prisma.$transaction([
-        ...(toRemove.length
-          ? [
-            this.prisma.actionOccurrenceTeamGroup.deleteMany({
-              where: { id: { in: toRemove.map((row) => row.id) } },
-            }),
-          ]
-          : []),
-        ...(toAdd.length
-          ? [
-            this.prisma.actionOccurrenceTeamGroup.createMany({
-              data: toAdd.map((peopleGroupId) => ({
-                tenantId: user.tenantId,
-                occurrenceId: existing.id,
-                peopleGroupId,
-              })),
-            }),
-          ]
-          : []),
-      ]);
-    }
 
     if (peopleGroupIds !== undefined) {
       const current = await this.prisma.actionOccurrencePeopleGroup.findMany({

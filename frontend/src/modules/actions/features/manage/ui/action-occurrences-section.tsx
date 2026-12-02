@@ -2,12 +2,20 @@
 
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { getTenantSlugFromPath, withTenantPath } from "@/lib/tenant-path";
 import { SectionDialog } from "@/components/section-dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,15 +26,19 @@ import {
   deleteMeeting,
   listMeetings,
   listActivityPeopleGroups,
+  listOficinaPercursos,
   previewBulkMeetings,
   type ActionPeopleParticipationRole,
   type ApiMeeting,
   type ApiActivityPeopleGroup,
+  type ApiOficinaPercurso,
   type MeetingTeamParticipantInput,
   type OccurrenceStatus,
   type WeekDay,
 } from "@/modules/actions/api";
 import { getPerson } from "@/modules/people/api";
+import { listSalas, type ApiSala } from "@/modules/salas/api";
+import { SalaQuickCreateDialog } from "@/modules/salas/shared/ui/sala-quick-create-dialog";
 import {
   ACTION_PEOPLE_PARTICIPATION_ROLE_LABELS,
   OCCURRENCE_STATUS_LABELS,
@@ -48,6 +60,8 @@ import {
 } from "@/components/record-browser/RecordBrowserViewSwitcher";
 import { getStandardViewIcon } from "@/web-client/registry/view-icons";
 
+const NONE_VALUE = "__none__";
+
 async function runInBatches<T>(
   items: T[],
   batchSize: number,
@@ -57,53 +71,6 @@ async function runInBatches<T>(
     const batch = items.slice(i, i + batchSize);
     await Promise.allSettled(batch.map((item) => run(item)));
   }
-}
-
-function TeamPeopleGroupPicker({
-  groups,
-  selectedIds,
-  onChange,
-  disabled,
-}: {
-  groups: ApiActivityPeopleGroup[];
-  selectedIds: string[];
-  onChange: (next: string[]) => void;
-  disabled?: boolean;
-}) {
-  if (groups.length === 0) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        Nenhum Grupos de equipe vinculado a esta oficina.
-      </p>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-2 rounded-md border border-border/60 p-2">
-      {groups.map((link) => {
-        const checked = selectedIds.includes(link.peopleGroupId);
-        return (
-          <label
-            key={link.id}
-            className="flex cursor-pointer items-center gap-2 text-sm"
-          >
-            <Checkbox
-              checked={checked}
-              disabled={disabled}
-              onCheckedChange={(next) => {
-                onChange(
-                  next
-                    ? [...selectedIds, link.peopleGroupId]
-                    : selectedIds.filter((id) => id !== link.peopleGroupId),
-                );
-              }}
-            />
-            {link.peopleGroup.name}
-          </label>
-        );
-      })}
-    </div>
-  );
 }
 
 function resolveErrorMessage(err: unknown, fallback: string) {
@@ -192,6 +159,8 @@ function buildOccurrenceColumns(): ColumnDef<ApiMeeting>[] {
   ];
 }
 
+type BulkSchedulePreviewDate = { date: string; blocked: string | null; warnings: string[] };
+
 type BulkScheduleDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -199,7 +168,9 @@ type BulkScheduleDialogProps = {
   projectId: string;
   actionId: string;
   groups: ApiActivityPeopleGroup[];
-  teamGroups: ApiActivityPeopleGroup[];
+  salas: ApiSala[];
+  percursos: ApiOficinaPercurso[];
+  onSalaCreated: (sala: ApiSala) => void;
   onCompleted: () => void;
 };
 
@@ -210,13 +181,17 @@ function BulkScheduleOccurrencesDialog({
   projectId,
   actionId,
   groups,
-  teamGroups,
+  salas,
+  percursos,
+  onSalaCreated,
   onCompleted,
 }: BulkScheduleDialogProps) {
   const { toast } = useToast();
   const [step, setStep] = React.useState<"form" | "preview">("form");
   const [peopleGroupIds, setPeopleGroupIds] = React.useState<string[]>([]);
-  const [teamPeopleGroupIds, setTeamPeopleGroupIds] = React.useState<string[]>([]);
+  const [salaId, setSalaId] = React.useState("");
+  const [percursoId, setPercursoId] = React.useState("");
+  const [salaQuickCreateOpen, setSalaQuickCreateOpen] = React.useState(false);
   const [teamParticipants, setTeamParticipants] = React.useState<
     Array<{ personId: string; role: ActionPeopleParticipationRole; fullName: string }>
   >([]);
@@ -227,7 +202,7 @@ function BulkScheduleOccurrencesDialog({
   const [startTime, setStartTime] = React.useState("");
   const [endTime, setEndTime] = React.useState("");
   const [notes, setNotes] = React.useState("");
-  const [previewDates, setPreviewDates] = React.useState<string[]>([]);
+  const [previewDates, setPreviewDates] = React.useState<BulkSchedulePreviewDate[]>([]);
   const [excludedDates, setExcludedDates] = React.useState<Set<string>>(new Set());
   const [loadingPreview, setLoadingPreview] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -237,7 +212,8 @@ function BulkScheduleOccurrencesDialog({
     if (!open) return;
     setStep("form");
     setPeopleGroupIds([]);
-    setTeamPeopleGroupIds([]);
+    setSalaId("");
+    setPercursoId("");
     setTeamParticipants([]);
     setStartDate("");
     setEndDate("");
@@ -279,13 +255,26 @@ function BulkScheduleOccurrencesDialog({
     setLoadingPreview(true);
     setError(null);
     try {
+      const teamParticipantsPayload: MeetingTeamParticipantInput[] = teamParticipants.map(
+        (participant) => ({ personId: participant.personId, role: participant.role }),
+      );
       const result = await previewBulkMeetings(token, projectId, actionId, {
         startDate,
         endDate,
         daysOfWeek,
+        startTime,
+        endTime: endTime || null,
+        salaId: salaId || null,
+        teamParticipants: teamParticipantsPayload.length ? teamParticipantsPayload : undefined,
       });
       setPreviewDates(result.dates);
-      setExcludedDates(new Set());
+      // Fase 11 (sub-entrega 1): datas com conflito bloqueante (sala/
+      // facilitador) vem pre-marcadas como excluidas, mesmo mecanismo ja
+      // usado pra feriados - usuario pode desmarcar de novo se quiser
+      // forcar (o confirmar no backend pula de qualquer forma).
+      setExcludedDates(
+        new Set(result.dates.filter((item) => item.blocked).map((item) => item.date)),
+      );
       setStep("preview");
     } catch (err) {
       setError(resolveErrorMessage(err, "Falha ao calcular as datas do agendamento."));
@@ -303,7 +292,8 @@ function BulkScheduleOccurrencesDialog({
       );
       const result = await bulkCreateMeetings(token, projectId, actionId, {
         peopleGroupIds: peopleGroupIds.length ? peopleGroupIds : undefined,
-        teamPeopleGroupIds: teamPeopleGroupIds.length ? teamPeopleGroupIds : undefined,
+        percursoId: percursoId || null,
+        salaId: salaId || null,
         teamParticipants: teamParticipantsPayload.length ? teamParticipantsPayload : undefined,
         startDate,
         endDate,
@@ -313,10 +303,20 @@ function BulkScheduleOccurrencesDialog({
         notes: notes.trim() ? notes.trim() : null,
         excludedDates: excludedDates.size ? [...excludedDates] : undefined,
       });
+      const descriptionParts = [`${result.created} encontro(s) criado(s).`];
+      if (result.skippedDates.length) {
+        descriptionParts.push(`${result.skippedDates.length} pulada(s) por conflito.`);
+      }
       toast({
         title: "Encontros agendados",
-        description: `${result.created} encontro(s) criado(s).`,
+        description: descriptionParts.join(" "),
       });
+      if (result.scheduleWarnings.length) {
+        toast({
+          title: "Aviso de agenda",
+          description: result.scheduleWarnings.join(" "),
+        });
+      }
       onCompleted();
       onOpenChange(false);
     } catch (err) {
@@ -413,12 +413,55 @@ function BulkScheduleOccurrencesDialog({
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label>Educadores/Equipe</Label>
-              <TeamPeopleGroupPicker
-                groups={teamGroups}
-                selectedIds={teamPeopleGroupIds}
-                onChange={setTeamPeopleGroupIds}
-              />
+              <Label>Sala</Label>
+              <div className="flex items-center gap-2">
+                <Select
+                  value={salaId || NONE_VALUE}
+                  onValueChange={(next) => setSalaId(next === NONE_VALUE ? "" : next)}
+                >
+                  <SelectTrigger className="flex-1">
+                    <SelectValue placeholder="Sem sala vinculada" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE_VALUE}>Sem sala vinculada</SelectItem>
+                    {salas.map((sala) => (
+                      <SelectItem key={sala.id} value={sala.id}>
+                        {sala.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => setSalaQuickCreateOpen(true)}
+                  aria-label="Nova sala"
+                >
+                  <Plus className="size-4" />
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>Percurso</Label>
+              <Select
+                value={percursoId || NONE_VALUE}
+                onValueChange={(next) => setPercursoId(next === NONE_VALUE ? "" : next)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Sem percurso vinculado" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE_VALUE}>Sem percurso vinculado</SelectItem>
+                  {percursos.map((link) => (
+                    <SelectItem key={link.percursoId} value={link.percursoId}>
+                      {link.percurso.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-2 sm:col-span-2">
@@ -515,17 +558,26 @@ function BulkScheduleOccurrencesDialog({
           </p>
 
           <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto rounded-md border border-border/60 p-2">
-            {previewDates.map((date) => {
-              const checked = !excludedDates.has(date);
+            {previewDates.map((item) => {
+              const checked = !excludedDates.has(item.date);
               return (
                 <label
-                  key={date}
+                  key={item.date}
                   className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50"
                 >
-                  <Checkbox checked={checked} onCheckedChange={() => toggleExcluded(date)} />
+                  <Checkbox checked={checked} onCheckedChange={() => toggleExcluded(item.date)} />
                   <span className={checked ? "" : "text-muted-foreground line-through"}>
-                    {formatDateWithWeekday(date)}
+                    {formatDateWithWeekday(item.date)}
                   </span>
+                  {item.blocked ? (
+                    <Badge variant="destructive" title={item.blocked}>
+                      Conflito
+                    </Badge>
+                  ) : item.warnings.length ? (
+                    <Badge variant="secondary" title={item.warnings.join(" ")}>
+                      Aviso
+                    </Badge>
+                  ) : null}
                 </label>
               );
             })}
@@ -541,6 +593,15 @@ function BulkScheduleOccurrencesDialog({
       maxSelectable={10}
       title="Adicionar responsável pelo encontro"
       onConfirm={handleAddResponsibles}
+    />
+    <SalaQuickCreateDialog
+      open={salaQuickCreateOpen}
+      onOpenChange={setSalaQuickCreateOpen}
+      token={token}
+      onCreated={(sala) => {
+        onSalaCreated(sala);
+        setSalaId(sala.id);
+      }}
     />
     </>
   );
@@ -568,7 +629,8 @@ export function ActionOccurrencesSection({
   const tenantSlug = getTenantSlugFromPath(pathname) ?? "";
   const [occurrences, setOccurrences] = React.useState<ApiMeeting[]>([]);
   const [groups, setGroups] = React.useState<ApiActivityPeopleGroup[]>([]);
-  const [teamGroups, setTeamGroups] = React.useState<ApiActivityPeopleGroup[]>([]);
+  const [salas, setSalas] = React.useState<ApiSala[]>([]);
+  const [percursos, setPercursos] = React.useState<ApiOficinaPercurso[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [view, setView] = React.useState<"list" | "calendar">("list");
@@ -623,22 +685,34 @@ export function ActionOccurrencesSection({
     }
   }, [token, projectId, actionId]);
 
-  const loadTeamGroups = React.useCallback(async () => {
+  const loadSalas = React.useCallback(async () => {
     try {
-      const response = await listActivityPeopleGroups(token, projectId, actionId, {
-        participationKind: "TEAM",
-      });
-      setTeamGroups(response);
+      const response = await listSalas(token, { isActive: true, all: true });
+      setSalas(response.data);
     } catch {
-      setTeamGroups([]);
+      setSalas([]);
+    }
+  }, [token]);
+
+  const loadPercursos = React.useCallback(async () => {
+    try {
+      const response = await listOficinaPercursos(token, projectId, actionId);
+      setPercursos(response);
+    } catch {
+      setPercursos([]);
     }
   }, [token, projectId, actionId]);
+
+  const handleSalaCreated = React.useCallback((sala: ApiSala) => {
+    setSalas((previous) => [...previous, sala]);
+  }, []);
 
   React.useEffect(() => {
     void loadOccurrences();
     void loadGroups();
-    void loadTeamGroups();
-  }, [loadOccurrences, loadGroups, loadTeamGroups]);
+    void loadSalas();
+    void loadPercursos();
+  }, [loadOccurrences, loadGroups, loadSalas, loadPercursos]);
 
   React.useEffect(() => {
     onCountChange?.(occurrences.length);
@@ -885,7 +959,9 @@ export function ActionOccurrencesSection({
         projectId={projectId}
         actionId={actionId}
         groups={groups}
-        teamGroups={teamGroups}
+        salas={salas}
+        percursos={percursos}
+        onSalaCreated={handleSalaCreated}
         onCompleted={() => void loadOccurrences()}
       />
     </>

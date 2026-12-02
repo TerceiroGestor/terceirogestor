@@ -339,12 +339,6 @@ export type WeekDay = "SUN" | "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT";
 
 export type OccurrenceStatus = "SCHEDULED" | "DONE" | "CANCELED";
 
-export type ApiActionOccurrenceTeamGroup = {
-  id: string;
-  peopleGroupId: string;
-  peopleGroup: { id: string; name: string };
-};
-
 export type ApiActionOccurrencePeopleGroup = {
   id: string;
   peopleGroupId: string;
@@ -374,7 +368,6 @@ export type ApiMeeting = {
   updatedAt: string;
   peopleGroup: { id: string; name: string } | null;
   peopleGroups: ApiActionOccurrencePeopleGroup[];
-  teamPeopleGroups: ApiActionOccurrenceTeamGroup[];
   percurso: { id: string; name: string } | null;
   sala: { id: string; name: string } | null;
 };
@@ -439,7 +432,6 @@ export type MeetingInput = {
   startTime: string;
   endTime?: string | null;
   peopleGroupIds?: string[];
-  teamPeopleGroupIds?: string[];
   percursoId?: string | null;
   salaId?: string | null;
   notes?: string | null;
@@ -456,7 +448,6 @@ export type MeetingUpdateInput = {
   startTime?: string;
   endTime?: string | null;
   peopleGroupIds?: string[];
-  teamPeopleGroupIds?: string[];
   percursoId?: string | null;
   salaId?: string | null;
   status?: OccurrenceStatus;
@@ -474,8 +465,9 @@ export type MeetingTeamParticipantInput = {
 
 export type BulkCreateMeetingsInput = {
   peopleGroupIds?: string[];
-  teamPeopleGroupIds?: string[];
   teamParticipants?: MeetingTeamParticipantInput[];
+  percursoId?: string | null;
+  salaId?: string | null;
   startDate: string;
   endDate: string;
   daysOfWeek: WeekDay[];
@@ -489,20 +481,37 @@ export type BulkCreateMeetingsInput = {
   excludedDates?: string[];
 };
 
+/**
+ * Fase 11 (sub-entrega 1): datas puladas automaticamente no confirmar
+ * por terem conflito bloqueante (sala/facilitador) - nao abortam a
+ * leva inteira (decisao do usuario).
+ */
 export type BulkCreateMeetingsResponse = {
   recurrenceBatchId: string;
   created: number;
   data: ApiMeeting[];
+  skippedDates: Array<{ date: string; reason: string }>;
+  scheduleWarnings: string[];
 };
 
 export type PreviewMeetingsInput = {
   startDate: string;
   endDate: string;
   daysOfWeek: WeekDay[];
+  startTime: string;
+  endTime?: string | null;
+  salaId?: string | null;
+  teamParticipants?: MeetingTeamParticipantInput[];
 };
 
+/**
+ * Fase 11 (sub-entrega 1): cada data gerada ja vem com o conflito
+ * calculado - `blocked` (motivo textual) quando sala/facilitador estao
+ * ocupados nesse horario, `warnings` quando alguem da equipe tambem
+ * esta em outro Encontro de Projeto diferente (nunca bloqueia).
+ */
 export type PreviewMeetingsResponse = {
-  dates: string[];
+  dates: Array<{ date: string; blocked: string | null; warnings: string[] }>;
 };
 
 export type UpdateMeetingBatchInput = {

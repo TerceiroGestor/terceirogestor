@@ -1133,3 +1133,16 @@ compartilhado (`core/utils/`) que envolve `create`/`update` desses
 serviços e traduz `P2002` em `BadRequestException` amigável, aplicado
 de uma vez em `ActivityType`, `Eixo` e qualquer catálogo seguinte, em
 vez de corrigir um por um.
+
+## Dropar `ActionOccurrenceTeamGroup` do schema (achado na Fase 11, sub-entrega 1, 2026-12-02)
+
+`teamPeopleGroupIds`/"Educadores/Equipe" foi removido por completo dos
+3 DTOs/métodos de Encontro (criar 1, editar 1, criar em lote) na Fase
+11 (sub-entrega 1) - confirmado sem nenhum uso em nenhuma tela do
+frontend. A tabela `ActionOccurrenceTeamGroup` (schema) e seu cascade
+de exclusão em `deleteActionOccurrence` continuam de propósito, só pra
+limpar linhas históricas de Encontros criados antes desta mudança.
+**Gatilho:** quando se confirmar que não há uso real/histórico que
+dependa dessa tabela (ex.: nenhum relatório/export a referencia) -
+dropar via migration "contrair" (2 deploys: parar de escrever primeiro
+- já feito -, depois remover a tabela).
