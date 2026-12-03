@@ -8,3 +8,4 @@ export * from "./people-groups";
 export * from "./people-participations";
 export * from "./percursos";
 export * from "./project-actions";
+export * from "./project-report";

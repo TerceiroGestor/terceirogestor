@@ -30,6 +30,10 @@ import {
 import { generateOccurrenceDates } from './action-occurrence-schedule';
 import { meetingHasRecords } from './meeting-delete-rules';
 import {
+  computeAverageScore,
+  computeCompletionPercent,
+} from './project-progress-report';
+import {
   buildFacilitadorConflictMessage,
   buildPersonWarningMessage,
   buildSalaConflictMessage,
@@ -59,6 +63,9 @@ import { ListProjectActionAttendanceSummaryQueryDto } from './dto/list-project-a
 import { ListProjectActionAttendancesQueryDto } from './dto/list-project-action-attendances-query.dto';
 import { ListProjectActionPeopleParticipationsQueryDto } from './dto/list-project-action-people-participations-query.dto';
 import { ListProjectActionsQueryDto } from './dto/list-project-actions-query.dto';
+import { ListProjectAttendanceSummaryQueryDto } from './dto/list-project-attendance-summary-query.dto';
+import { ListProjectOccurrencesReportQueryDto } from './dto/list-project-occurrences-report-query.dto';
+import { ListProjectPercursoProgressQueryDto } from './dto/list-project-percurso-progress-query.dto';
 import {
   UpdateActionOccurrenceBatchDto,
   UpdateActionOccurrenceDto,
@@ -4428,6 +4435,463 @@ export class ActionsService {
       data,
       pagination: buildPaginationMeta({ page, limit, total, isAll: false }),
     };
+  }
+
+  /**
+   * Fase 17 (plano Oficinas/Percursos, Acompanhamento - J7-01):
+   * andamento do Projeto (Encontros previstos/realizados/cancelados e
+   * percentual concluido) - so leitura, nunca armazenado. `action: {
+   * projectId }` cobre todas as Oficinas do Projeto de uma vez, nao
+   * uma so (diferente de toda consulta de Meeting ja existente, que
+   * sempre exige `actionId`).
+   */
+  async getProjectProgress(tenantId: string, projectId: string) {
+    await this.ensureProjectExists(tenantId, projectId);
+
+    const counts = await this.prisma.meeting.groupBy({
+      by: ['status'],
+      where: { tenantId, action: { projectId } },
+      _count: { _all: true },
+    });
+
+    const byStatus: Record<string, number> = {
+      SCHEDULED: 0,
+      DONE: 0,
+      CANCELED: 0,
+    };
+    for (const row of counts) {
+      byStatus[row.status] = row._count._all;
+    }
+    const total = byStatus.SCHEDULED + byStatus.DONE + byStatus.CANCELED;
+
+    return {
+      total,
+      scheduled: byStatus.SCHEDULED,
+      done: byStatus.DONE,
+      canceled: byStatus.CANCELED,
+      completionPercent: computeCompletionPercent(
+        byStatus.DONE,
+        byStatus.CANCELED,
+        total,
+      ),
+    };
+  }
+
+  /**
+   * Fase 17 (Acompanhamento - J7-02, versao Projeto): mesma frequencia
+   * por pessoa que `listProjectActionAttendanceSummary` (Fase 7) ja
+   * calcula por Oficina, mas atravessando todas as Oficinas do Projeto
+   * de uma vez - 1 linha por (pessoa, Oficina). Quando `actionId` vem
+   * no query, delega 100% pro metodo singular ja testado (nunca o
+   * altera - mesmo cuidado de toda fase anterior que mexeu perto de
+   * endpoint ja em producao).
+   */
+  async listProjectAttendanceSummary(
+    user: JwtUser,
+    projectId: string,
+    query: ListProjectAttendanceSummaryQueryDto,
+  ) {
+    if (query.actionId) {
+      return this.listProjectActionAttendanceSummary(
+        user,
+        projectId,
+        query.actionId,
+        query,
+      );
+    }
+
+    await this.ensureProjectExists(user.tenantId, projectId);
+
+    const { page, limit, skip, take } = resolvePagination({
+      page: query.page,
+      limit: query.limit,
+      all: false,
+      defaultLimit: DEFAULT_LIMIT,
+      maxLimit: MAX_LIMIT,
+    });
+
+    const q = normalizeString(query.q);
+    const from = parseDateInput(query.from);
+    const to = parseDateInput(query.to, { endOfDay: true });
+
+    const participationWhere: Prisma.ProjectActionPeopleParticipationWhereInput =
+      {
+        tenantId: user.tenantId,
+        participationKind: 'PARTICIPANT',
+        isActive: true,
+        deletedAt: null,
+        action: { projectId },
+        enrollment: {
+          status: 'ACTIVE',
+          deletedAt: null,
+          ...(q
+            ? {
+                OR: [
+                  { person: { fullName: { contains: q } } },
+                  {
+                    person: {
+                      peopleGroupParticipations: {
+                        some: {
+                          tenantId: user.tenantId,
+                          isActive: true,
+                          deletedAt: null,
+                          peopleGroup: { name: { contains: q } },
+                        },
+                      },
+                    },
+                  },
+                ],
+              }
+            : {}),
+        },
+      };
+
+    const [participations, total] = await Promise.all([
+      this.prisma.projectActionPeopleParticipation.findMany({
+        where: participationWhere,
+        include: {
+          action: { select: { id: true, title: true } },
+          enrollment: {
+            include: {
+              person: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  avatarUrl: true,
+                  peopleGroupParticipations: {
+                    where: { isActive: true, deletedAt: null },
+                    select: {
+                      peopleGroup: {
+                        select: { id: true, name: true, category: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: [
+          { action: { title: 'asc' } },
+          { person: { fullName: 'asc' } },
+        ],
+        skip,
+        take,
+      }),
+      this.prisma.projectActionPeopleParticipation.count({
+        where: participationWhere,
+      }),
+    ]);
+
+    const pagination = buildPaginationMeta({
+      page,
+      limit,
+      total,
+      isAll: false,
+    });
+
+    if (!participations.length) {
+      return { data: [], pagination };
+    }
+
+    const actionIds = Array.from(
+      new Set(participations.map((row) => row.actionId)),
+    );
+    const meetings = await this.prisma.meeting.findMany({
+      where: {
+        tenantId: user.tenantId,
+        actionId: { in: actionIds },
+        status: { not: 'CANCELED' },
+        ...(from || to
+          ? {
+              scheduledDate: {
+                ...(from ? { gte: from } : {}),
+                ...(to ? { lte: to } : {}),
+              },
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        actionId: true,
+        peopleGroups: { select: { peopleGroupId: true } },
+      },
+    });
+    const meetingsByAction = new Map<string, typeof meetings>();
+    for (const meeting of meetings) {
+      const list = meetingsByAction.get(meeting.actionId) ?? [];
+      list.push(meeting);
+      meetingsByAction.set(meeting.actionId, list);
+    }
+
+    const personIds = Array.from(
+      new Set(participations.map((row) => row.enrollment!.personId)),
+    );
+    const personGroupRows = await this.prisma.peopleGroupParticipation.findMany(
+      {
+        where: {
+          tenantId: user.tenantId,
+          personId: { in: personIds },
+          isActive: true,
+          deletedAt: null,
+        },
+        select: { personId: true, peopleGroupId: true },
+      },
+    );
+    const groupIdsByPerson = new Map<string, Set<string>>();
+    for (const row of personGroupRows) {
+      const set = groupIdsByPerson.get(row.personId) ?? new Set<string>();
+      set.add(row.peopleGroupId);
+      groupIdsByPerson.set(row.personId, set);
+    }
+
+    const isEligibleForMeeting = (
+      personId: string,
+      meeting: { peopleGroups: { peopleGroupId: string }[] },
+    ) => {
+      if (!meeting.peopleGroups.length) return true;
+      const personGroupIds =
+        groupIdsByPerson.get(personId) ?? new Set<string>();
+      return meeting.peopleGroups.some((row) =>
+        personGroupIds.has(row.peopleGroupId),
+      );
+    };
+
+    const enrollmentIds = Array.from(
+      new Set(participations.map((row) => row.enrollmentId).filter(Boolean)),
+    ) as string[];
+    const attendanceRows = await this.prisma.meetingAttendance.findMany({
+      where: {
+        tenantId: user.tenantId,
+        occurrenceId: { in: meetings.map((row) => row.id) },
+        enrollmentId: { in: enrollmentIds },
+      },
+      select: {
+        enrollmentId: true,
+        occurrenceId: true,
+        status: true,
+        qualityScore: true,
+      },
+    });
+    const attendanceByEnrollment = new Map<string, typeof attendanceRows>();
+    for (const row of attendanceRows) {
+      const list = attendanceByEnrollment.get(row.enrollmentId) ?? [];
+      list.push(row);
+      attendanceByEnrollment.set(row.enrollmentId, list);
+    }
+
+    const data = participations.map((participation) => {
+      const actionMeetings = meetingsByAction.get(participation.actionId) ?? [];
+      const eligibleMeetings = actionMeetings.filter((meeting) =>
+        isEligibleForMeeting(participation.enrollment!.personId, meeting),
+      );
+      const totalMeetings = eligibleMeetings.length;
+      const attendanceRowsForEnrollment = participation.enrollmentId
+        ? (attendanceByEnrollment.get(participation.enrollmentId) ?? [])
+        : [];
+      const attendanceByMeeting = new Map(
+        attendanceRowsForEnrollment.map((row) => [row.occurrenceId, row]),
+      );
+
+      let presentCount = 0;
+      const scores: number[] = [];
+      for (const meeting of eligibleMeetings) {
+        const attendance = attendanceByMeeting.get(meeting.id);
+        if (!attendance) continue;
+        if (attendance.status === 'PRESENT') presentCount += 1;
+        if (
+          attendance.qualityScore !== null &&
+          attendance.qualityScore !== undefined
+        ) {
+          scores.push(attendance.qualityScore);
+        }
+      }
+
+      return {
+        action: participation.action,
+        enrollment: this.serializeEnrollment(participation.enrollment as any),
+        participationId: participation.id,
+        totalMeetings,
+        presentCount,
+        attendanceRate: totalMeetings > 0 ? presentCount / totalMeetings : null,
+        averageQuality: computeAverageScore(scores),
+        occurrencesCount: 0,
+      };
+    });
+
+    return { data, pagination };
+  }
+
+  /**
+   * Fase 17 (Acompanhamento - J7-03 + J7-05): lista de Encontros do
+   * Projeto inteiro (todas as Oficinas), com filtros - serve tanto o
+   * relatorio por facilitador/periodo (J7-03) quanto o relatorio de
+   * Encontros extraordinarios (J7-05), que no fundo pedem a mesma
+   * lista com filtros diferentes. Reaproveita `actionOccurrenceInclude`/
+   * `serializeMeeting` (mesma forma do GET singular, Fase 13) - cada
+   * linha ja carrega planHtml/executedHtml/conclusionHtml/notes/
+   * isExtraordinary prontos pro link de cada Encontro abrir a aba
+   * "Relatorio" (Fase 13) sem precisar de outra chamada.
+   */
+  async listProjectOccurrencesReport(
+    user: JwtUser,
+    projectId: string,
+    query: ListProjectOccurrencesReportQueryDto,
+  ) {
+    await this.ensureProjectExists(user.tenantId, projectId);
+
+    const { page, limit, skip, take } = resolvePagination({
+      page: query.page,
+      limit: query.limit,
+      all: false,
+      defaultLimit: DEFAULT_LIMIT,
+      maxLimit: MAX_LIMIT,
+    });
+
+    const from = parseDateInput(query.from);
+    const to = parseDateInput(query.to, { endOfDay: true });
+
+    const where: Prisma.MeetingWhereInput = {
+      tenantId: user.tenantId,
+      action: { projectId },
+      ...(query.actionId ? { actionId: query.actionId } : {}),
+      ...(from || to
+        ? {
+            scheduledDate: {
+              ...(from ? { gte: from } : {}),
+              ...(to ? { lte: to } : {}),
+            },
+          }
+        : {}),
+      ...(query.isExtraordinaryValue !== undefined
+        ? { isExtraordinary: query.isExtraordinaryValue }
+        : {}),
+      ...(query.facilitadorPersonId
+        ? {
+            teamParticipations: {
+              some: {
+                personId: query.facilitadorPersonId,
+                role: 'FACILITADOR',
+              },
+            },
+          }
+        : {}),
+    };
+
+    const [data, total] = await Promise.all([
+      this.prisma.meeting.findMany({
+        where,
+        include: {
+          ...actionOccurrenceInclude,
+          action: { select: { id: true, title: true } },
+        },
+        orderBy: [{ scheduledDate: 'desc' }, { startTime: 'desc' }],
+        skip,
+        take,
+      }),
+      this.prisma.meeting.count({ where }),
+    ]);
+
+    return {
+      data: data.map((item) => serializeMeeting(item)),
+      pagination: buildPaginationMeta({ page, limit, total, isAll: false }),
+    };
+  }
+
+  /**
+   * Fase 17 (Acompanhamento - J7-04): avanco por Percurso, pra todo
+   * mundo que o Projeto atende (nao so 1 pessoa, como
+   * `computeTrilhaProgress`/Fase 14; nao so 1 Oficina, como
+   * `averageQuality`/Fase 7). So pessoa×Percurso com pelo menos 1
+   * registro de presenca aparece (evita explosao combinatoria de quem
+   * nunca participou daquele Percurso) - media `null` quando nao ha
+   * nota, nunca 0 (J7-04: "sem avaliacoes" deve aparecer como tal).
+   */
+  async listProjectPercursoProgress(
+    tenantId: string,
+    projectId: string,
+    query: ListProjectPercursoProgressQueryDto,
+  ) {
+    await this.ensureProjectExists(tenantId, projectId);
+
+    const from = parseDateInput(query.from);
+    const to = parseDateInput(query.to, { endOfDay: true });
+
+    const rows = await this.prisma.meetingAttendance.findMany({
+      where: {
+        tenantId,
+        occurrence: {
+          action: { projectId },
+          percursoId: { not: null },
+          ...(from || to
+            ? {
+                scheduledDate: {
+                  ...(from ? { gte: from } : {}),
+                  ...(to ? { lte: to } : {}),
+                },
+              }
+            : {}),
+        },
+      },
+      select: {
+        qualityScore: true,
+        enrollment: {
+          select: { personId: true, person: { select: { fullName: true } } },
+        },
+        occurrence: {
+          select: { percursoId: true, percurso: { select: { name: true } } },
+        },
+      },
+    });
+
+    type PercursoProgressEntry = {
+      personId: string;
+      fullName: string;
+      percursoId: string;
+      percursoName: string;
+      scores: number[];
+      attendanceCount: number;
+    };
+    const grouped = new Map<string, PercursoProgressEntry>();
+    for (const row of rows) {
+      const percursoId = row.occurrence.percursoId;
+      if (!percursoId) continue;
+      const personId = row.enrollment.personId;
+      const key = `${personId}:${percursoId}`;
+      const entry =
+        grouped.get(key) ??
+        ({
+          personId,
+          fullName: row.enrollment.person.fullName,
+          percursoId,
+          percursoName: row.occurrence.percurso?.name ?? '',
+          scores: [],
+          attendanceCount: 0,
+        } satisfies PercursoProgressEntry);
+      entry.attendanceCount += 1;
+      if (row.qualityScore !== null && row.qualityScore !== undefined) {
+        entry.scores.push(row.qualityScore);
+      }
+      grouped.set(key, entry);
+    }
+
+    const data = Array.from(grouped.values())
+      .map((entry) => ({
+        personId: entry.personId,
+        fullName: entry.fullName,
+        percursoId: entry.percursoId,
+        percursoName: entry.percursoName,
+        averageScore: computeAverageScore(entry.scores),
+        evaluatedCount: entry.scores.length,
+        attendanceCount: entry.attendanceCount,
+      }))
+      .sort(
+        (a, b) =>
+          a.fullName.localeCompare(b.fullName) ||
+          a.percursoName.localeCompare(b.percursoName),
+      );
+
+    return { data };
   }
 
   async upsertProjectActionAttendances(

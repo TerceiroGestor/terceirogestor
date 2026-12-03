@@ -852,22 +852,30 @@ concluída (2026-12-02):**
   `pendencias` (lista + detail, sem criação manual - nasce sempre de
   gatilho), no padrão canônico. Evidência completa em `PLAN.md`.
 
-### Fase 17 — Acompanhamento e relatórios gerenciais (Jornada 7)
+### Fase 17 — Acompanhamento e relatórios gerenciais (Jornada 7) — `[x]` concluída (2026-12-03)
 
+- **Achado ao explorar:** J7-03 (relatórios por facilitador/período) e
+  J7-05 (Encontros extraordinários) pedem a mesma coisa no fundo -
+  uma lista de Encontros do Projeto com filtros diferentes - virou
+  1 endpoint só. J7-01 (andamento) e J7-04 (avanço por Percurso pra
+  todo mundo que o Projeto atende) eram genuinamente novos - sem
+  nenhum precedente de "Encontros por status num Projeto" nem de
+  "nota agregada por Percurso pra todo mundo" (só existiam as versões
+  por pessoa, Fase 14, e por Oficina, Fase 7).
 - Backend: agregações calculadas na consulta (nunca armazenadas) para:
   andamento do Projeto (Encontros realizados/cancelados/previstos,
   percentual concluído — J7-01); frequência por pessoa/Oficina/período
-  (J7-02); relatórios por facilitador e período (J7-03, reaproveita a
-  Fase 13); avanço por Percurso (J7-04, reaproveita a Fase 7 — "sem
-  avaliações" deve aparecer como tal, nunca como zero); relatório
-  separado de Encontros extraordinários (J7-05, reaproveita a flag da
-  Fase 11).
-- Frontend: telas de acompanhamento no Detail do Projeto e/ou
-  dashboard, no padrão já usado pelos indicadores existentes.
-- **Esforço:** médio-alto (agrega dado de quase todas as fases
-  anteriores). **Risco:** baixo — só leitura, não altera nenhum dado.
-  **Depende de:** Fases 6, 7, 11, 13 (ao menos parcialmente prontas
-  pra cada relatório fazer sentido).
+  (J7-02, método novo e separado do da Fase 7, delega pra ele quando
+  filtrado por 1 Oficina); relatórios por facilitador e período (J7-03,
+  reaproveita a Fase 13); avanço por Percurso (J7-04, reaproveita a
+  Fase 7 — "sem avaliações" deve aparecer como tal, nunca como zero);
+  relatório separado de Encontros extraordinários (J7-05, reaproveita
+  a flag da Fase 11) - J7-03 e J7-05 compartilham o mesmo endpoint
+  (`occurrences-report`), só com filtros diferentes.
+- Frontend: aba "Acompanhamento" no Detail do Projeto, com as 4 seções
+  (andamento, frequência, relatório de Encontros, avanço por Percurso)
+  - mesmo padrão já usado pelos indicadores da Dashboard do tenant.
+- Evidência completa em `PLAN.md`.
 
 ## 6. Riscos transversais
 

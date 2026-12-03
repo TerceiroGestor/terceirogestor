@@ -558,3 +558,47 @@ export type PreviewMeetingBatchUpdateResponse = {
   }>;
   skippedMeetings: SkippedBatchMeeting[];
 };
+
+/**
+ * Fase 17 (plano Oficinas/Percursos, Acompanhamento): tipos dos 4
+ * relatorios novos de Projeto - todos so leitura, nunca armazenados.
+ */
+export type ApiProjectProgress = {
+  total: number;
+  scheduled: number;
+  done: number;
+  canceled: number;
+  completionPercent: number | null;
+};
+
+export type ProjectAttendanceSummaryItem = ActionAttendanceSummaryItem & {
+  action: { id: string; title: string };
+};
+
+export type ProjectAttendanceSummaryResponse = {
+  data: ProjectAttendanceSummaryItem[];
+  pagination: PaginationMeta;
+};
+
+export type ApiProjectOccurrence = ApiMeeting & {
+  action: { id: string; title: string };
+};
+
+export type ProjectOccurrencesReportResponse = {
+  data: ApiProjectOccurrence[];
+  pagination: PaginationMeta;
+};
+
+export type ProjectPercursoProgressItem = {
+  personId: string;
+  fullName: string;
+  percursoId: string;
+  percursoName: string;
+  averageScore: number | null;
+  evaluatedCount: number;
+  attendanceCount: number;
+};
+
+export type ProjectPercursoProgressResponse = {
+  data: ProjectPercursoProgressItem[];
+};

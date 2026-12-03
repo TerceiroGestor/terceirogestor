@@ -37,6 +37,9 @@ import { ListProjectActionAttendanceSummaryQueryDto } from './dto/list-project-a
 import { ListProjectActionAttendancesQueryDto } from './dto/list-project-action-attendances-query.dto';
 import { ListProjectActionPeopleParticipationsQueryDto } from './dto/list-project-action-people-participations-query.dto';
 import { ListProjectActionsQueryDto } from './dto/list-project-actions-query.dto';
+import { ListProjectAttendanceSummaryQueryDto } from './dto/list-project-attendance-summary-query.dto';
+import { ListProjectOccurrencesReportQueryDto } from './dto/list-project-occurrences-report-query.dto';
+import { ListProjectPercursoProgressQueryDto } from './dto/list-project-percurso-progress-query.dto';
 import {
   UpdateActionOccurrenceBatchDto,
   UpdateActionOccurrenceDto,
@@ -210,6 +213,49 @@ export class ProjectActionsController {
       user,
       projectId,
       actionId,
+      query,
+    );
+  }
+
+  @Get(':projectId/progress')
+  @Permissions('actions.read')
+  async getProjectProgress(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+  ) {
+    return this.service.getProjectProgress(user.tenantId, projectId);
+  }
+
+  @Get(':projectId/attendance-summary')
+  @Permissions('actions.read')
+  async listProjectAttendanceSummary(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Query() query: ListProjectAttendanceSummaryQueryDto,
+  ) {
+    return this.service.listProjectAttendanceSummary(user, projectId, query);
+  }
+
+  @Get(':projectId/occurrences-report')
+  @Permissions('actions.read')
+  async listProjectOccurrencesReport(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Query() query: ListProjectOccurrencesReportQueryDto,
+  ) {
+    return this.service.listProjectOccurrencesReport(user, projectId, query);
+  }
+
+  @Get(':projectId/percurso-progress')
+  @Permissions('actions.read')
+  async listProjectPercursoProgress(
+    @CurrentUser() user: JwtUser,
+    @Param('projectId', new ParseUUIDPipe({ version: '4' })) projectId: string,
+    @Query() query: ListProjectPercursoProgressQueryDto,
+  ) {
+    return this.service.listProjectPercursoProgress(
+      user.tenantId,
+      projectId,
       query,
     );
   }

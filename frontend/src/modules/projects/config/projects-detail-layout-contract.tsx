@@ -21,6 +21,7 @@ import {
 } from "@/modules/programs/shared/domain/programs.constants";
 import type { ApiActivity, ActionStatus } from "@/modules/actions/api";
 import { ACTION_STATUS_LABELS } from "@/modules/actions/shared/domain/actions.constants";
+import { ProjectAcompanhamentoSection } from "@/modules/projects/features/detail/ui/project-acompanhamento-section";
 import { ProjectActionsSection } from "@/modules/projects/features/detail/ui/project-actions-section";
 import { ProjectEtapasSection } from "@/modules/projects/features/detail/ui/project-etapas-section";
 import { ProjectFundingSourcesSection } from "@/modules/projects/features/detail/ui/project-funding-sources-section";
@@ -727,6 +728,15 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
           />
         ) : null,
       emptyLabel: "Sem fontes de financiamento.",
+    },
+    {
+      key: "acompanhamento",
+      label: "Acompanhamento",
+      visible: ({ mode }) => mode === "edit",
+      flushContent: true,
+      content: ({ project }) =>
+        project ? <ProjectAcompanhamentoSection projectId={project.id} /> : null,
+      emptyLabel: "Salve o Projeto para ver o acompanhamento.",
     },
   ],
   auditSources: {

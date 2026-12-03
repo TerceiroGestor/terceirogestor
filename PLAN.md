@@ -4,6 +4,111 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 17 do plano de Oficinas/Percursos — Acompanhamento e relatórios gerenciais (Jornada 7) (2026-12-03)
+
+Última fase aberta do plano de Oficinas/Percursos (depende das Fases
+6, 7, 11, 13 - todas já concluídas). Agrega dado de quase tudo que
+veio antes, mas é só leitura (**risco baixo** - confirmado: nenhum dos
+5 itens da Jornada 7 grava nada novo). Planejado em modo plan
+(aprovado pelo usuário), com exploração prévia do código pra confirmar
+o que já existia pra reaproveitar.
+
+- **Achados ao explorar antes de desenhar:** J7-02 (frequência por
+  pessoa/Oficina/período) já existia **por Oficina**
+  (`listProjectActionAttendanceSummary`, Fase 7, já aceitava
+  `from`/`to`) - faltava só a versão por Projeto inteiro. J7-03
+  (relatórios por facilitador/período) e J7-05 (Encontros
+  extraordinários) pedem a mesma coisa no fundo (lista de Encontros do
+  Projeto com filtros diferentes) - uma lista só serve aos dois. J7-01
+  (andamento) e J7-04 (avanço por Percurso, pra todo mundo que o
+  Projeto atende) eram genuinamente novos - sem nenhum precedente de
+  "Encontros por status num Projeto" nem de "qualityScore agregado por
+  Percurso pra todo mundo" (só existiam as versões por pessoa, Fase 14,
+  e por Oficina, Fase 7).
+- **Backend** (`backend/src/modules/actions/`, 4 rotas novas em
+  `project-actions.controller.ts`, todas `@Permissions('actions.read')`):
+  - Núcleo puro testável `project-progress-report.ts`
+    (`computeCompletionPercent`, `computeAverageScore`) - `null`
+    sempre que o denominador for zero/não houver nota, nunca `0`
+    (decisão da jornada J7-04: "sem avaliações" deve aparecer como
+    tal). 8 testes novos.
+  - `GET :projectId/progress` (J7-01) - `meeting.groupBy({by:['status'], where:{action:{projectId}}})`.
+  - `GET :projectId/attendance-summary` (J7-02, versão Projeto) -
+    `listProjectAttendanceSummary`, método novo e separado (nunca
+    altera `listProjectActionAttendanceSummary`, mesmo cuidado de toda
+    fase anterior perto de endpoint já em produção); quando `actionId`
+    vem no query, delega 100% pro método já existente.
+  - `GET :projectId/occurrences-report` (J7-03 + J7-05, uma lista só) -
+    filtros `from`/`to`/`actionId`/`facilitadorPersonId`/`isExtraordinary`,
+    reaproveita `actionOccurrenceInclude`/`serializeMeeting` (Fase 13).
+  - `GET :projectId/percurso-progress` (J7-04) - agrega
+    `MeetingAttendance` em JS (mesmo padrão de `computeTrilhaProgress`,
+    Fase 14); só pessoa×Percurso com pelo menos 1 registro de presença
+    aparece (evita explosão combinatória de quem nunca participou).
+- **Frontend:** nova aba "Acompanhamento" no Detail do Projeto (tinha
+  7 abas, nenhuma de indicador) com 4 seções
+  (`project-acompanhamento-section.tsx`, tudo local - mesmo estilo
+  "sem componente exportado separado" da Dashboard do tenant):
+  Andamento (stat tiles, mesmo molde de `core-dashboard-client-page.tsx`),
+  Frequência (tabela com filtro de período), Relatório de Encontros
+  (tabela com filtros período/Oficina/Facilitador/"somente
+  extraordinários", linha navega pro Detail do Encontro - aba
+  "Relatório" já existe desde a Fase 13, sem duplicar a renderização),
+  Avanço por Percurso (tabela, "sem avaliações" em texto quando
+  `averageScore` é `null`).
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 43 suítes/244 testes (era 42/236, +8 testes novos),
+    sem regressão; `npx eslint` em `actions.service.ts` →
+    reformatação isolada do bloco novo via prettier (arquivo com
+    drift pré-existente grande - nunca `--fix` em massa, mesma lição
+    de toda fase anterior) + comparação mensagem-a-mensagem contra a
+    baseline confirma só **+1 ocorrência** de
+    `@typescript-eslint/no-unsafe-assignment`, e é o mesmo padrão
+    `as any` já usado no método original (`serializeEnrollment`),
+    zero categoria nova; `project-actions.controller.ts` → lista
+    idêntica à baseline (7/7).
+  - Frontend: `npx tsc --noEmit` → 0 erros; `npm run build` → limpo;
+    `npx eslint` no arquivo novo → só `react-hooks/set-state-in-effect`
+    (4 ocorrências, mesma categoria já tolerada desde Eixo/Percursos/
+    Salas/Fase 11/13/14); `projects-detail-layout-contract.tsx` →
+    lista idêntica à baseline (0/0).
+  - **Teste manual de ponta a ponta (API real, servidor local em modo
+    watch, `admin@seed.local`, Projeto de teste reaproveitado):**
+    1. `GET :projectId/progress` → `{total:12, scheduled:8, done:1,
+       canceled:3, completionPercent:11}` - confirmado à mão
+       (1/(12-3)*100 = 11.11 → 11).
+    2. `GET :projectId/attendance-summary` sem `actionId` → 184 linhas
+       (pessoa×Oficina) atravessando todas as Oficinas do Projeto;
+       com `actionId` → resposta com `action` no topo (formato
+       idêntico ao endpoint original) - confirma a delegação.
+    3. Criado 1 Encontro extraordinário de teste → `occurrences-report`
+       sem filtro retornou os mesmos 12 (bate com J7-01); com
+       `isExtraordinary=true` → só o novo (1); com `facilitadorPersonId`
+       (depois de vincular um facilitador ao Encontro) → só o Encontro
+       certo.
+    4. Vinculado Percurso ao Encontro de teste (precisou primeiro
+       vincular o Percurso à Oficina - achado durante o teste, erro
+       400 "Percurso invalido para esta oficina" já existente desde a
+       Fase 6, não é bug desta fase) + matrícula + presença com
+       `qualityScore:4` → `percurso-progress` retornou a linha certa
+       (`averageScore:4, evaluatedCount:1`), ao lado de linhas
+       antigas (dado residual de testes de fases anteriores reusando
+       o mesmo Projeto/Percurso) com `attendanceCount` maior - confirma
+       que a agregação soma corretamente dados históricos reais, não
+       só o dado novo.
+    5. Dados de teste limpos ao final (Encontro, matrícula, vínculo
+       Percurso↔Oficina) - Encontro virou `cancelled:true` por ter
+       registro de presença, comportamento correto da Fase 12.
+  - **Não testado manualmente no navegador** — mesma limitação já
+    registrada desde a Fase 10 (`chromium-cli`/Playwright não
+    instalados neste ambiente).
+
+**Fase 17 concluída - esta era a última fase aberta do plano de
+Oficinas/Percursos** (Fase 2, a mais arriscada de todas, também foi
+concluída nesta sessão - ver entrada correspondente neste mesmo
+arquivo).
+
 ## Fase 2 do plano de Oficinas/Percursos — Participantes: modelo de vínculo por Grupo (decisão 7) (2026-12-02)
 
 Fase 2 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
