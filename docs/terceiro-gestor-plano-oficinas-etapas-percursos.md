@@ -368,12 +368,10 @@ quem vê o quê, se precisa de e-mail ou só de tela).
    concluída em 2026-11-25.**
 6. **Etapa e Meta (`Goal`) são conceitos realmente distintos** no uso
    real da instituição, ou um poderia absorver o outro? — ver 3.4.
-7. **O modelo de vínculo Pessoa↔Grupo↔Projeto/Oficina (ponto 4, seção
-   2.1; D-11 das jornadas) é a decisão mais importante em aberto** —
-   join "ao vivo" (a lista de participantes reflete o Grupo em tempo
-   real) vs. matrícula materializada e independente (modelo atual da
-   Oficina, que também tem a mesma fragilidade apontada pelo usuário).
-   Precisa de desenho específico antes de qualquer código.
+7. ~~O modelo de vínculo Pessoa↔Grupo↔Projeto/Oficina (ponto 4, seção
+   2.1; D-11 das jornadas) é a decisão mais importante em aberto~~
+   **Decidido 2026-12-02: matrícula materializada + cascata
+   automática** (não "join ao vivo") - ver Fase 2.
 8. **O perfil Facilitador é um papel RBAC próprio** (D-01 das
    jornadas), com permissões por módulo configuradas pelo Administrador
    (mesmo mecanismo de papéis já existente), ou reaproveita um papel já
@@ -458,18 +456,25 @@ Evidência completa em `PLAN.md`.
   colisão do `create`) — antes só dava pra encerrar e readicionar.
   Evidência completa em `PLAN.md`.
 
-### Fase 2 — Participantes: decidir e implementar o modelo de vínculo por Grupo
+### Fase 2 — Participantes: decidir e implementar o modelo de vínculo por Grupo — `[x]` concluída (2026-12-02)
 
-- Resolver a decisão 7 antes de qualquer código: join "ao vivo" com o
-  Grupo vs. matrícula materializada e independente.
-- Levar a decisão tomada tanto pro Projeto (sem automação hoje) quanto
-  pra Oficina (já tem a versão "materializada e independente", via
-  `syncParticipantPeopleGroupScope`).
-- Se "join ao vivo": desenhar a cascata de desligamento — sair do Grupo
-  encerra a participação, **exceto** se a pessoa tiver outro Grupo
-  ativo que também participa do mesmo Projeto/Oficina.
-- **Esforço:** alto. **Risco:** médio-alto — toca dado já em uso real.
-  **Depende de:** decisão 7.
+- **Decisão 7 resolvida:** matrícula materializada + cascata
+  automática (não "join ao vivo") - `ProjectEnrollment`/
+  `ProjectActionPeopleParticipation` continuam a fonte da verdade,
+  mas entrar/sair de um Grupo agora dispara automaticamente a mesma
+  reconciliação que antes só existia via clique manual (Projeto) ou
+  nunca existiu (Oficina). Acesso resolvido por qualquer Grupo
+  vinculado ativo, não só o que mudou - exceto a pessoa, encerra
+  (cascata de desligamento pedida pelo plano).
+- **Achado ao explorar:** a chamada do Encontro já calculava
+  elegibilidade ao vivo contra o Grupo (não contra a tabela
+  materializada) antes desta fase - o raio de risco real era menor do
+  que o plano original temia.
+- Dividida em 2 etapas (nível Projeto, depois nível Oficina - maior
+  risco relativo, tabela que nunca teve remoção nenhuma antes).
+  Backfill (`npm run reconcile:group-enrollments`) corrige o que já
+  tinha dessincronizado antes da cascata existir.
+- Evidência completa em `PLAN.md`.
 
 ### Fase 3 — Presença mais rápida no Encontro — `[x]` concluída (2026-11-29)
 

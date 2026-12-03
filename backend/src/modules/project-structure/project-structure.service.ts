@@ -663,6 +663,18 @@ export class ProjectStructureService {
       orderBy: { fullName: 'asc' },
     });
 
+    // Fase 2 (plano Oficinas/Percursos, achado 2): nao basta checar
+    // so `peopleGroupId` (o Grupo sendo sincronizado) - se a pessoa
+    // tiver outro Grupo tambem vinculado a este Projeto ainda ativo,
+    // a matricula nao deve ser encerrada. `linkedGroupIds` e todo
+    // Grupo de participantes vinculado a este Projeto, nao so o
+    // parametro da chamada.
+    const projectLinkedGroups = await this.prisma.projectPeopleGroup.findMany({
+      where: { tenantId, projectId, participationKind: 'PARTICIPANT' },
+      select: { peopleGroupId: true },
+    });
+    const linkedGroupIds = projectLinkedGroups.map((row) => row.peopleGroupId);
+
     const toEnd = await this.prisma.projectEnrollment.findMany({
       where: {
         tenantId,
@@ -676,7 +688,7 @@ export class ProjectStructureService {
             peopleGroupParticipations: {
               some: {
                 tenantId,
-                peopleGroupId,
+                peopleGroupId: { in: linkedGroupIds },
                 isActive: true,
                 deletedAt: null,
               },

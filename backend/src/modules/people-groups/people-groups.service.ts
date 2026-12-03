@@ -11,6 +11,7 @@ import {
   resolvePagination,
 } from '../../core/utils/pagination';
 import { normalizeString } from '../../core/utils/strings';
+import { resolveGroupDrivenAccess } from './group-driven-access';
 import { CreatePeopleGroupAttachmentDto } from './dto/create-people-group-attachment.dto';
 import { CreatePeopleGroupParticipationDto } from './dto/create-people-group-participation.dto';
 import { CreatePeopleGroupDto } from './dto/create-people-group.dto';
@@ -477,7 +478,7 @@ export class PeopleGroupsService {
       atDate: startsAt,
     });
 
-    return this.prisma.peopleGroupParticipation.create({
+    const created = await this.prisma.peopleGroupParticipation.create({
       data: {
         tenantId,
         peopleGroupId,
@@ -491,6 +492,19 @@ export class PeopleGroupsService {
       },
       include: { person: true },
     });
+
+    await this.reconcileProjectEnrollmentsOnGroupChange(
+      tenantId,
+      personId,
+      peopleGroupId,
+    );
+    await this.reconcileActivityParticipationsOnGroupChange(
+      tenantId,
+      personId,
+      peopleGroupId,
+    );
+
+    return created;
   }
 
   async endPeopleGroupParticipation(
@@ -510,7 +524,7 @@ export class PeopleGroupsService {
       return participation;
     }
 
-    return this.prisma.peopleGroupParticipation.update({
+    const ended = await this.prisma.peopleGroupParticipation.update({
       where: { id: participation.id },
       data: {
         isActive: false,
@@ -527,6 +541,192 @@ export class PeopleGroupsService {
       },
       include: { person: true },
     });
+
+    await this.reconcileProjectEnrollmentsOnGroupChange(
+      tenantId,
+      participation.personId,
+      peopleGroupId,
+    );
+    await this.reconcileActivityParticipationsOnGroupChange(
+      tenantId,
+      participation.personId,
+      peopleGroupId,
+    );
+
+    return ended;
+  }
+
+  /**
+   * Fase 2 (plano Oficinas/Percursos, decisao 7 - matricula
+   * materializada + cascata automatica, nao "join ao vivo"): chamado
+   * ao entrar/sair de um Grupo (create/endPeopleGroupParticipation).
+   * So reconcilia Projetos que de fato vinculam `peopleGroupId` como
+   * Grupos de participantes - sem vinculo, nao faz nada. Acesso e
+   * resolvido por QUALQUER Grupo vinculado ativo (nao so o que mudou -
+   * `resolveGroupDrivenAccess`), senao sair de um Grupo encerraria a
+   * matricula mesmo com outro Grupo do mesmo Projeto ainda cobrindo a
+   * pessoa (mesmo bug corrigido em `syncPeopleGroupEnrollments`).
+   */
+  private async reconcileProjectEnrollmentsOnGroupChange(
+    tenantId: string,
+    personId: string,
+    peopleGroupId: string,
+  ) {
+    const affectedLinks = await this.prisma.projectPeopleGroup.findMany({
+      where: { tenantId, peopleGroupId, participationKind: 'PARTICIPANT' },
+      select: { projectId: true },
+    });
+    if (!affectedLinks.length) return;
+
+    const personActiveGroups =
+      await this.prisma.peopleGroupParticipation.findMany({
+        where: { tenantId, personId, isActive: true, deletedAt: null },
+        select: { peopleGroupId: true },
+      });
+    const personActiveGroupIds = new Set(
+      personActiveGroups.map((row) => row.peopleGroupId),
+    );
+
+    for (const { projectId } of affectedLinks) {
+      const projectLinkedGroups = await this.prisma.projectPeopleGroup.findMany(
+        {
+          where: { tenantId, projectId, participationKind: 'PARTICIPANT' },
+          select: { peopleGroupId: true },
+        },
+      );
+      const hasAccess = resolveGroupDrivenAccess(
+        personActiveGroupIds,
+        projectLinkedGroups.map((row) => row.peopleGroupId),
+      );
+
+      const existingEnrollment = await this.prisma.projectEnrollment.findFirst({
+        where: {
+          tenantId,
+          projectId,
+          personId,
+          participationKind: 'PARTICIPANT',
+          status: 'ACTIVE',
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+
+      if (hasAccess && !existingEnrollment) {
+        await this.prisma.projectEnrollment.create({
+          data: {
+            tenantId,
+            projectId,
+            personId,
+            status: 'ACTIVE',
+            participationKind: 'PARTICIPANT',
+            role: 'PUBLICO_ATENDIDO',
+            startsAt: new Date(),
+          },
+        });
+      } else if (!hasAccess && existingEnrollment) {
+        await this.prisma.projectEnrollment.update({
+          where: { id: existingEnrollment.id },
+          data: { status: 'ENDED', endsAt: new Date() },
+        });
+      }
+    }
+  }
+
+  /**
+   * Fase 2: mesmo raciocinio de `reconcileProjectEnrollmentsOnGroupChange`,
+   * nivel Oficina (`ActivityPeopleGroup`/`ProjectActionPeopleParticipation`).
+   * Roda depois da reconciliacao de Projeto (chamador garante a ordem) -
+   * precisa do `ProjectEnrollment` ACTIVE do Projeto da Oficina pra
+   * preencher `enrollmentId` ao criar.
+   */
+  private async reconcileActivityParticipationsOnGroupChange(
+    tenantId: string,
+    personId: string,
+    peopleGroupId: string,
+  ) {
+    const affectedLinks = await this.prisma.activityPeopleGroup.findMany({
+      where: { tenantId, peopleGroupId, participationKind: 'PARTICIPANT' },
+      select: { actionId: true },
+    });
+    if (!affectedLinks.length) return;
+
+    const personActiveGroups =
+      await this.prisma.peopleGroupParticipation.findMany({
+        where: { tenantId, personId, isActive: true, deletedAt: null },
+        select: { peopleGroupId: true },
+      });
+    const personActiveGroupIds = new Set(
+      personActiveGroups.map((row) => row.peopleGroupId),
+    );
+
+    for (const { actionId } of affectedLinks) {
+      const activityLinkedGroups =
+        await this.prisma.activityPeopleGroup.findMany({
+          where: { tenantId, actionId, participationKind: 'PARTICIPANT' },
+          select: { peopleGroupId: true },
+        });
+      const hasAccess = resolveGroupDrivenAccess(
+        personActiveGroupIds,
+        activityLinkedGroups.map((row) => row.peopleGroupId),
+      );
+
+      const existingParticipation =
+        await this.prisma.projectActionPeopleParticipation.findFirst({
+          where: {
+            tenantId,
+            actionId,
+            personId,
+            participationKind: 'PARTICIPANT',
+            isActive: true,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+
+      if (hasAccess && !existingParticipation) {
+        const activity = await this.prisma.activity.findFirst({
+          where: { id: actionId, tenantId },
+          select: { projectId: true },
+        });
+        if (!activity) continue;
+
+        const enrollment = await this.prisma.projectEnrollment.findFirst({
+          where: {
+            tenantId,
+            projectId: activity.projectId,
+            personId,
+            participationKind: 'PARTICIPANT',
+            status: 'ACTIVE',
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+
+        await this.prisma.projectActionPeopleParticipation.create({
+          data: {
+            tenantId,
+            actionId,
+            personId,
+            enrollmentId: enrollment?.id ?? null,
+            participationKind: 'PARTICIPANT',
+            role: 'PARTICIPANTE',
+            activeKey: `${actionId}:${personId}:PARTICIPANT:PARTICIPANTE`,
+            isActive: true,
+            startsAt: new Date(),
+          },
+        });
+      } else if (!hasAccess && existingParticipation) {
+        await this.prisma.projectActionPeopleParticipation.update({
+          where: { id: existingParticipation.id },
+          data: {
+            isActive: false,
+            activeKey: null,
+            endsAt: new Date(),
+            deletedAt: new Date(),
+          },
+        });
+      }
+    }
   }
 
   async addAttachment(

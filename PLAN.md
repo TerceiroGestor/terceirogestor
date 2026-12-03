@@ -4,6 +4,126 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Fase 2 do plano de Oficinas/Percursos — Participantes: modelo de vínculo por Grupo (decisão 7) (2026-12-02)
+
+Fase 2 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+(seção 5) — marcada no próprio plano como **"a de maior risco de todo
+o plano"**, bloqueada pela decisão 7 (join ao vivo vs. matrícula
+materializada), que o plano exige resolver antes de qualquer código.
+Planejado em modo plan (aprovado pelo usuário), dividido em 2 etapas a
+pedido do usuário.
+
+- **Achado ao explorar antes de desenhar:** a lista de presença do
+  Encontro (`listProjectActionAttendances`, `actions.service.ts:4026-4188`)
+  **já era**, antes desta fase, calculada ao vivo contra
+  `PeopleGroupParticipation.isActive` - sair de um Grupo já removia a
+  pessoa da chamada de futuros Encontros, sem nenhuma mudança nesta
+  fase. O que de fato ficava obsoleto, sem nenhuma reconciliação, era
+  só `ProjectEnrollment.status` (nível Projeto) e
+  `ProjectActionPeopleParticipation` (nível Oficina, usada só como
+  display/roster da Fase 7). Isso reduziu bastante o raio de
+  explosão real em relação ao que o plano original temia - não foi
+  preciso tocar em nenhum lugar que já lê essas tabelas pra decidir
+  "quem toma chamada hoje".
+- **Decisão 7, confirmada com o usuário:** opção B - matrícula
+  materializada com cascata automática (não "join ao vivo" de
+  verdade). `createPeopleGroupParticipation`/`endPeopleGroupParticipation`
+  (`people-groups.service.ts`) passam a disparar automaticamente a
+  mesma reconciliação que antes só existia via clique manual (botão
+  "Matricular/revisar membros") ou nunca existiu (nível Oficina).
+- **Achado 2 (bug real na função manual existente), corrigido junto:**
+  `syncPeopleGroupEnrollments` (`project-structure.service.ts`)
+  encerrava a matrícula de quem "não tinha participação ativa **neste**
+  Grupo" - sem checar se a pessoa tinha acesso por **outro** Grupo
+  também vinculado ao mesmo Projeto. Corrigido (`toEnd` agora checa
+  `peopleGroupId: { in: linkedGroupIds }`, todo Grupo vinculado ao
+  Projeto, não só o parâmetro da chamada).
+- **Etapa 1 (nível Projeto):** núcleo puro testável
+  `resolveGroupDrivenAccess` (`group-driven-access.ts`) + método
+  privado `reconcileProjectEnrollmentsOnGroupChange` em
+  `PeopleGroupsService` - chamado nos 2 pontos de entrar/sair de um
+  Grupo. Acesso resolvido por QUALQUER Grupo vinculado ativo, não só o
+  que mudou (senão sair de 1 Grupo encerraria a matrícula mesmo com
+  outro Grupo do mesmo Projeto ainda cobrindo a pessoa - mesmo bug do
+  Achado 2).
+- **Etapa 2 (nível Oficina):** mesmo desenho,
+  `reconcileActivityParticipationsOnGroupChange`, contra
+  `ActivityPeopleGroup`/`ProjectActionPeopleParticipation` - maior
+  risco relativo (tabela que nunca teve nenhuma remoção, nem manual),
+  por isso em etapa separada depois da 1 validada. Resolve
+  `enrollmentId` a partir do `ProjectEnrollment` ACTIVE do Projeto da
+  Oficina (Etapa 1 roda primeiro na mesma chamada).
+- **Backfill (script, não migration, não automático):**
+  `backend/scripts/reconcile-group-driven-enrollments.js`
+  (`npm run reconcile:group-enrollments`) - corrige o que já tinha
+  dessincronizado antes da cascata existir, nos 2 níveis. Rodado 1x
+  manualmente nesta sessão contra o banco local de seed: **1990
+  matrículas de Projeto criadas, 181 encerradas; 19673 participações
+  de Oficina criadas, 6763 encerradas** - escala grande, mas esperada
+  (o seed tem muitos Projetos/Oficinas vinculados a Grupos cujos
+  membros nunca foram reconciliados, já que o botão manual era raro e
+  o fan-out de Oficina só capturava quem já estava no Grupo no
+  momento exato do vínculo).
+  **Atenção pra quando for rodar em outro ambiente:** o script muda
+  dado em escala - não é uma operação cosmética, confirmar o ambiente
+  antes de rodar.
+- **Decisão deliberada de não criar import cross-module:** a cascata
+  fica inteira em `people-groups.service.ts`, acessando Prisma direto
+  pras tabelas de `ProjectPeopleGroup`/`ProjectEnrollment`/
+  `ActivityPeopleGroup`/`ProjectActionPeopleParticipation` - sem
+  importar `ProjectStructureModule`/`ActionsModule` em
+  `PeopleGroupsModule` (mesmo padrão já usado em outros services deste
+  código). Evita risco de import circular.
+- **Fora de escopo (backlog):** "join ao vivo" de verdade pra
+  `listProjectActionAttendanceSummary` (unificar os 2 sources de
+  verdade que ela hoje mistura) - recusado pelo usuário (decisão 7,
+  opção A), maior superfície de regressão num código já testado nas
+  Fases 7/10/11. `participationKind: 'TEAM'` fica de fora (Equipe não
+  é guiada por Grupo, decisão já tomada na Fase 1).
+- **Evidência:**
+  - Backend: `npx tsc --noEmit -p tsconfig.build.json` → 0 erros;
+    `npm test` → 42 suítes/236 testes (era 41/230, +6 testes novos de
+    `resolveGroupDrivenAccess`), sem regressão; `npx eslint` em
+    `people-groups.service.ts`/`project-structure.service.ts` →
+    comparação mensagem-a-mensagem contra a baseline (`git stash` dos
+    arquivos tocados) confirma lista **idêntica** (36/36 e 84/84
+    problemas, mesmas categorias) - zero categoria nova, apesar de os
+    2 arquivos já terem drift de prettier pré-existente significativo
+    (formatação das linhas novas isolada e corrigida via prettier
+    rodado só no trecho novo, nunca `--fix` em massa no arquivo
+    inteiro - mesma lição das fases anteriores). `node -c` confirma a
+    sintaxe do script de backfill (fora do projeto TS do eslint, igual
+    todos os outros scripts de `backend/scripts/`).
+  - **Teste manual de ponta a ponta (API real, servidor local em modo
+    watch, `admin@seed.local`):**
+    1. Criados 2 Grupos de teste (A, B) vinculados ao mesmo Projeto e
+       à mesma Oficina de teste (`participationKind: PARTICIPANT`).
+    2. Pessoa adicionada ao Grupo A → matrícula de Projeto criada
+       automaticamente (sem clicar em nada manual).
+    3. Pessoa adicionada também ao Grupo B; removida do Grupo A →
+       matrícula continua `ACTIVE` (Grupo B ainda cobre) - confirma a
+       correção do Achado 2 funcionando na cascata nova.
+    4. Removida do Grupo B também (último Grupo ativo) → matrícula de
+       Projeto **e** participação de Oficina encerradas
+       automaticamente, nos 2 níveis.
+    5. Re-adicionada ao Grupo A → nova matrícula `ACTIVE` criada.
+    6. Cenário de dado dessincronizado criado de propósito (3º Grupo,
+       pessoa adicionada **antes** de vincular o Grupo ao Projeto, já
+       que vincular Grupo↔Projeto não dispara a cascata de pessoa) →
+       confirmado que ficava sem matrícula; rodado o script de
+       backfill → matrícula criada corretamente pra esse caso.
+    7. Dados de teste limpos ao final: matrículas/participações
+       encerradas, vínculos Projeto/Oficina↔Grupo removidos, os 3
+       Grupos de teste **desativados** (não foi possível excluí-los de
+       verdade - `RESTRICT` de FK em `PeopleGroupParticipation`,
+       limitação pré-existente do model, não desta fase - mesmo
+       padrão de "sem histórico, sem exclusão" já visto em outras
+       fases).
+  - **Não testado manualmente no navegador** — mesma limitação já
+    registrada desde a Fase 10 (`chromium-cli`/Playwright não
+    instalados neste ambiente). Sem mudança de frontend nesta fase
+    (só backend).
+
 ## Fase 15 do plano de Oficinas/Percursos — Conquistas (selos) (2026-12-02)
 
 Fase 15 de `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
