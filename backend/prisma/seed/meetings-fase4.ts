@@ -5,11 +5,16 @@
 // Diferente das fases anteriores, NAO recebe o `PeopleFase1Result` -
 // consulta direto o que a Fase 3 ja gravou no banco (Activity,
 // ProjectEnrollment, ProjectActionPeopleParticipation), o mesmo dado que
-// o app real leria. So gera Encontro (`Meeting`, tabela `ActionOccurrence`)
-// pras Atividades que "ja aconteceram" (status EXECUTED, e uma fatia das
-// INACTIVE que chegaram a comecar antes de serem descontinuadas) -
-// Atividades PLANNED ainda nao tem Encontro, mesmo comportamento do app
-// real (Encontro e so criado quando a atividade acontece de verdade).
+// o app real leria. So recebe o `TrilhasFase5Result` (trilhas-fase5.ts,
+// roda antes desta) - a nota-base por pessoa, pra gerar `qualityScore`
+// coerente com quem acaba alcancando Nivel/Conquista.
+//
+// Gera Encontro (`Meeting`, tabela `ActionOccurrence`) pras Atividades
+// que "ja aconteceram" (status EXECUTED, e uma fatia das INACTIVE que
+// chegaram a comecar antes de serem descontinuadas) - e tambem, desde o
+// redesenho do seed (pedido do usuario: "encontros de 2025 e 2026",
+// passado E futuro), pras Atividades PLANNED: 1 serie curta de Encontro
+// SCHEDULED no futuro, a partir de `plannedStartAt`.
 //
 // Frequencia por tipo de Atividade (`ActivityType.name`, catalogo fixo
 // da Fase 3): os tipos "regulares" (turma/oficina continua) geram
@@ -18,7 +23,9 @@
 // unico Encontro. `MeetingAttendance`: todo Encontro nao cancelado recebe
 // presenca pra cada matricula PUBLICO_ATENDIDO do projeto ainda valida
 // naquela data (mesmo escopo que `upsertProjectActionAttendances`
-// valida - matriculas do projeto, nao so da atividade).
+// valida - matriculas do projeto, nao so da atividade); quando o
+// Encontro tem `percursoId` (Oficina de Ciclo, vinculo gravado pela Fase
+// 5) e a presenca e PRESENT, grava tambem `qualityScore`.
 // `MeetingTeamParticipation`: reaproveita a equipe ja escolhida na Fase 3
 // pra aquela Atividade (`ProjectActionPeopleParticipation`) - os dois
 // vinculos "em cascata" que o service cria ao adicionar equipe a um
@@ -33,9 +40,19 @@ import type {
   Prisma,
   PrismaClient,
 } from '../../src/generated/prisma';
-import { chance, faker, newId, pickWeighted } from './faker-helpers';
+import { chance, faker, newId, pick, pickWeighted } from './faker-helpers';
+import type { TrilhasFase5Result } from './trilhas-fase5';
 
 const NOW = new Date();
+
+const SALA_NAMES = [
+  'Sala Multiuso 1',
+  'Sala Multiuso 2',
+  'Sala de Artes',
+  'Quadra Coberta',
+  'Sala de Informatica',
+  'Auditorio',
+];
 
 const RECURRING_TYPE_NAMES = new Set([
   'Atividade de Projeto',
@@ -122,14 +139,29 @@ export type MeetingsFase4Result = {
   meetings: number;
   attendances: number;
   teamParticipations: number;
+  salas: number;
 };
 
 export async function seedMeetingsFase4(
   prisma: PrismaClient,
   tenantId: string,
+  trilhas: TrilhasFase5Result,
 ): Promise<MeetingsFase4Result> {
+  // --- Sala (Fase 10, plano Oficinas/Percursos) - sem dependencia de
+  // Projeto/Atividade, so precisa existir antes dos Encontros pra poder
+  // ser referenciada.
+  const salaRows = SALA_NAMES.map((name) => ({ id: newId(), name }));
+  await prisma.sala.createMany({
+    data: salaRows.map((s) => ({
+      id: s.id,
+      tenantId,
+      name: s.name,
+      capacity: faker.number.int({ min: 15, max: 40 }),
+    })),
+  });
+
   const activities = await prisma.activity.findMany({
-    where: { tenantId, status: { in: ['EXECUTED', 'COMPLETED', 'INACTIVE'] } },
+    where: { tenantId, status: { in: ['EXECUTED', 'COMPLETED', 'INACTIVE', 'PLANNED'] } },
     select: {
       id: true,
       projectId: true,
@@ -141,9 +173,23 @@ export async function seedMeetingsFase4(
     },
   });
 
+  // OficinaPercurso ja gravado pela Fase 5 (trilhas-fase5.ts, roda antes
+  // desta) - so essas Atividades podem ter `Meeting.percursoId`
+  // (`ensurePercursoBelongsToAction`, actions.service.ts).
+  const oficinaPercursoLinks = await prisma.oficinaPercurso.findMany({
+    where: { tenantId },
+    select: { actionId: true, percursoId: true },
+  });
+  const percursoIdsByActivity = new Map<string, string[]>();
+  for (const link of oficinaPercursoLinks) {
+    const list = percursoIdsByActivity.get(link.actionId) ?? [];
+    list.push(link.percursoId);
+    percursoIdsByActivity.set(link.actionId, list);
+  }
+
   const enrollments = await prisma.projectEnrollment.findMany({
     where: { tenantId, role: 'PUBLICO_ATENDIDO' },
-    select: { id: true, projectId: true, startsAt: true, endsAt: true },
+    select: { id: true, projectId: true, personId: true, startsAt: true, endsAt: true },
   });
   const enrollmentsByProject = new Map<string, typeof enrollments>();
   for (const enrollment of enrollments) {
@@ -171,39 +217,60 @@ export async function seedMeetingsFase4(
     status: OccurrenceStatus;
     title: string;
     recurrenceBatchId: string | null;
+    percursoId: string | null;
+    isExtraordinary: boolean;
+    salaId: string | null;
   };
 
   const meetingPlans: MeetingPlan[] = [];
+  const salaUsageByDate = new Map<string, Set<string>>(); // dateKey -> salaIds ja usados naquele dia
 
   for (const activity of activities) {
-    // Janela "real" da atividade: COMPLETED sempre tem executedStartAt/
-    // executedEndAt fechados (ver Fase 3); EXECUTED ("Em Execucao") tem
-    // executedStartAt mas executedEndAt nulo - janela aberta, gera
-    // Encontro ate "agora" (ver `end` abaixo); INACTIVE so gera Encontro
-    // quando chegou a comecar antes de ser descontinuada (executedStartAt
-    // preenchido) - sem isso, nao houve nenhum Encontro de verdade.
-    if (activity.status === 'INACTIVE' && !activity.executedStartAt) continue;
-    const start = activity.executedStartAt ?? activity.plannedStartAt;
-    if (!start) continue;
-    // Rede de seguranca: uma atividade "ja aconteceu" nunca deveria ter
-    // data no futuro - se acontecer (ex.: dado antigo gerado antes da
-    // correcao de 2026-11-24 em pickActivityStatus), pula em vez de gerar
-    // um Encontro inconsistente (status aconteceu no passado, data no
-    // futuro).
-    if (start.getTime() > NOW.getTime()) continue;
-    const end = activity.executedEndAt ?? (activity.status === 'INACTIVE' ? start : NOW);
-    const cappedEnd = end.getTime() > NOW.getTime() ? NOW : end;
+    const isPlanned = activity.status === 'PLANNED';
+
+    let start: Date | null;
+    let cappedEnd: Date;
+    if (isPlanned) {
+      // Atividade planejada (projeto ja ACTIVE, atividade ainda nao
+      // comecou) - gera Encontro(s) futuro(s) SCHEDULED. Sem isso, nenhum
+      // Encontro futuro de verdade existia (so passado) - "Criar
+      // encontros de 2025 e 2026" pede os dois lados da janela.
+      start = activity.plannedStartAt;
+      if (!start) continue;
+      cappedEnd = addDays(start, 21);
+    } else {
+      // Janela "real" da atividade: COMPLETED sempre tem executedStartAt/
+      // executedEndAt fechados (ver Fase 3); EXECUTED ("Em Execucao") tem
+      // executedStartAt mas executedEndAt nulo - janela aberta, gera
+      // Encontro ate "agora" (ver `end` abaixo); INACTIVE so gera Encontro
+      // quando chegou a comecar antes de ser descontinuada (executedStartAt
+      // preenchido) - sem isso, nao houve nenhum Encontro de verdade.
+      if (activity.status === 'INACTIVE' && !activity.executedStartAt) continue;
+      start = activity.executedStartAt ?? activity.plannedStartAt;
+      if (!start) continue;
+      // Rede de seguranca: uma atividade "ja aconteceu" nunca deveria ter
+      // data no futuro - se acontecer (ex.: dado antigo gerado antes da
+      // correcao de 2026-11-24 em pickActivityStatus), pula em vez de gerar
+      // um Encontro inconsistente (status aconteceu no passado, data no
+      // futuro).
+      if (start.getTime() > NOW.getTime()) continue;
+      const end = activity.executedEndAt ?? (activity.status === 'INACTIVE' ? start : NOW);
+      cappedEnd = end.getTime() > NOW.getTime() ? NOW : end;
+    }
 
     let dates: Date[];
     let recurrenceBatchId: string | null = null;
-    if (activity.status === 'INACTIVE') {
+    let kind: OccurrenceKind;
+    if (!isPlanned && activity.status === 'INACTIVE') {
       // Descontinuada logo no inicio - no maximo 1-2 encontros, pouco
       // importa o tipo da atividade.
+      kind = 'FEW';
       dates = fewDatesBetween(start, cappedEnd, faker.number.int({ min: 1, max: 2 }));
     } else {
-      const kind = occurrenceKindFor(activity.actionType.name);
+      kind = occurrenceKindFor(activity.actionType.name);
       if (kind === 'RECURRING') {
         dates = weeklyDates(start, cappedEnd);
+        if (isPlanned) dates = dates.slice(0, 4); // serie futura - so as proximas datas, nao 60 de uma vez
         if (dates.length > 1) recurrenceBatchId = newId();
       } else if (kind === 'SINGLE') {
         dates = [start];
@@ -212,16 +279,41 @@ export async function seedMeetingsFase4(
       }
     }
 
+    const percursoIds = percursoIdsByActivity.get(activity.id) ?? [];
+
     for (const scheduledDate of dates) {
       const status = pickMeetingStatus(scheduledDate);
+      // isExtraordinary so faz sentido pra Encontro avulso/singular, nunca
+      // numa serie gerada em lote (ver schema.prisma, campo
+      // `Meeting.isExtraordinary`) - exclui RECURRING.
+      const isExtraordinary = kind !== 'RECURRING' && chance(0.08);
+      const percursoId =
+        status === 'DONE' && percursoIds.length > 0 && chance(0.7) ? pick(percursoIds) : null;
+
+      const id = newId();
+      let salaId: string | null = null;
+      if (chance(0.4)) {
+        const dateKey = scheduledDate.toISOString().slice(0, 10);
+        const usedToday = salaUsageByDate.get(dateKey) ?? new Set<string>();
+        const freeSala = salaRows.find((s) => !usedToday.has(s.id));
+        if (freeSala) {
+          salaId = freeSala.id;
+          usedToday.add(freeSala.id);
+          salaUsageByDate.set(dateKey, usedToday);
+        }
+      }
+
       meetingPlans.push({
-        id: newId(),
+        id,
         activityId: activity.id,
         projectId: activity.projectId,
         scheduledDate,
         status,
         title: chance(0.85) ? defaultMeetingTitle(scheduledDate) : `Encontro - ${activity.actionType.name}`,
         recurrenceBatchId,
+        percursoId,
+        isExtraordinary,
+        salaId,
       });
     }
   }
@@ -256,6 +348,9 @@ export async function seedMeetingsFase4(
         notes: null,
         executedHtml: m.status === 'DONE' ? '<p>Encontro realizado conforme planejado.</p>' : null,
         recurrenceBatchId: m.recurrenceBatchId,
+        percursoId: m.percursoId,
+        salaId: m.salaId,
+        isExtraordinary: m.isExtraordinary,
       })),
     }),
   );
@@ -271,14 +366,25 @@ export async function seedMeetingsFase4(
     for (const enrollment of projectEnrollments) {
       if (enrollment.startsAt.getTime() > meeting.scheduledDate.getTime()) continue;
       if (enrollment.endsAt && enrollment.endsAt.getTime() < meeting.scheduledDate.getTime()) continue;
+      const status = pickAttendanceStatus();
+      // qualityScore: so quando o Encontro tem Percurso (trilhas-fase5.ts
+      // ja validou o vinculo OficinaPercurso) e a pessoa esteve presente -
+      // alimenta `computeTrilhaProgress` (Fase 14), que concede Conquista
+      // (Fase 15) on-read na primeira vez que a Trilha for aberta.
+      const baseline = trilhas.qualityBaselineByPersonId.get(enrollment.personId);
+      const qualityScore =
+        meeting.percursoId && status === 'PRESENT' && baseline !== undefined
+          ? Math.min(10, Math.max(1, baseline + faker.number.int({ min: -1, max: 1 })))
+          : null;
       attendanceRows.push({
         id: newId(),
         tenantId,
         actionId: meeting.activityId,
         occurrenceId: meeting.id,
         enrollmentId: enrollment.id,
-        status: pickAttendanceStatus(),
+        status,
         isHighlight: chance(0.03),
+        qualityScore,
       });
     }
   }
@@ -317,5 +423,6 @@ export async function seedMeetingsFase4(
     meetings: meetingPlans.length,
     attendances: attendanceRows.length,
     teamParticipations: teamRows.length,
+    salas: salaRows.length,
   };
 }

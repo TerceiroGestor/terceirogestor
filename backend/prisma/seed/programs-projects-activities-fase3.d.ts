@@ -8,5 +8,6 @@ export type ProgramsProjectsActivitiesFase3Result = {
     teamParticipations: number;
     goals: number;
     directParticipants: number;
+    cicloActivityIds: string[];
 };
 export declare function seedProgramsProjectsActivitiesFase3(prisma: PrismaClient, tenantId: string, people: PeopleFase1Result): Promise<ProgramsProjectsActivitiesFase3Result>;

@@ -82,6 +82,17 @@ export type PeopleFase1Result = {
     assistentesSociais: string[];
     psicologas: string[];
     cycleAssignments: Record<(typeof CYCLES)[number]['key'], string[]>;
+    cycleMigrations: {
+        personId: string;
+        fromCycleKey: (typeof CYCLES)[number]['key'];
+        toCycleKey: (typeof CYCLES)[number]['key'];
+        migratedAt: Date;
+    }[];
+    cycleExits: {
+        personId: string;
+        cycleKey: (typeof CYCLES)[number]['key'];
+        leftAt: Date;
+    }[];
     familiaresByAtendido: Record<string, string[]>;
     householdSiblingsByAtendido: Record<string, string[]>;
 };

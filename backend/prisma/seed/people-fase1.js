@@ -597,24 +597,89 @@ async function seedPeopleFase1(prisma, tenantId) {
     // pedido.
     const shuffledAtivos = faker_helpers_1.faker.helpers.shuffle([...atendidosAtivos]);
     const cycleAssignments = {};
+    const cycleAssignmentSpecs = {};
     CYCLES.forEach((cycle, cycleIndex) => {
         const slice = shuffledAtivos.slice(cycleIndex * 20, cycleIndex * 20 + 20);
+        cycleAssignmentSpecs[cycle.key] = slice;
         cycleAssignments[cycle.key] = slice.map((s) => s.row.id);
     });
+    // Janela fixa de simulacao (pedido do usuario: "historico completo de
+    // pelo menos 2 anos" + "encontros de 2025 e 2026"). `RUN_NOW` e o
+    // relogio real no momento em que o seed roda - igual ao `NOW` usado nas
+    // fases seguintes, nao precisa ser "hoje" literal pra fazer sentido.
+    const WINDOW_START = new Date(Date.UTC(2025, 0, 1));
+    const RUN_NOW = new Date();
+    const PRE_WINDOW_START = new Date(Date.UTC(2023, 0, 1));
+    const ageAt = (birthDate, atDate) => {
+        let age = atDate.getUTCFullYear() - birthDate.getUTCFullYear();
+        const monthDiff = atDate.getUTCMonth() - birthDate.getUTCMonth();
+        if (monthDiff < 0 || (monthDiff === 0 && atDate.getUTCDate() < birthDate.getUTCDate())) {
+            age -= 1;
+        }
+        return age;
+    };
+    const cycleBandForAge = (age) => {
+        if (age >= 6 && age <= 8)
+            return 1;
+        if (age >= 9 && age <= 11)
+            return 2;
+        if (age >= 12 && age <= 14)
+            return 3;
+        return null;
+    };
     const participationRows = [];
-    const addParticipation = (groupKey, personId) => {
+    const addParticipation = (groupKey, personId, options) => {
         const peopleGroupId = groupIds[groupKey];
+        const isActive = options?.isActive ?? true;
         participationRows.push({
             id: (0, faker_helpers_1.newId)(),
             tenantId,
             peopleGroupId,
             personId,
-            activeKey: `${peopleGroupId}:${personId}`,
-            isActive: true,
+            activeKey: isActive ? `${peopleGroupId}:${personId}` : null,
+            isActive,
+            startsAt: options?.startsAt ?? faker_helpers_1.faker.date.between({ from: PRE_WINDOW_START, to: WINDOW_START }),
+            endsAt: options?.endsAt,
         });
     };
+    // Migracao de Ciclo (pedido do usuario: "historico de grupos, ex. do
+    // ciclo 1 pro ciclo 2"). A atribuicao de ciclo acima e aleatoria (nao
+    // amarrada a idade real), entao so trata como migracao o caso limpo -
+    // idade atual cai exatamente 1 faixa acima da faixa do ciclo original.
+    // Nos outros casos (ja nasceu fora da faixa, cresceu mais de 1 faixa,
+    // etc.) mantem 1 participacao continua - imprecisao aceitavel pra dado
+    // sintetico, o objetivo e ter exemplos reais de migracao, nao 100% de
+    // consistencia etaria.
+    const cycleMigrations = [];
+    const cycleExits = [];
     CYCLES.forEach((cycle) => {
-        cycleAssignments[cycle.key].forEach((personId) => addParticipation(cycle.key, personId));
+        const cycleNumber = Number(cycle.key[1]);
+        const shift = cycle.key[2];
+        cycleAssignmentSpecs[cycle.key].forEach((spec) => {
+            const personId = spec.row.id;
+            const ageNow = ageAt(spec.row.birthDate, RUN_NOW);
+            const bandNow = cycleBandForAge(ageNow);
+            if (bandNow === cycleNumber + 1 && cycleNumber + 1 <= 3) {
+                const migratedAt = faker_helpers_1.faker.date.between({ from: WINDOW_START, to: RUN_NOW });
+                addParticipation(cycle.key, personId, { endsAt: migratedAt, isActive: false });
+                const nextCycleKey = `c${cycleNumber + 1}${shift}`;
+                addParticipation(nextCycleKey, personId, { startsAt: migratedAt, isActive: true });
+                cycleMigrations.push({
+                    personId,
+                    fromCycleKey: cycle.key,
+                    toCycleKey: nextCycleKey,
+                    migratedAt,
+                });
+                return;
+            }
+            if (cycleNumber === 3 && bandNow === null && ageNow > 14) {
+                const leftAt = faker_helpers_1.faker.date.between({ from: WINDOW_START, to: RUN_NOW });
+                addParticipation(cycle.key, personId, { endsAt: leftAt, isActive: false });
+                cycleExits.push({ personId, cycleKey: cycle.key, leftAt });
+                return;
+            }
+            addParticipation(cycle.key, personId);
+        });
     });
     familiares.forEach((spec) => addParticipation('familiares', spec.row.id));
     [...funcionarios, ...assistentesSociais, ...psicologas].forEach((spec) => addParticipation('funcionarios', spec.row.id));
@@ -659,6 +724,8 @@ async function seedPeopleFase1(prisma, tenantId) {
         assistentesSociais: assistentesSociais.map((s) => s.row.id),
         psicologas: psicologas.map((s) => s.row.id),
         cycleAssignments,
+        cycleMigrations,
+        cycleExits,
         familiaresByAtendido,
         householdSiblingsByAtendido,
     };

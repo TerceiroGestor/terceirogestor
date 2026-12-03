@@ -2,6 +2,7 @@
 import { seedPeopleFase1 } from './seed/people-fase1';
 import { seedAttendancesOccurrencesFase2 } from './seed/attendances-occurrences-fase2';
 import { seedProgramsProjectsActivitiesFase3 } from './seed/programs-projects-activities-fase3';
+import { seedTrilhasFase5 } from './seed/trilhas-fase5';
 import { seedMeetingsFase4 } from './seed/meetings-fase4';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createPrismaClientFromEnv } = require('../scripts/prisma-runtime');
@@ -474,16 +475,24 @@ async function main() {
   // implementadas - proximas rodadas.
   const fase2 = await seedAttendancesOccurrencesFase2(prisma, ids.tenant, peopleFase1);
 
-  // Fase 3 (Programas/Projetos/Atividades) - 5 programas, media de 10
-  // projetos por programa, media de 30 atividades por projeto (ver
-  // prisma/seed/programs-projects-activities-fase3.ts). Fase 4
-  // (Encontros) ainda nao foi implementada - proxima rodada.
+  // Fase 3 (Programas/Projetos/Atividades) - 5 programas, no maximo 5
+  // projetos por programa, no maximo 10 atividades por projeto (reduzido
+  // no redesenho do seed pra facilitar teste manual - ver
+  // prisma/seed/programs-projects-activities-fase3.ts).
   const fase3 = await seedProgramsProjectsActivitiesFase3(prisma, ids.tenant, peopleFase1);
 
+  // Fase 5 (Trilhas/Niveis/Requisitos/Matricula) - ver
+  // prisma/seed/trilhas-fase5.ts. Roda ANTES da Fase 4 (numeracao segue
+  // o plano, nao a ordem de execucao) porque um Encontro so pode
+  // referenciar um Percurso se a Oficina ja tiver o vinculo
+  // (OficinaPercurso, gravado aqui).
+  const fase5 = await seedTrilhasFase5(prisma, ids.tenant, peopleFase1, fase3);
+
   // Fase 4 (Encontros) - instancia concreta de cada Atividade que ja
-  // aconteceu, com presenca (ver prisma/seed/meetings-fase4.ts). Ultima
-  // fase do seed grande pedido pelo usuario.
-  const fase4 = await seedMeetingsFase4(prisma, ids.tenant);
+  // aconteceu (e uma serie curta futura das que ainda nao comecaram),
+  // com presenca (ver prisma/seed/meetings-fase4.ts). Ultima fase do
+  // seed grande pedido pelo usuario.
+  const fase4 = await seedMeetingsFase4(prisma, ids.tenant, fase5);
 
   await seedPantryLikeDomain(ids.tenant, PANTRY_SEED_CONFIG);
   await seedPantryLikeDomain(ids.tenant, DEPOSIT_SEED_CONFIG);
@@ -527,7 +536,14 @@ async function main() {
   console.log(`  Equipe de projeto (ProjectTeamParticipation): ${fase3.teamParticipations}`);
   console.log(`  Metas (Goal): ${fase3.goals}`);
   console.log(`  Participantes diretos (ProjectActionPeopleParticipation PARTICIPANT): ${fase3.directParticipants}`);
+  console.log('Trilhas (Fase 5):');
+  console.log(`  Eixos: ${fase5.eixos}`);
+  console.log(`  Percursos: ${fase5.percursos}`);
+  console.log(`  Niveis: ${fase5.niveis}`);
+  console.log(`  Requisitos: ${fase5.requisitos}`);
+  console.log(`  Matriculas (MatriculaTrilha): ${fase5.matriculas}`);
   console.log('Encontros (Fase 4):');
+  console.log(`  Salas: ${fase4.salas}`);
   console.log(`  Encontros (Meeting): ${fase4.meetings}`);
   console.log(`  Presencas (MeetingAttendance): ${fase4.attendances}`);
   console.log(`  Equipe por encontro (MeetingTeamParticipation): ${fase4.teamParticipations}`);

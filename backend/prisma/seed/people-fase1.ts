@@ -81,6 +81,20 @@ export type PeopleFase1Result = {
   assistentesSociais: string[];
   psicologas: string[];
   cycleAssignments: Record<(typeof CYCLES)[number]['key'], string[]>;
+  // Historico de migracao de Ciclo (ex. Ciclo 1 -> Ciclo 2) dentro da
+  // janela de simulacao - usado pela Fase 3 pra fazer o ProjectEnrollment
+  // do Projeto "SCFV Ciclo N" acompanhar a mesma migracao (mesma data),
+  // em vez de ficar so no PeopleGroupParticipation.
+  cycleMigrations: {
+    personId: string;
+    fromCycleKey: (typeof CYCLES)[number]['key'];
+    toCycleKey: (typeof CYCLES)[number]['key'];
+    migratedAt: Date;
+  }[];
+  // Pessoas que "saem" do Ciclo 3 por idade (cresceram alem da faixa do
+  // SCFV) dentro da janela - mesmo uso que cycleMigrations, mas sem
+  // destino (ninguem entra).
+  cycleExits: { personId: string; cycleKey: (typeof CYCLES)[number]['key']; leftAt: Date }[];
   // Usado pela Fase 2 (Atendimentos/Ocorrencias) pra vincular familiares e
   // atendidos do mesmo household como AttendancePeople/OccurrencePeople,
   // sem precisar reconsultar PersonRelation/HouseholdMember do banco.
@@ -771,26 +785,98 @@ export async function seedPeopleFase1(
   // pedido.
   const shuffledAtivos = faker.helpers.shuffle([...atendidosAtivos]);
   const cycleAssignments = {} as Record<(typeof CYCLES)[number]['key'], string[]>;
+  const cycleAssignmentSpecs = {} as Record<(typeof CYCLES)[number]['key'], typeof shuffledAtivos>;
   CYCLES.forEach((cycle, cycleIndex) => {
     const slice = shuffledAtivos.slice(cycleIndex * 20, cycleIndex * 20 + 20);
+    cycleAssignmentSpecs[cycle.key] = slice;
     cycleAssignments[cycle.key] = slice.map((s) => s.row.id);
   });
 
+  // Janela fixa de simulacao (pedido do usuario: "historico completo de
+  // pelo menos 2 anos" + "encontros de 2025 e 2026"). `RUN_NOW` e o
+  // relogio real no momento em que o seed roda - igual ao `NOW` usado nas
+  // fases seguintes, nao precisa ser "hoje" literal pra fazer sentido.
+  const WINDOW_START = new Date(Date.UTC(2025, 0, 1));
+  const RUN_NOW = new Date();
+  const PRE_WINDOW_START = new Date(Date.UTC(2023, 0, 1));
+
+  const ageAt = (birthDate: Date, atDate: Date): number => {
+    let age = atDate.getUTCFullYear() - birthDate.getUTCFullYear();
+    const monthDiff = atDate.getUTCMonth() - birthDate.getUTCMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && atDate.getUTCDate() < birthDate.getUTCDate())) {
+      age -= 1;
+    }
+    return age;
+  };
+  const cycleBandForAge = (age: number): 1 | 2 | 3 | null => {
+    if (age >= 6 && age <= 8) return 1;
+    if (age >= 9 && age <= 11) return 2;
+    if (age >= 12 && age <= 14) return 3;
+    return null;
+  };
+
   const participationRows: Prisma.PeopleGroupParticipationCreateManyInput[] = [];
-  const addParticipation = (groupKey: GroupKey, personId: string) => {
+  const addParticipation = (
+    groupKey: GroupKey,
+    personId: string,
+    options?: { startsAt?: Date; endsAt?: Date; isActive?: boolean },
+  ) => {
     const peopleGroupId = groupIds[groupKey];
+    const isActive = options?.isActive ?? true;
     participationRows.push({
       id: newId(),
       tenantId,
       peopleGroupId,
       personId,
-      activeKey: `${peopleGroupId}:${personId}`,
-      isActive: true,
+      activeKey: isActive ? `${peopleGroupId}:${personId}` : null,
+      isActive,
+      startsAt: options?.startsAt ?? faker.date.between({ from: PRE_WINDOW_START, to: WINDOW_START }),
+      endsAt: options?.endsAt,
     });
   };
 
+  // Migracao de Ciclo (pedido do usuario: "historico de grupos, ex. do
+  // ciclo 1 pro ciclo 2"). A atribuicao de ciclo acima e aleatoria (nao
+  // amarrada a idade real), entao so trata como migracao o caso limpo -
+  // idade atual cai exatamente 1 faixa acima da faixa do ciclo original.
+  // Nos outros casos (ja nasceu fora da faixa, cresceu mais de 1 faixa,
+  // etc.) mantem 1 participacao continua - imprecisao aceitavel pra dado
+  // sintetico, o objetivo e ter exemplos reais de migracao, nao 100% de
+  // consistencia etaria.
+  const cycleMigrations: PeopleFase1Result['cycleMigrations'] = [];
+  const cycleExits: PeopleFase1Result['cycleExits'] = [];
+
   CYCLES.forEach((cycle) => {
-    cycleAssignments[cycle.key].forEach((personId) => addParticipation(cycle.key, personId));
+    const cycleNumber = Number(cycle.key[1]);
+    const shift = cycle.key[2];
+    cycleAssignmentSpecs[cycle.key].forEach((spec) => {
+      const personId = spec.row.id;
+      const ageNow = ageAt(spec.row.birthDate, RUN_NOW);
+      const bandNow = cycleBandForAge(ageNow);
+
+      if (bandNow === cycleNumber + 1 && cycleNumber + 1 <= 3) {
+        const migratedAt = faker.date.between({ from: WINDOW_START, to: RUN_NOW });
+        addParticipation(cycle.key, personId, { endsAt: migratedAt, isActive: false });
+        const nextCycleKey = `c${cycleNumber + 1}${shift}` as GroupKey;
+        addParticipation(nextCycleKey, personId, { startsAt: migratedAt, isActive: true });
+        cycleMigrations.push({
+          personId,
+          fromCycleKey: cycle.key,
+          toCycleKey: nextCycleKey as (typeof CYCLES)[number]['key'],
+          migratedAt,
+        });
+        return;
+      }
+
+      if (cycleNumber === 3 && bandNow === null && ageNow > 14) {
+        const leftAt = faker.date.between({ from: WINDOW_START, to: RUN_NOW });
+        addParticipation(cycle.key, personId, { endsAt: leftAt, isActive: false });
+        cycleExits.push({ personId, cycleKey: cycle.key, leftAt });
+        return;
+      }
+
+      addParticipation(cycle.key, personId);
+    });
   });
   familiares.forEach((spec) => addParticipation('familiares', spec.row.id));
   [...funcionarios, ...assistentesSociais, ...psicologas].forEach((spec) =>
@@ -842,6 +928,8 @@ export async function seedPeopleFase1(
     assistentesSociais: assistentesSociais.map((s) => s.row.id),
     psicologas: psicologas.map((s) => s.row.id),
     cycleAssignments,
+    cycleMigrations,
+    cycleExits,
     familiaresByAtendido,
     householdSiblingsByAtendido,
   };

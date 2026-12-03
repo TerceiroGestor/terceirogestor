@@ -1,9 +1,12 @@
 // Fase 3 do seed de homologacao (Programas/Projetos/Atividades) - ver
 // PLAN.md. Consome o `PeopleFase1Result` (grupos/ciclos, familiares por
 // atendido, pools de equipe) em vez de IDs fixos, mesmo padrao das Fases
-// 1 e 2. Escopo pedido pelo usuario: 5 Programas, media de 10 Projetos
-// por Programa, media de 30 Atividades por Projeto, cobrindo servicos
-// diversos (SCFV/assistencialismo, PAIF, PAEFI, Cultura, Esporte/Lazer).
+// 1 e 2. Escopo (reduzido no redesenho do seed - pedido do usuario,
+// "no maximo 5 projetos por programa"/"no maximo 10 oficinas por
+// projeto", pra facilitar teste manual): 5 Programas, no maximo 5
+// Projetos por Programa, no maximo 10 Atividades por Projeto, cobrindo
+// servicos diversos (SCFV/assistencialismo, PAIF, PAEFI, Cultura,
+// Esporte/Lazer).
 //
 // Fica de fora de proposito (fase seguinte): Meeting/"Encontro"
 // (instancia concreta de uma Atividade numa data, com presenca) e tudo
@@ -34,10 +37,12 @@ type ProgramKey = 'SCFV' | 'PAIF' | 'PAEFI' | 'CULTURAL' | 'OTHER';
 type TeamGroupKey = 'oficineiros' | 'funcionarios' | 'voluntarios';
 type CycleKey = 'c1m' | 'c2m' | 'c3m' | 'c1t' | 'c2t' | 'c3t';
 
-// Mesma ordem de `CYCLES` em people-fase1.ts - os 6 primeiros projetos do
-// Programa SCFV mapeiam 1:1 pros 6 ciclos (publico/grupo ja existente da
-// Fase 1), em vez de sortear atendidos de novo.
-const CYCLE_KEYS: CycleKey[] = ['c1m', 'c2m', 'c3m', 'c1t', 'c2t', 'c3t'];
+// Os 3 primeiros projetos do Programa SCFV ("Convivencia Ciclo N") fundem
+// os 2 Grupos daquele numero de Ciclo (manha + tarde, ja existentes da
+// Fase 1) em vez de 1 Projeto por turno - ver `participantGroupKeysFor`.
+function cycleShiftKeysFor(cycleNumber: 1 | 2 | 3): [CycleKey, CycleKey] {
+  return [`c${cycleNumber}m` as CycleKey, `c${cycleNumber}t` as CycleKey];
+}
 
 type ProgramSpec = {
   key: ProgramKey;
@@ -57,17 +62,16 @@ const PROGRAM_SPECS: ProgramSpec[] = [
     type: 'SCFV',
     description:
       'Servico socioassistencial de convivencia em grupo, organizado por ciclo etario, com foco em fortalecimento de vinculos familiares e comunitarios.',
+    // Reduzido (pedido do usuario: "no maximo 5 projetos por programa") -
+    // os 3 primeiros fundem manha+tarde do mesmo Ciclo (2 Grupos cada,
+    // ver `participantGroupKeysFor`), em vez de 1 Projeto por turno (6
+    // no total antes). `projectIndex` 0/1/2 = Ciclo 1/2/3.
     projectNames: [
-      'Convivencia Ciclo 1 - Manha',
-      'Convivencia Ciclo 2 - Manha',
-      'Convivencia Ciclo 3 - Manha',
-      'Convivencia Ciclo 1 - Tarde',
-      'Convivencia Ciclo 2 - Tarde',
-      'Convivencia Ciclo 3 - Tarde',
+      'Convivencia Ciclo 1',
+      'Convivencia Ciclo 2',
+      'Convivencia Ciclo 3',
       'Fortalecimento de Vinculos Familiares',
       'Grupo de Maes e Responsaveis',
-      'Projeto Ferias na Instituicao',
-      'Clube de Leitura e Convivencia',
     ],
     activityPool: [
       'Roda de conversa sobre direitos da crianca e do adolescente',
@@ -360,7 +364,10 @@ const ACTIVITY_TYPE_CATALOG: ActivityTypeSpec[] = [
 
 const NOW = new Date();
 const EARLIEST_PROGRAM_START = new Date(Date.UTC(2018, 0, 1));
-const EARLIEST_PROJECT_START = new Date(Date.UTC(2022, 0, 1));
+// Pedido do usuario: "encontros de 2025 e 2026" - piso fixo da janela de
+// simulacao (mesmo `WINDOW_START` do historico de Ciclo em
+// people-fase1.ts), pra nenhuma Atividade/Encontro cair antes de 2025.
+const EARLIEST_PROJECT_START = new Date(Date.UTC(2025, 0, 1));
 
 function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
@@ -410,7 +417,7 @@ function projectWindow(
     ? programStart
     : EARLIEST_PROJECT_START;
   if (status === 'CLOSED') {
-    const startsAt = dateBetween(earliest, new Date(Date.UTC(2025, 0, 1)));
+    const startsAt = dateBetween(earliest, addDays(earliest, 240));
     const endsAt = dateBetween(addDays(startsAt, 90), NOW);
     return { startsAt, endsAt };
   }
@@ -563,18 +570,23 @@ function actionRoleForStaffRole(role: ProjectParticipationRole): ActionPeoplePar
   }
 }
 
-/** Grupo (Fase 1) a vincular como publico/participante do projeto, quando existir um natural pro tema. */
-function participantGroupKeyFor(
+/**
+ * Grupo(s) (Fase 1) a vincular como publico/participante do projeto,
+ * quando existir um natural pro tema. Os 3 Projetos "Convivencia Ciclo
+ * N" do SCFV (index 0/1/2) recebem os 2 Grupos daquele Ciclo (manha +
+ * tarde) - unico caso com mais de 1 Grupo.
+ */
+function participantGroupKeysFor(
   programKey: ProgramKey,
   projectIndex: number,
-): keyof PeopleFase1Result['groups'] | null {
-  if (programKey === 'SCFV' && projectIndex < CYCLE_KEYS.length) {
-    return CYCLE_KEYS[projectIndex];
+): (keyof PeopleFase1Result['groups'])[] {
+  if (programKey === 'SCFV' && projectIndex < 3) {
+    return cycleShiftKeysFor((projectIndex + 1) as 1 | 2 | 3);
   }
   if ((programKey === 'PAIF' || programKey === 'PAEFI') && projectIndex % 2 === 0) {
-    return 'familiares';
+    return ['familiares'];
   }
-  return null;
+  return [];
 }
 
 export type ProgramsProjectsActivitiesFase3Result = {
@@ -585,6 +597,10 @@ export type ProgramsProjectsActivitiesFase3Result = {
   teamParticipations: number;
   goals: number;
   directParticipants: number;
+  // IDs das Oficinas dos 3 Projetos "Convivencia Ciclo N" do SCFV - usado
+  // pela Fase 5 (trilhas-fase5.ts) pra vincular Percurso via
+  // OficinaPercurso (unico publico com matricula por idade, ver PLAN.md).
+  cicloActivityIds: string[];
 };
 
 export async function seedProgramsProjectsActivitiesFase3(
@@ -629,12 +645,16 @@ export async function seedProgramsProjectsActivitiesFase3(
     teamPersonIds: string[];
     goalIds: string[];
     participantGroupId: string | null;
+    participantGroupIds: string[];
     teamGroupId: string;
   };
 
   const projectRows: ProjectRow[] = [];
   for (const programRow of programRows) {
-    programRow.spec.projectNames.forEach((name, index) => {
+    // "No maximo 5 Projetos por Programa" (pedido do usuario) - SCFV ja
+    // tem exatamente 5 nomes (ver `projectNames` acima); os outros 4
+    // Programas ainda tem 10 cada, so usa os 5 primeiros.
+    programRow.spec.projectNames.slice(0, 5).forEach((name, index) => {
       const status = pickProjectStatus();
       const window = projectWindow(programRow.startsAt, status);
       projectRows.push({
@@ -649,6 +669,7 @@ export async function seedProgramsProjectsActivitiesFase3(
         teamPersonIds: [],
         goalIds: [],
         participantGroupId: null,
+        participantGroupIds: [],
         teamGroupId: people.groups[programRow.spec.teamGroupKey],
       });
     });
@@ -704,14 +725,15 @@ export async function seedProgramsProjectsActivitiesFase3(
       participationKind: 'TEAM',
     });
 
-    const participantGroupKey = participantGroupKeyFor(project.programRow.spec.key, project.index);
-    if (participantGroupKey) {
-      project.participantGroupId = people.groups[participantGroupKey];
+    const participantGroupKeys = participantGroupKeysFor(project.programRow.spec.key, project.index);
+    project.participantGroupIds = participantGroupKeys.map((key) => people.groups[key]);
+    project.participantGroupId = project.participantGroupIds[0] ?? null;
+    for (const peopleGroupId of project.participantGroupIds) {
       projectPeopleGroupRows.push({
         id: newId(),
         tenantId,
         projectId: project.id,
-        peopleGroupId: project.participantGroupId,
+        peopleGroupId,
         participationKind: 'PARTICIPANT',
       });
     }
@@ -734,13 +756,18 @@ export async function seedProgramsProjectsActivitiesFase3(
     role: ProjectParticipationRole,
     participationKind: ParticipationKind,
     enrolledSet: Set<string>,
+    override?: { status: EnrollmentStatus; startsAt: Date; endsAt: Date | null },
   ) => {
     if (enrolledSet.has(personId)) return;
     enrolledSet.add(personId);
     const id = newId();
-    const status: EnrollmentStatus = chance(0.85) ? 'ACTIVE' : 'ENDED';
-    const endsAt =
-      status === 'ENDED' ? dateBetween(project.startsAt, project.endsAt ?? NOW) : null;
+    const status: EnrollmentStatus = override?.status ?? (chance(0.85) ? 'ACTIVE' : 'ENDED');
+    const startsAt = override?.startsAt ?? project.startsAt;
+    const endsAt = override
+      ? override.endsAt
+      : status === 'ENDED'
+        ? dateBetween(project.startsAt, project.endsAt ?? NOW)
+        : null;
     enrollmentRows.push({
       id,
       tenantId,
@@ -749,7 +776,7 @@ export async function seedProgramsProjectsActivitiesFase3(
       role,
       participationKind,
       status,
-      startsAt: project.startsAt,
+      startsAt,
       endsAt,
     });
     if (role === 'PUBLICO_ATENDIDO') project.atendidoEnrollmentIds.push(id);
@@ -761,14 +788,56 @@ export async function seedProgramsProjectsActivitiesFase3(
     const enrolledSet = new Set<string>();
     const isFamilyFocused = project.programRow.spec.key === 'PAIF' || project.programRow.spec.key === 'PAEFI';
 
-    const cycleIndex = project.programRow.spec.key === 'SCFV' ? project.index : -1;
-    const atendidoIds =
-      cycleIndex >= 0 && cycleIndex < CYCLE_KEYS.length
-        ? people.cycleAssignments[CYCLE_KEYS[cycleIndex]]
-        : faker.helpers.arrayElements(people.atendidosAtivos, faker.number.int({ min: 10, max: 25 }));
+    const isCicloProject = project.programRow.spec.key === 'SCFV' && project.index < 3;
+    let atendidoIds: string[];
+
+    if (isCicloProject) {
+      // Acompanha a mesma migracao de Ciclo da Fase 1 (`cycleMigrations`/
+      // `cycleExits`) com a MESMA data - quem saiu deste Ciclo pro
+      // seguinte vira ENDED aqui tambem (nao so no Grupo); quem entrou
+      // vindo do Ciclo anterior ganha uma matricula nova a partir da data
+      // real da migracao, nao de `project.startsAt`.
+      const shiftKeys = cycleShiftKeysFor((project.index + 1) as 1 | 2 | 3);
+      const baseIds = Array.from(new Set(shiftKeys.flatMap((key) => people.cycleAssignments[key])));
+      const endedAtByPersonId = new Map<string, Date>();
+      for (const migration of people.cycleMigrations) {
+        if (shiftKeys.includes(migration.fromCycleKey)) {
+          endedAtByPersonId.set(migration.personId, migration.migratedAt);
+        }
+      }
+      for (const exit of people.cycleExits) {
+        if (shiftKeys.includes(exit.cycleKey)) endedAtByPersonId.set(exit.personId, exit.leftAt);
+      }
+      for (const personId of baseIds) {
+        const endedAt = endedAtByPersonId.get(personId);
+        addEnrollment(
+          project,
+          personId,
+          'PUBLICO_ATENDIDO',
+          'PARTICIPANT',
+          enrolledSet,
+          endedAt
+            ? { status: 'ENDED', startsAt: project.startsAt, endsAt: endedAt }
+            : { status: 'ACTIVE', startsAt: project.startsAt, endsAt: null },
+        );
+      }
+      for (const migration of people.cycleMigrations) {
+        if (!shiftKeys.includes(migration.toCycleKey)) continue;
+        addEnrollment(project, migration.personId, 'PUBLICO_ATENDIDO', 'PARTICIPANT', enrolledSet, {
+          status: 'ACTIVE',
+          startsAt: migration.migratedAt,
+          endsAt: null,
+        });
+      }
+      atendidoIds = Array.from(enrolledSet);
+    } else {
+      atendidoIds = faker.helpers.arrayElements(people.atendidosAtivos, faker.number.int({ min: 10, max: 25 }));
+      for (const atendidoId of atendidoIds) {
+        addEnrollment(project, atendidoId, 'PUBLICO_ATENDIDO', 'PARTICIPANT', enrolledSet);
+      }
+    }
 
     for (const atendidoId of atendidoIds) {
-      addEnrollment(project, atendidoId, 'PUBLICO_ATENDIDO', 'PARTICIPANT', enrolledSet);
       const familiarChance = isFamilyFocused ? 0.5 : 0.3;
       const familiares = people.familiaresByAtendido[atendidoId] ?? [];
       if (familiares.length > 0 && chance(familiarChance)) {
@@ -879,7 +948,8 @@ export async function seedProgramsProjectsActivitiesFase3(
     [];
 
   for (const project of projectRows) {
-    const count = faker.number.int({ min: 25, max: 35 });
+    // "No maximo 10 Oficinas por Projeto" (pedido do usuario).
+    const count = faker.number.int({ min: 6, max: 10 });
     for (let i = 0; i < count; i += 1) {
       const targetCategory = pickWeighted<ActionTarget>([
         { value: 'PROJECT', weight: 50 },
@@ -1012,6 +1082,10 @@ export async function seedProgramsProjectsActivitiesFase3(
     prisma.projectActionPeopleParticipation.createMany({ data: chunk }),
   );
 
+  const cicloActivityIds = activityRows
+    .filter((a) => a.project.programRow.spec.key === 'SCFV' && a.project.index < 3)
+    .map((a) => a.id);
+
   return {
     programs: programRows.length,
     projects: projectRows.length,
@@ -1020,5 +1094,6 @@ export async function seedProgramsProjectsActivitiesFase3(
     teamParticipations: teamParticipationRows.length,
     goals: goalRows.length,
     directParticipants: pendingDirectParticipants.length,
+    cicloActivityIds,
   };
 }
