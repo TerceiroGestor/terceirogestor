@@ -11,7 +11,8 @@ export const trilhasManifest: ModuleManifest = {
       href: "/trilhas",
       icon: Trophy,
       permissions: ["trilhas.read"],
-      order: 38,
+      parentHref: "/projects",
+      order: 50,
     },
   ],
 };

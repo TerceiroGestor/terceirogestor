@@ -11,7 +11,8 @@ export const peopleGroupsManifest: ModuleManifest = {
       href: "/people-groups",
       icon: Layers3,
       permissions: ["people.read"],
-      order: 11,
+      parentHref: "/people",
+      order: 10,
     },
   ],
 };

@@ -30,7 +30,7 @@ import {
 } from "@/modules/actions/shared/domain/actions.constants";
 import { PROJECT_PARTICIPATION_ROLE_LABELS } from "@/modules/projects/shared/domain/projects.constants";
 import { peopleSearchView } from "@/web-client/registry/searchViews/people";
-import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
+import { PersonIdentityCell } from "@/modules/people/shared/ui/person-identity-cell";
 import { PaginationBar } from "@/web-client/ui/PaginationBar";
 import { TableView } from "@/web-client/views/TableView";
 
@@ -124,26 +124,18 @@ export function ActionPeopleParticipationPickerDialog({
         header: "Pessoa",
         accessorFn: (row) => row.person.fullName,
         cell: ({ row }) => (
-          <div className="flex items-center gap-3">
-            <PersonIdentityAvatarTrigger
-              personId={row.original.person.id}
-              tenantSlug={tenantSlug}
-              fullName={row.original.person.fullName}
-              birthDate={row.original.person.birthDate ?? null}
-              avatarUrl={row.original.person.avatarUrl}
-              hasHealthCondition={row.original.person.hasHealthCondition}
-              hasMedication={row.original.person.hasMedication}
-            />
-            <div className="space-y-0.5">
-              <div className="font-medium">{row.original.person.fullName}</div>
-              <div className="text-xs text-muted-foreground">
+          <PersonIdentityCell
+            person={row.original.person}
+            tenantSlug={tenantSlug}
+            subtitle={
+              <>
                 {PROJECT_PARTICIPATION_ROLE_LABELS[row.original.role] ?? row.original.role}
                 {row.original.peopleGroups?.length
                   ? ` - ${row.original.peopleGroups.map((group) => group.name).join(", ")}`
                   : ""}
-              </div>
-            </div>
-          </div>
+              </>
+            }
+          />
         ),
       },
       {

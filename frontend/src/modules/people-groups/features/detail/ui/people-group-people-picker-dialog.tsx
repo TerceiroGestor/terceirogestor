@@ -10,17 +10,17 @@ import { PaginationBar } from "@/web-client/ui/PaginationBar";
 import { TableView } from "@/web-client/views/TableView";
 import { getTenantSlugFromPath } from "@/lib/tenant-path";
 import { listPeople, type ApiPerson } from "@/modules/people/api";
-import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
+import {
+  formatPersonTypeStatusSubtitle,
+  PersonIdentityCell,
+} from "@/modules/people/shared/ui/person-identity-cell";
 import { buildQueryFacets } from "@/web-client/control-panel/queryFacets";
 import { SearchBar } from "@/web-client/control-panel/SearchBar";
 import { SearchPanelMenu } from "@/web-client/control-panel/SearchPanelMenu";
 import { collectAndConditions, removeConditionAtIndex } from "@/web-client/domain/conditions";
 import type { Domain, DomainValue } from "@/web-client/domain/types";
 import { peopleSearchView } from "@/web-client/registry/searchViews/people";
-import {
-  getAgeFromBirthDate,
-  resolvePersonDisplayNames,
-} from "@/modules/people/shared/domain/utils";
+import { getAgeFromBirthDate } from "@/modules/people/shared/domain/utils";
 import { useAuth } from "@/features/auth/auth-context";
 import type { AdvancedFilter } from "@/web-client/filtering/advanced-filters";
 
@@ -163,36 +163,11 @@ export function PeopleGroupPeoplePickerDialog({
         accessorKey: "fullName",
         header: "Pessoa",
         cell: ({ row }) => (
-          <div className="flex items-center gap-3">
-            <PersonIdentityAvatarTrigger
-              personId={row.original.id}
-              tenantSlug={tenantSlug}
-              fullName={row.original.fullName}
-              socialName={row.original.socialName}
-              birthDate={row.original.birthDate ?? null}
-              avatarUrl={row.original.avatarUrl}
-              hasHealthCondition={row.original.hasHealthCondition ?? false}
-              hasMedication={row.original.hasMedication ?? false}
-            />
-            <div className="space-y-0.5">
-              {(() => {
-                const display = resolvePersonDisplayNames(
-                  row.original.fullName,
-                  row.original.socialName,
-                );
-                return (
-                  <>
-                    <p className="text-xs font-semibold text-foreground">
-                      {display.primary}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {row.original.personType ?? "-"} - {row.original.status ?? "-"}
-                    </p>
-                  </>
-                );
-              })()}
-            </div>
-          </div>
+          <PersonIdentityCell
+            person={row.original}
+            tenantSlug={tenantSlug}
+            subtitle={formatPersonTypeStatusSubtitle(row.original.personType, row.original.status)}
+          />
         ),
       },
       {

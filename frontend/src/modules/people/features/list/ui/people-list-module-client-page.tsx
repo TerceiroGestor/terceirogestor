@@ -43,8 +43,9 @@ import {
   getModuleGraphBuilderConfig,
   hasModulePermission,
 } from "@/web-client/registry/module-utils";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
 import { useModuleQueryState } from "@/web-client/screen/useModuleQueryState";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { CalendarView } from "@/web-client/views/CalendarView";
 import { GraphView } from "@/web-client/views/GraphView";
 import { KanbanView } from "@/web-client/views/KanbanView";
@@ -414,11 +415,7 @@ export function PeopleListModuleClientPage() {
   // `rows` já é o conjunto completo (ver `loadRows`) - a paginação da
   // Tabela é só um slice client-side; Kanban/Timeline/Calendário/Gráfico
   // continuam recebendo `rows` inteiro.
-  const pagedRows = React.useMemo(() => {
-    const start = state.pageIndex * state.pageSize;
-    return rows.slice(start, start + state.pageSize);
-  }, [rows, state.pageIndex, state.pageSize]);
-  const pageCount = Math.max(Math.ceil(Math.max(rows.length, 1) / state.pageSize), 1);
+  const { pageCount, pagedRows } = usePaginatedRows(rows, state.pageIndex, state.pageSize);
 
   if (!canRead) {
     return (
@@ -443,6 +440,17 @@ export function PeopleListModuleClientPage() {
       totalCount={rows.length}
       onCreate={openCreate}
       canCreate={canCreate}
+      leftSlot={
+        state.view === "list" ? (
+          <PaginationCompact
+            pageIndex={state.pageIndex}
+            pageCount={pageCount}
+            pageSize={state.pageSize}
+            onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+            onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+          />
+        ) : undefined
+      }
       analysisSlot={analysisSlot}
       columns={columns as ColumnDef<PeopleTableItem, unknown>[]}
       hasActiveAnalysis={hasActiveAnalysis(peopleListModuleDefinition, state)}
@@ -515,33 +523,19 @@ export function PeopleListModuleClientPage() {
           />
         ) : null
       ) : (
-        <>
-          <ListView<PeopleTableItem>
-            data={pagedRows}
-            columns={columns as ColumnDef<PeopleTableItem, unknown>[]}
-            getRowId={(row) => row.id}
-            groupByFields={state.groupBy}
-            resolveGroupLabel={resolveGroupLabel}
-            onRowClick={openDetail}
-            renderCard={(row) => <PeopleCard person={row} />}
-            initialColumnPinning={{
-              left: ["fullName"],
-              right: ["status"],
-            }}
-          />
-
-          <PaginationBar
-            pageIndex={state.pageIndex}
-            pageSize={state.pageSize}
-            pageCount={pageCount}
-            onPageIndexChange={(pageIndex) =>
-              setState((previous) => ({ ...previous, pageIndex }))
-            }
-            onPageSizeChange={(pageSize) =>
-              setState((previous) => ({ ...previous, pageSize, pageIndex: 0 }))
-            }
-          />
-        </>
+        <ListView<PeopleTableItem>
+          data={pagedRows}
+          columns={columns as ColumnDef<PeopleTableItem, unknown>[]}
+          getRowId={(row) => row.id}
+          groupByFields={state.groupBy}
+          resolveGroupLabel={resolveGroupLabel}
+          onRowClick={openDetail}
+          renderCard={(row) => <PeopleCard person={row} />}
+          initialColumnPinning={{
+            left: ["fullName"],
+            right: ["status"],
+          }}
+        />
       )}
     </EntityModuleShell>
   );

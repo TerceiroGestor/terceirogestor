@@ -50,7 +50,7 @@ no topo de cada arquivo.
 
 1. [00-overview.md](00-overview.md) — visão geral: stack, camadas, fluxo de uma requisição, convenções inter-arquivo (AGENTS.md resumido com ponteiros).
 2. [01-backend-core.md](01-backend-core.md) — infraestrutura transversal do backend (`backend/src/core/`): auth, authorization, tenancy, pii, audit, files, rate-limit, config, email, cep.
-3. [02-backend-modules.md](02-backend-modules.md) — módulos de domínio do backend (`backend/src/modules/`): people, people-groups, programs, projects, project-structure, actions, occurrences, attendances, referrals, cases, pantry, deposit, tasks, dashboard, registration, permissions, roles, tenants, users.
+3. [02-backend-modules.md](02-backend-modules.md) — módulos de domínio do backend (`backend/src/modules/`): people, people-groups, programs, projects, project-structure, actions, salas, eixos, percursos, trilhas, occurrences, attendances, referrals, cases, pendencias, pantry, deposit, tasks, dashboard, registration, permissions, roles, tenants, users.
 4. [03-database.md](03-database.md) — modelo de dados Prisma: famílias de tabelas, relações, enums, convenções de migration.
 5. [04-frontend-web-client.md](04-frontend-web-client.md) — infraestrutura de UI reutilizável (`frontend/src/web-client/`): List, Detail, Relation, registry de contratos, data-provider.
 6. [05-frontend-modules.md](05-frontend-modules.md) — telas de cada módulo (`frontend/src/modules/`) e o que resta do legado (`frontend/src/features/`).
@@ -64,3 +64,12 @@ atualizar a seção correspondente — mas isso **não é obrigatório por
 regra do projeto**, é só recomendado para a documentação não apodrecer
 rápido. Se notar algo errado ou desatualizado, corrija direto; não é um
 documento formal que exige aprovação para editar.
+
+**Aviso (2026-12-04, resolvido no mesmo dia):** exatamente o que o
+parágrafo acima previa tinha acontecido - os módulos `eixos`,
+`percursos`, `salas`, `trilhas` e `pendencias` (criados entre
+2026-11-29 e 2026-12-02) ficaram sem seção própria em
+`02-backend-modules.md`/`05-frontend-modules.md` por quase uma semana.
+Escrito agora - ver as seções próprias nos dois arquivos. `03-database.md`
+teve só a contagem de models corrigida (não ganhou seções novas por
+model - ver nota no próprio arquivo).

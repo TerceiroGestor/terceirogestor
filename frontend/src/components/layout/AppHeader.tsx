@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { PWAInstallButton } from "@/components/PWAInstallButton";
+import { ModuleFlowSwitcher } from "@/components/layout/ModuleFlowSwitcher";
 import { useBreadcrumb } from "@/components/layout/BreadcrumbContext";
 import {
   Breadcrumb,
@@ -84,6 +85,7 @@ export function AppHeader() {
         </div>
 
         <div className="flex items-center justify-end gap-2">
+          <ModuleFlowSwitcher />
           <PWAInstallButton
             forceDisplay={forceInstallButton}
             className={forceInstallButton ? "animate-pulse" : undefined}

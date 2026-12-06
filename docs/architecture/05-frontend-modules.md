@@ -28,9 +28,10 @@ fluxos de autenticação sem login; `app/register` + `app/register/confirm`
 tratam auto-cadastro de tenant novo (via `core/features/registration`).
 Toda tela de negócio autenticada vive sob o grupo de rota
 `app/[tenant]/(modules)/`, uma pasta por chave de módulo (`actions`,
-`attendances`, `cases`, `deposit`, `occurrences`, `pantry`, `people`,
-`people-groups`, `programs`, `projects`, `referrals`, `tasks`, mais
-`admin` e `dashboard`), cada uma com `page.tsx` (lista), `new/page.tsx` (criar),
+`attendances`, `cases`, `deposit`, `eixos`, `occurrences`, `pantry`,
+`pendencias`, `people`, `people-groups`, `percursos`, `programs`,
+`projects`, `referrals`, `salas`, `tasks`, `trilhas`, mais `admin` e
+`dashboard`), cada uma com `page.tsx` (lista), `new/page.tsx` (criar),
 `[id]/page.tsx` (detail). Cada `page.tsx` é um wrapper fino renderizando
 `<ScreenHost actionId="..."/>` — a pasta de rota mapeia 1:1 pra chave de
 módulo, mas o código real que um bug deveria apontar está sempre em
@@ -186,6 +187,30 @@ módulos corrigidos em 2026-11-24 por um bug onde a lista de doadores só
 buscava a página atual em vez de `all: true` pra views Gráfico/Kanban/
 `groupBy`.
 
+## eixos ("Eixos")
+
+Catálogo simples (nome + descrição) que agrupa Percursos e Níveis por
+temática. Entra no sidebar como filho de "Projetos"
+(`parentHref: "/projects"`, ver `PLAN.md` "Navegação — agrupar módulos
+por fluxo de negócio").
+
+- `api/`: `eixos.ts` (`listEixos`/`getEixo`/`createEixo`/`updateEixo`/
+  `deleteEixo`), `types.ts` (`ApiEixo`, `EixoInput`,
+  `EixosListResponse`), `index.ts`.
+- `config/`: `eixos-module-contract.tsx` (rota `/eixos`, permissões
+  `eixos.read/create/update/delete`), `eixos-detail-layout-contract.tsx`
+  (`EixoDetailMain`: Nome, Status, Descrição).
+- `features/`: `list/ui/eixos-list-module-client-page.tsx`,
+  `detail/ui/eixos-detail-engine-client-page.tsx`.
+- `shared/`: `domain/eixos.constants.ts` (`EIXO_STATUS_OPTIONS`,
+  `EIXO_AUDIT_FIELD_LABELS`, e um texto de ajuda que já avisa a regra
+  de exclusão: "Excluir só é possível quando o Eixo ainda não foi usado
+  em nenhum Percurso").
+
+**Sem `features/create/` própria** — criação acontece na própria tela
+de Detail em modo `create` (mesmo padrão simples de catálogo de
+`people-groups`/`cases`). **Sem desvio óbvio** além disso.
+
 ## occurrences ("Ocorrências")
 
 Registros de incidente/ocorrência, cada um ligado a uma ou mais pessoas
@@ -205,6 +230,36 @@ Notas/Anexos/Auditoria, mostra Histórico+Contexto legado). Também:
 `Occurrence.caseId` existe no backend desde a Fase 8 (ver
 `02-backend-modules.md`), mas **ainda não tem campo/picker nesta
 tela** — só `attendances` ganhou o campo "Caso" até agora.
+
+## pendencias ("Pendências")
+
+Fila interna de itens que precisam de atenção da equipe técnica —
+**nunca criada por formulário** (sem ação "Novo" nenhuma); nasce de
+gatilho automático (`Case`/`Occurrence` com `requiresSocialAttention`)
+ou de uma varredura manual. Movido no sidebar pra dentro de
+"Administração" em 2026-12-04 (antes vivia solto no grupo "Operações",
+que nunca teve outro módulo — não "saiu" do fluxo de Atendimento, nunca
+esteve nele propriamente; ver `PLAN.md`).
+
+- `api/`: `pendencias.ts` (`listPendencias`/`getPendencia`/
+  `updatePendencia`/`deletePendencia`/`scanAgeViolations`/
+  `listAssignableUsers`), `types.ts`, `index.ts`.
+- `config/`: `pendencias-module-contract.tsx` — comentário explícito no
+  próprio arquivo: "Sem ação 'create' — Pendencia nasce sempre de um
+  gatilho do sistema... nunca de um formulário de criação manual";
+  `pendencias-detail-layout-contract.tsx` (seção "Origem": Tipo +
+  Entidade de origem, somente leitura; seção de tratamento/atribuição).
+- `features/`: `list/ui/pendencias-list-module-client-page.tsx` (tem o
+  botão "Verificar faixa etária", chama `scanAgeViolations`);
+  `detail/ui/pendencias-detail-engine-client-page.tsx`.
+- `shared/`: `domain/pendencias.constants.ts` (`PENDENCIA_TIPO_LABELS`,
+  `PENDENCIA_STATUS_LABELS`, `PENDENCIA_ENTITY_LABELS`).
+
+**Gap confirmado:** a API devolve `entityId` (`ApiPendencia.entityId`),
+mas **nenhuma tela usa esse campo** — a seção "Origem" mostra só o
+*tipo* da entidade (`'Case'`→"Caso" etc.) como texto, sem link de volta
+pro registro real que gerou a Pendência. Quem for melhorar a
+navegação deste módulo, é aqui que entra.
 
 ## people ("Pessoas")
 
@@ -272,6 +327,35 @@ Grupos de pessoas (ex.: coortes/família), cada um com participantes.
 
 **Sem desvio óbvio** — usa `mainTab: true` padrão.
 
+## percursos ("Percursos")
+
+Cadastro da temática/trilha de conteúdo que um Encontro trabalha,
+sempre filho de um Eixo. Entra no sidebar como filho de "Projetos"
+(mesmo `parentHref` de `eixos`).
+
+- `api/`: `percursos.ts` (mesmo shape CRUD de `eixos.ts`), `types.ts`
+  (`ApiPercurso` com `eixoId`/`eixo?` aninhado, `PercursoInput` exige
+  `eixoId`).
+- `config/`: `percursos-module-contract.tsx` (rota `/percursos`),
+  `percursos-detail-layout-contract.tsx` (`PercursoDetailMain` busca
+  `listEixos({ isActive: true, all: true })` no mount e renderiza um
+  `Select` "Eixo" ligado a `draft.eixoId`, só com Eixos ativos).
+- `features/`: `list/ui/percursos-list-module-client-page.tsx`,
+  `detail/ui/percursos-detail-engine-client-page.tsx`.
+- `shared/`: `domain/percursos.constants.ts` (texto de ajuda explícito
+  sobre a regra de exclusão: "só é possível quando o Percurso ainda não
+  foi vinculado a nenhuma Oficina", e sobre `sensitive` ser por Percurso,
+  não por Oficina).
+
+**Quem usa `Percurso` fora deste módulo:** `actions` (Oficina escolhe
+quais Percursos "trabalha" via multi-select em
+`actions-detail-layout-contract.tsx`; Encontro escolhe 1 Percurso,
+filtrado pelos já vinculados à Oficina, em
+`features/meetings/config/meeting-detail-layout-contract.tsx`) e
+`projects` (aba "Acompanhamento" → `project-acompanhamento-section.tsx`,
+tabela "Avanço por Percurso" via `listProjectPercursoProgress`). **Sem
+desvio óbvio** no módulo `percursos` em si.
+
 ## programs ("Programas")
 
 Registros de programa que agrupam/patrocinam Projetos.
@@ -292,8 +376,15 @@ como ainda não migrado pro `sideSlot` de 4 abas.
 ## projects ("Projetos")
 
 Fontes de financiamento, metas, equipe, matrículas de pessoa/grupo, e
-as atividades ("Ações") que pertencem a um projeto. Tem também entrada
-de nav `/projects/groups`.
+as atividades ("Ações") que pertencem a um projeto. **Correção
+2026-12-04:** a entrada de nav `/projects/groups` citada aqui era rota
+morta (nunca teve `page.tsx` própria, caía no catch-all dinâmico
+`[id]/page.tsx` com `id="groups"`) — removida junto com a rota legada
+`/group` que redirecionava pra ela (ver `PLAN.md`). No sidebar, hoje
+"Projetos" é 1 dos 3 itens-âncora (junto de "Pessoas"/"Atendimentos"),
+sem submenu — Programas/Oficinas/Eixos/Percursos/Trilhas/Salas são
+acessados pelo `ModuleFlowSwitcher` no header, não mais pelo sidebar
+(ver `## nav` abaixo e `PLAN.md`).
 
 - `api/`: `projects.ts`, `project-structure.ts`, `types.ts` +
   `types/projects.ts`, `types/structure.ts`, `types/shared.ts`.
@@ -351,6 +442,38 @@ removido de propósito (repetia um padrão já rejeitado no projeto, ver
 
 **Sem desvio óbvio** — usa `mainTab: true` padrão.
 
+## salas ("Salas")
+
+Cadastro simples de Sala (nome, capacidade, status) + aba "Ocupação" —
+Encontros agendados nela nos próximos 30 dias.
+
+- `api/`: `salas.ts` (CRUD + `listSalaOccupancy`), `types.ts`
+  (`ApiSala`, `ApiSalaOccupancyItem`).
+- `config/`: `salas-module-contract.tsx` (rota `/salas`),
+  `salas-detail-layout-contract.tsx` (campos nome/capacidade/status;
+  aba "Ocupação" só em modo edit, via `SalaOccupancySection`).
+- `features/`: `list/ui/salas-list-module-client-page.tsx`,
+  `detail/ui/salas-detail-engine-client-page.tsx`,
+  `detail/ui/sala-occupancy-section.tsx` (lista simples das próximas
+  reservas — data, horário, Oficina, Encontro, status; **sem filtro de
+  período configurável na UI**, sempre a janela padrão do backend).
+- `shared/`: `domain/salas.constants.ts`; `ui/sala-quick-create-dialog.tsx`
+  — diálogo de criação rápida (nome + capacidade) usado dentro do
+  seletor de Sala ao agendar um Encontro (sem padrão prévio de "criar
+  dentro do Select" no projeto antes deste módulo, segundo comentário
+  do próprio arquivo).
+
+**Onde a Sala é escolhida pro Encontro:** Encontro individual
+(`actions/features/meetings/config/meeting-detail-layout-contract.tsx`,
+campo "Sala") e agendamento em lote
+(`actions/features/manage/ui/action-occurrences-section.tsx`, com o
+botão "+" que abre `SalaQuickCreateDialog`) — em nenhum dos dois a UI
+mostra o conflito em tempo real; o preview do lote pré-marca datas com
+conflito bloqueante como excluídas (mesmo mecanismo usado pra feriado),
+mas a validação de verdade é sempre no backend, no momento de
+salvar/confirmar (ver `02-backend-modules.md` §salas). **Sem desvio
+óbvio** além da falta de filtro de período na aba Ocupação.
+
 ## tasks — não é módulo de negócio real
 
 **Importante pra triagem:** comentário em
@@ -374,15 +497,67 @@ escopo de teste/demo, não a uma tela real voltada ao cliente — a rota
 está desativada na nav, embora `app/[tenant]/(modules)/tasks/*` ainda
 exista e seja alcançável por URL direta.
 
+## trilhas ("Trilhas")
+
+Rotulado "Trilhas" na nav, mas o recurso editado é sempre um **Nível**
+individual (`entity: { singular: "Nível", plural: "Trilhas" }`) — não
+existe model `Trilha`, é a sequência ordenada de Níveis de um Eixo (ver
+`02-backend-modules.md` §trilhas).
+
+- `api/`: `trilhas.ts` (`listNiveis`/CRUD + `listRequisitos`/
+  `createRequisito`/`removeRequisito`), `types.ts` (`ApiNivel`,
+  `ApiRequisito`).
+- `config/`: `trilhas-module-contract.tsx` (rota `/trilhas`),
+  `trilhas-detail-layout-contract.tsx` (campos do Nível: nome, Eixo,
+  ordem, idade mín/máx, status, descrição; aba "Requisitos" só em modo
+  edit).
+- `features/`: `list/ui/trilhas-list-module-client-page.tsx`,
+  `detail/ui/trilhas-detail-engine-client-page.tsx`,
+  `detail/ui/nivel-requisitos-section.tsx` (CRUD de `Requisito` do
+  Nível aberto: escolher Percurso do mesmo Eixo + nota mínima 1-5).
+- `shared/`: `domain/trilhas.constants.ts` (`NIVEL_STATUS_OPTIONS`,
+  `NIVEL_AUDIT_FIELD_LABELS`).
+
+**Desvio conhecido (por design):** sem tela própria de "Requisito"
+(sub-recurso exclusivo do Nível, só editável dentro do Detail dele) e
+sem tela de "Conquista"/"MatriculaTrilha" **dentro deste módulo** — isso
+vive em `people/features/trilhas/ui/trilhas-panel.tsx` (aba "Trilhas"
+do Detail de Pessoa): mostra, por matrícula, o Eixo, o Nível atual, uma
+descrição do próximo Nível (`describeNextNivel()` — faixa etária ou o
+primeiro Requisito não cumprido), os selos (`Conquista`) com tooltip de
+data, e ações de matricular/encerrar/remover. Todo o cálculo vem pronto
+do backend (`computeTrilhaProgress`) — o painel só exibe.
+
 ## nav
 
 Não é módulo de domínio — utilitário de 1 arquivo:
 `frontend/src/modules/nav/groups.ts` exporta `NAV_GROUPS` (labels tipo
-GESTAO/OPERACOES/RECURSOS) e `NAV_GROUP_ORDER`, consumido pelo
-`manifest.ts` de cada módulo pra decidir em qual grupo da sidebar
-aparece, e por `frontend/src/modules/registry.ts`
-(`buildNavGroupsFromManifests`), que agrega todos os manifests num
-`nav` final.
+GESTAO/OPERACOES/RECURSOS — a constante `GESTAO` virou o rótulo visível
+"Serviços" em 2026-12-04, chave interna sem mudança) e
+`NAV_GROUP_ORDER`, consumido pelo `manifest.ts` de cada módulo pra
+decidir em qual grupo da sidebar aparece, e por
+`frontend/src/modules/registry.ts` (`buildNavGroupsFromManifests`), que
+agrega todos os manifests num `nav` final.
+
+**Mudança de arquitetura em 2026-12-04 (ver `PLAN.md` "Navegação —
+agrupar módulos por fluxo de negócio" pela evidência completa):**
+`ModuleNavItem` ganhou um campo opcional `parentHref` — um item com
+`parentHref` sai do nível raiz; `registry.ts#resolveItemFlows` resolve
+isso com um parâmetro `attachChildren` (default `true`) que decide se o
+item vira `children` do item-âncora (usado por `getModuleFlows`, que
+alimenta o `ModuleFlowSwitcher` novo em
+`components/layout/ModuleFlowSwitcher.tsx` — um dropdown no canto
+superior direito do header, resolvido só pelo `pathname` atual, sem
+precisar que nenhuma tela declare nada) ou simplesmente desaparece do
+nível raiz sem virar filho de ninguém (usado por
+`buildNavGroupsFromManifests`, que hoje monta o sidebar). Resultado
+prático: o sidebar hoje só tem 3 itens-âncora clicáveis sem submenu
+(Pessoas, Atendimentos, Projetos, dentro do grupo "Serviços") — os
+módulos `eixos`/`percursos`/`salas`/`trilhas`/`programs`/`actions`
+(filhos de "Projetos") e `occurrences`/`referrals`/`cases`/`attendances`
+(filhos de "Atendimentos") só aparecem no `ModuleFlowSwitcher` do
+header, não mais no sidebar. `pendencias` não participa desse mecanismo
+— é item solto no grupo "Administração".
 
 ## Legado (`frontend/src/features/`)
 

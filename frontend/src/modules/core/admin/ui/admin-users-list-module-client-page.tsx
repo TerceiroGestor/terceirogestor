@@ -30,7 +30,8 @@ import { GraphView } from "@/web-client/views/GraphView";
 import { KanbanView } from "@/web-client/views/KanbanView";
 import { ListView } from "@/web-client/views/ListView";
 import { TimelineView } from "@/web-client/views/TimelineView";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import {
   badgeToneClassName,
   booleanLabel,
@@ -285,10 +286,7 @@ export function AdminUsersListModuleClientPage() {
     void loadRows();
   }, [loadRows]);
 
-  const totalCount = rows.length;
-  const pageCount = Math.max(Math.ceil(Math.max(totalCount, 1) / state.pageSize), 1);
-  const pageStart = state.pageIndex * state.pageSize;
-  const pagedRows = rows.slice(pageStart, pageStart + state.pageSize);
+  const { totalCount, pageCount, pagedRows } = usePaginatedRows(rows, state.pageIndex, state.pageSize);
 
   const openCreate = React.useCallback(() => {
     router.push(withTenantPath(ADMIN_ROUTES.usersNew, tenantSlug));
@@ -385,6 +383,17 @@ export function AdminUsersListModuleClientPage() {
       totalCount={totalCount}
       onCreate={openCreate}
       canCreate={canCreate}
+      leftSlot={
+        state.view === "list" ? (
+          <PaginationCompact
+            pageIndex={state.pageIndex}
+            pageCount={pageCount}
+            pageSize={state.pageSize}
+            onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+            onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+          />
+        ) : undefined
+      }
       analysisSlot={analysisSlot}
       hasActiveAnalysis={hasActiveAnalysis(adminUsersListModuleDefinition, state)}
       onResetAnalysis={() =>
@@ -458,29 +467,15 @@ export function AdminUsersListModuleClientPage() {
           />
         ) : null
       ) : (
-        <>
-          <ListView<AdminUserRecord>
-            data={pagedRows}
-            columns={columns}
-            getRowId={(row) => row.id}
-            groupByFields={state.groupBy}
-            resolveGroupLabel={resolveUserGroupLabel}
-            onRowClick={openDetail}
-            initialColumnPinning={{ left: ["name"] }}
-          />
-
-          <PaginationBar
-            pageIndex={state.pageIndex}
-            pageSize={state.pageSize}
-            pageCount={pageCount}
-            onPageIndexChange={(pageIndex) =>
-              setState((previous) => ({ ...previous, pageIndex }))
-            }
-            onPageSizeChange={(pageSize) =>
-              setState((previous) => ({ ...previous, pageSize, pageIndex: 0 }))
-            }
-          />
-        </>
+        <ListView<AdminUserRecord>
+          data={pagedRows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          groupByFields={state.groupBy}
+          resolveGroupLabel={resolveUserGroupLabel}
+          onRowClick={openDetail}
+          initialColumnPinning={{ left: ["name"] }}
+        />
       )}
     </EntityModuleShell>
   );

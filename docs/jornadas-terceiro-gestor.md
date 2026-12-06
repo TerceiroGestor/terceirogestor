@@ -336,15 +336,24 @@ Como **Coordenador Pedagógico**, quero que cada Encontro mostre só as pessoas 
 | --- | --- | --- |
 | **D-01** | O perfil Facilitador é um perfil RBAC próprio? | Sim, com permissões por módulo configuradas pelo Administrador. |
 | **D-02** | Quem administra Programas? Existe "Gestor de Programa" ou é o Coordenador Pedagógico? | Coordenador Pedagógico. |
-| **D-03** | Um Encontro pode ter mais de um Percurso? | Sim (N:N). |
-| **D-04** | Eixo é catálogo do tenant e cada Percurso pertence a um Eixo? | Sim para os dois. |
+| **D-03** | Um Encontro pode ter mais de um Percurso? | **Resolvido ao contrário da suposição (correção 2026-12-04):** não, 1:1 (`Meeting.percursoId`) - decisão do usuário em 2026-12-01, Fase 6. Um Percurso é trabalhado por vários Encontros em sequência, nunca o inverso. |
+| **D-04** | Eixo é catálogo do tenant e cada Percurso pertence a um Eixo? | **Resolvido, confere com a suposição (correção 2026-12-04):** sim para os dois - Fases 5 e 6. |
 | **D-05** | Conflito de pessoa entre projetos: aviso ou bloqueio? | Aviso. Sala e facilitador: bloqueio. |
-| **D-06** | Encontro com registros é cancelado ou excluído? | Cancelado, com histórico preservado. |
+| **D-06** | Encontro com registros é cancelado ou excluído? | **Resolvido, confere com a suposição (correção 2026-12-04):** cancelado, histórico preservado - Fase 12. |
 | **D-07** | Modelo de Oficina é copiado ou versionado? | Copiado no momento da criação. |
-| **D-08** | Qual escala de avaliação por Percurso? Por Encontro ou por período? | A definir com a equipe pedagógica. |
+| **D-08** | Qual escala de avaliação por Percurso? Por Encontro ou por período? | **Resolvido (correção 2026-12-04):** por Encontro, mantém o Int 1-5 que já existia em `MeetingAttendance.qualityScore` - decisão confirmada com o usuário, Fase 7. |
 | **D-09** | O plano da Oficina e o planejamento do Encontro são dois níveis separados? | Sim. |
-| **D-10** | Ocorrências e casos já notificam a Assistente Social? Se sim, a notificação é extensão, não módulo novo. | A verificar no código atual antes de implementar. |
-| **D-11** | Vínculo pessoa↔grupo ao vivo ou matrícula independente? | Pendente (decisão 7 do plano). |
+| **D-10** | Ocorrências e casos já notificam a Assistente Social? Se sim, a notificação é extensão, não módulo novo. | **Resolvido (correção 2026-12-04):** sim, via `Pendencia` (fila da equipe técnica) - Fase 16. |
+| **D-11** | Vínculo pessoa↔grupo ao vivo ou matrícula independente? | **Resolvido (correção 2026-12-04):** matrícula materializada + cascata automática (não "join ao vivo") - Fase 2. |
+
+**Nota (2026-12-04):** as linhas acima marcadas "Resolvido" estavam
+como pendentes neste documento desde que as Fases correspondentes do
+plano de Oficinas/Percursos foram concluídas (25/11 a 02/12) - este
+documento nunca foi revisitado depois. D-01, D-02, D-05, D-07 e D-09
+não foram conferidos nesta correção (sem evidência direta encontrada) -
+podem continuar pendentes de verdade, ou podem ter sido decididos
+também sem que eu tenha achado a evidência; não assumir nenhum dos dois
+sem checar.
 
 ---
 

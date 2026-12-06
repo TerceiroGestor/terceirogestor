@@ -36,8 +36,9 @@ import {
   getModuleGraphBuilderConfig,
   hasModulePermission,
 } from "@/web-client/registry/module-utils";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
 import { useModuleQueryState } from "@/web-client/screen/useModuleQueryState";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { CalendarView } from "@/web-client/views/CalendarView";
 import {
   buildGraphViewModel,
@@ -277,11 +278,7 @@ export function ReferralsListModuleClientPage() {
     );
   }, [rows, state.domain]);
 
-  const pagedRows = React.useMemo(() => {
-    const start = state.pageIndex * state.pageSize;
-    return filteredRows.slice(start, start + state.pageSize);
-  }, [filteredRows, state.pageIndex, state.pageSize]);
-  const pageCount = Math.max(Math.ceil(Math.max(filteredRows.length, 1) / state.pageSize), 1);
+  const { pageCount, pagedRows } = usePaginatedRows(filteredRows, state.pageIndex, state.pageSize);
 
   const openDetail = React.useCallback(
     (referral: ApiReferral) => {
@@ -479,6 +476,17 @@ export function ReferralsListModuleClientPage() {
       canCreate={canCreate}
       onCreate={() => router.push(withTenantPath("/referrals/new", tenantSlug))}
       onRefresh={() => setState((previous) => ({ ...previous }))}
+      leftSlot={
+        state.view === "table" ? (
+          <PaginationCompact
+            pageIndex={state.pageIndex}
+            pageCount={pageCount}
+            pageSize={state.pageSize}
+            onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+            onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+          />
+        ) : undefined
+      }
       analysisSlot={analysisSlot}
       hasActiveAnalysis={hasActiveAnalysis}
       onResetAnalysis={() =>
@@ -544,24 +552,15 @@ export function ReferralsListModuleClientPage() {
           downloadFileName={graphModel.downloadFileName}
         />
       ) : (
-        <>
-          <ListView
-            data={pagedRows}
-            columns={columnDefs}
-            groupByFields={state.groupBy}
-            resolveGroupLabel={resolveGroupLabel}
-            onRowClick={openDetail}
-            getRowId={(row) => row.id}
-            initialColumnPinning={{ left: ["referral"] }}
-          />
-          <PaginationBar
-            pageIndex={state.pageIndex}
-            pageCount={pageCount}
-            pageSize={state.pageSize}
-            onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
-            onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
-          />
-        </>
+        <ListView
+          data={pagedRows}
+          columns={columnDefs}
+          groupByFields={state.groupBy}
+          resolveGroupLabel={resolveGroupLabel}
+          onRowClick={openDetail}
+          getRowId={(row) => row.id}
+          initialColumnPinning={{ left: ["referral"] }}
+        />
       )}
     </EntityModuleShell>
   );

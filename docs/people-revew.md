@@ -1,5 +1,23 @@
 Auditoria do módulo people — Backend (NestJS + Prisma)
 
+**Correção (2026-12-04):** os dois bugs 🔴 listados no resumo final
+deste documento (`remove()` com hard delete quebrando por violação de
+FK; condições de saúde/medicação usando permissão genérica em vez de
+`people.sensitive.*`, sem log de auditoria) **já foram corrigidos** -
+commit `0b8d3de` ("fix: two real bugs in people found during a module
+audit (delete + sensitive data)"), 2026-11-11, mesmo dia desta
+auditoria. Confirmado em código hoje: `remove()`
+(`people.service.ts`) faz `updateMany` com `status: EXCLUDED_PERSON_STATUS`
+(soft delete, não mais `prisma.person.delete`);
+`GET/POST/PATCH/DELETE .../health-conditions` e `.../medications`
+(`people.controller.ts`) usam `@Permissions('people.sensitive.read'
+/'people.sensitive.update')`. Este documento nunca foi revisitado depois
+do conserto - os achados 🟡/🟢 (duplicação `PeopleGroup`/`PeopleSegment`,
+relations fora do padrão canônico, pontas soltas, dívida de validação)
+não foram reconferidos nesta correção e podem ou não continuar válidos
+(a duplicação `PeopleGroup`/`PeopleSegment` especificamente **já foi
+resolvida** também, em 11/11 - ver `PLAN.md`).
+
 1. Arquivo principal: people.service.ts
 backend/src/modules/people/people.service.ts tem 4140 linhas. people.controller.ts tem 992 linhas.
 

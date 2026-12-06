@@ -1,6 +1,6 @@
 export const NAV_GROUPS = {
   PAINEL: "Painel",
-  GESTAO: "Gestão",
+  GESTAO: "Serviços",
   OPERACOES: "Operações",
   INSTITUCIONAL: "Institucional",
   FINANCEIRO: "Financeiro",

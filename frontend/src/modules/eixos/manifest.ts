@@ -11,7 +11,8 @@ export const eixosManifest: ModuleManifest = {
       href: "/eixos",
       icon: Compass,
       permissions: ["eixos.read"],
-      order: 35,
+      parentHref: "/projects",
+      order: 30,
     },
   ],
 };

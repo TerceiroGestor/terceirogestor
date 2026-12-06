@@ -51,8 +51,9 @@ import {
   getModuleGraphBuilderConfig,
   hasModulePermission,
 } from "@/web-client/registry/module-utils";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
 import { useModuleQueryState } from "@/web-client/screen/useModuleQueryState";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { CalendarView } from "@/web-client/views/CalendarView";
 import {
   buildGraphViewModel,
@@ -639,12 +640,7 @@ export function ActionsListModuleClientPage() {
     [state.groupBy],
   );
 
-  const pagedRows = React.useMemo(() => {
-    const start = state.pageIndex * state.pageSize;
-    return listRows.slice(start, start + state.pageSize);
-  }, [listRows, state.pageIndex, state.pageSize]);
-
-  const pageCount = Math.max(Math.ceil(Math.max(listRows.length, 1) / state.pageSize), 1);
+  const { pageCount, pagedRows } = usePaginatedRows(listRows, state.pageIndex, state.pageSize);
 
   const openDetail = React.useCallback(
     (action: ApiActivity) => {
@@ -1029,6 +1025,18 @@ export function ActionsListModuleClientPage() {
       canCreate={canCreate}
       onCreate={() => router.push(withTenantPath("/actions/new", tenantSlug))}
       onRefresh={() => setRefreshKey((current) => current + 1)}
+      leftSlot={
+        state.view === "table" ? (
+          <PaginationCompact
+            pageIndex={state.pageIndex}
+            pageCount={pageCount}
+            pageSize={state.pageSize}
+            onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+            onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+            disabled={loading}
+          />
+        ) : undefined
+      }
       analysisSlot={analysisSlot}
       hasActiveAnalysis={hasActiveAnalysis}
       onResetAnalysis={() =>
@@ -1131,45 +1139,33 @@ export function ActionsListModuleClientPage() {
           downloadFileName={graphModel.downloadFileName}
         />
       ) : (
-        <>
-          <ListView<ApiActivity>
-            data={pagedRows}
-            columns={columns}
-            groupByFields={listGroupByFields}
-            resolveGroupLabel={(field, value) => {
-              const originalField =
-                Object.entries(ACTION_LIST_GROUP_FIELD_KEYS).find(([, key]) => key === field)?.[0] ??
-                field;
-              return resolveGroupLabel(originalField, value);
-            }}
-            onRowClick={openDetail}
-            getRowId={(row) => row.id}
-            initialColumnPinning={{ left: ["title"] }}
-            enableRowSelection={canDelete}
-            onSelectionChange={handleSelectionChange}
-            bulkActions={(selection) => (
-              <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                disabled={bulkDeleting}
-                onClick={() => void handleBulkDelete()}
-              >
-                {bulkDeleting ? "Excluindo..." : `Excluir selecionados (${selection.length})`}
-              </Button>
-            )}
-          />
-          <PaginationBar
-            pageIndex={state.pageIndex}
-            pageSize={state.pageSize}
-            pageCount={pageCount}
-            onPageIndexChange={(pageIndex) => setState((previous) => ({ ...previous, pageIndex }))}
-            onPageSizeChange={(pageSize) =>
-              setState((previous) => ({ ...previous, pageIndex: 0, pageSize }))
-            }
-            disabled={loading}
-          />
-        </>
+        <ListView<ApiActivity>
+          data={pagedRows}
+          columns={columns}
+          groupByFields={listGroupByFields}
+          resolveGroupLabel={(field, value) => {
+            const originalField =
+              Object.entries(ACTION_LIST_GROUP_FIELD_KEYS).find(([, key]) => key === field)?.[0] ??
+              field;
+            return resolveGroupLabel(originalField, value);
+          }}
+          onRowClick={openDetail}
+          getRowId={(row) => row.id}
+          initialColumnPinning={{ left: ["title"] }}
+          enableRowSelection={canDelete}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={(selection) => (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={bulkDeleting}
+              onClick={() => void handleBulkDelete()}
+            >
+              {bulkDeleting ? "Excluindo..." : `Excluir selecionados (${selection.length})`}
+            </Button>
+          )}
+        />
       )}
     </EntityModuleShell>
   );

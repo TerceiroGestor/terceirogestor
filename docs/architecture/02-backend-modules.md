@@ -16,6 +16,10 @@ escopa por `user.tenantId`).*
 | Membro de Grupo não aparece como participante da Atividade/Encontro | `actions/actions.service.ts#fanOutGroupToDirectParticipants` / `#fanOutGroupsToMeetingAttendance` |
 | "Responsável"/equipe não propaga Encontro→Atividade→Projeto | `actions/actions.service.ts#ensurePersonOnActivityTeam` / `#ensurePersonOnProjectTeam` |
 | Chamada/presença (`MeetingAttendance`), contagem de presença diária errada | `actions/actions.service.ts` (`upsertProjectActionAttendances`, `syncDailyAttendanceForPersonDate`) |
+| Conflito de horário de Sala/facilitador no Encontro | `actions/actions.service.ts#checkMeetingScheduleConflicts` / `#checkBulkMeetingScheduleConflicts` (a Sala em si é só cadastro, sem lógica de conflito própria) |
+| Eixo/Percurso: catálogo, exclusão bloqueada | `eixos/eixos.service.ts#delete`, `percursos/percursos.service.ts#delete` |
+| Nível/Requisito, progresso da Trilha, selo (Conquista) | `trilhas/trilhas.service.ts#computeTrilhaProgress` + `trilhas/nivel-progress.ts` (núcleo puro) |
+| Pendência não aparece / não notifica quem devia | `pendencias/pendencias.service.ts#createFromTrigger` (quem chama) + `cases.service.ts`/`occurrences.service.ts` (`requiresSocialAttention`) |
 | Status de Ocorrência (incidente) | `occurrences/occurrence-status.ts` |
 | Status de Atendimento (sessão de trabalho social) | `attendances/attendance-status.ts` |
 | Encaminhamento: vínculo errado com Evolução/Rede de destino, status | `referrals/referrals.service.ts` + `referral-status.ts` |
@@ -35,6 +39,44 @@ escopa por `user.tenantId`).*
 Program → Project → (project-structure: matrícula/grupos/equipe/metas/financiamento)
         → Activity ("Atividade") → Meeting ("Encontro", ocorrência de uma Atividade)
         → MeetingAttendance (presença por Encontro) → DailyAttendance (dedup por dia)
+```
+
+**Catálogo pedagógico/logística que o Encontro consome** (módulos
+`eixos`, `percursos`, `trilhas`, `salas` — criados 2026-11-29 a
+2026-12-02, ver seções próprias abaixo):
+
+```
+Eixo (catálogo) → Percurso (eixoId obrigatório)
+  Percurso ←N:N→ Activity, via OficinaPercurso (quais Percursos a Oficina "trabalha")
+  Meeting.percursoId → Percurso (1:1, opcional - um Encontro trabalha no máximo 1 Percurso,
+                                  restrito aos já vinculados à Oficina via OficinaPercurso)
+  MeetingAttendance.qualityScore → é a nota da pessoa NAQUELE Percurso (sem tabela própria de avaliação)
+
+Eixo → Nivel (sequência ordenada, campo `order`) → Requisito (percursoId + minAverageScore)
+  computeTrilhaProgress(tenantId, personId, eixoId): por Nivel, em ordem, pessoa precisa
+  estar na faixa de idade E ter média de qualityScore >= minAverageScore em TODOS os
+  Requisitos daquele Nivel - para avançar ao próximo. Primeiro Nivel que falhar trava
+  (status 'current') e todos os seguintes ficam 'locked', mesmo que a pessoa cumprisse
+  algum isoladamente. Nunca persistido - recalculado a cada leitura (ex.: aba "Trilhas"
+  do Detail de Pessoa). Nivel 'reached' concede Conquista (selo permanente) on-read,
+  idempotente - uma vez concedida, nunca é removida mesmo que o progresso ao vivo regrida.
+
+Sala (cadastro tenant-wide, sem vínculo com Projeto/Oficina) ← Meeting.salaId (opcional)
+  Conflito de horário na mesma Sala (ou do mesmo facilitador) é checado em
+  actions.service.ts#checkMeetingScheduleConflicts, não em salas/ - bloqueia (erro),
+  não avisa. Sala só bloqueia o próprio delete se tiver Meeting vinculado.
+```
+
+Separado dos dois acima, um mecanismo de fila interna desenhado para
+ser cross-cutting (módulo `pendencias`, ver seção própria):
+
+```
+Pendencia (entity/entityId polimórfico, sem FK de banco - mesmo padrão de AuditLog)
+  criada por PendenciasService#createFromTrigger, idempotente por
+  (tenantId, tipo, entity, entityId, status != RESOLVIDA)
+  ← cases.service.ts / occurrences.service.ts, quando requiresSocialAttention: true
+  ← scanAgeViolations (varredura manual, sem cron) sobre PeopleGroupParticipation
+    fora da faixa ageMin/ageMax do PeopleGroup
 ```
 
 Um vertical **separado e sem relação direta** reaproveita vocabulário
@@ -215,6 +257,136 @@ citam "2026-11-24"/"2026-11-21"/"Fase 3 do plano mestre"):
    de remoção.
 8. `MAX_BULK_OCCURRENCES = 200` — limite de Encontros criados em lote.
 
+## salas
+
+**Negócio:** cadastro de Sala — logística pura (não temática, diferente
+de Eixo/Percurso abaixo), tenant-wide, sem vínculo com Projeto/Oficina;
+qualquer Encontro de qualquer Projeto pode reservá-la.
+
+- `salas.controller.ts` — `/salas` CRUD + `GET /salas/:id/occupancy`
+  (visão de ocupação por período, Fase 10/J3-02 do plano de Oficinas/
+  Percursos).
+- `salas.service.ts` — `list`/`get`/`create`/`update`; `delete` (~linha
+  109) bloqueia se existir `Meeting` vinculado (`salaId`), mesmo
+  cancelado; `listOccupancy` (~linha 131) busca `Meeting` por `salaId`
+  num período (`from`/`to`, default hoje → +30 dias), sem paginação.
+
+**Models:** `Sala`.
+
+**Relações:** referenciada por `Meeting.salaId` (`actions`, opcional).
+**A checagem de conflito de horário na mesma Sala não vive aqui** — vive
+em `actions/actions.service.ts#checkMeetingScheduleConflicts`
+(individual, ~linha 699) / `#checkBulkMeetingScheduleConflicts`
+(lote, ~linha 828): bloqueia (erro), não avisa, ao criar/editar um
+Encontro; mesma função também bloqueia conflito de facilitador e só
+avisa (não bloqueia) quando a mesma pessoa está em outro Encontro de
+**outro** projeto no mesmo horário. Comparação pura em
+`actions/meeting-schedule-conflicts.ts#timeRangesOverlap` — dois
+Encontros sem `endTime` nunca conflitam entre si (decisão deliberada).
+
+## eixos
+
+**Negócio:** catálogo simples (nome + descrição) que agrupa Percursos e
+Níveis por temática/área, tenant-wide. Mesmo padrão de `ActivityType`.
+
+- `eixos.controller.ts` — `/eixos` CRUD.
+- `eixos.service.ts` — `buildEixoWhere` (busca por `name`/`description`,
+  filtro `isActive`); `create`/`update` exigem `name` não-vazio depois
+  de trim; `delete` (~linha 112) bloqueia com `BadRequestException` se
+  existir `Percurso` com esse `eixoId` (`prisma.percurso.count`).
+
+**Models:** `Eixo`. `@@unique([tenantId, name])` — nome único no
+tenant inteiro (diferente de `Percurso`, ver abaixo).
+
+**Relações:** pai de `Percurso.eixoId`, `Nivel.eixoId` e
+`MatriculaTrilha.eixoId` (ver `## trilhas`).
+
+**Gotcha:** criar um Eixo com nome duplicado retorna `500` genérico
+(constraint do banco sem captura amigável) — mesmo comportamento
+pré-existente de `ActivityType`, não é regressão deste módulo;
+registrado em `docs/backlog.md` como melhoria sistêmica (não é só deste
+módulo).
+
+## percursos
+
+**Negócio:** a temática/trilha de conteúdo que um Encontro trabalha
+(ex.: "Meio ambiente e trabalho coletivo") — cadastro independente,
+sempre filho de um Eixo. **Não é mais** o "deslocamento entre Grupos do
+SISC" de uma versão anterior do plano (ver
+`docs/terceiro-gestor-plano-oficinas-etapas-percursos.md` §2.1/§7).
+
+- `percursos.controller.ts` — `/percursos` CRUD.
+- `percursos.service.ts` — `buildPercursoWhere` (busca por `name`/
+  `description`, filtro `eixoId`/`isActive`); `create`/`update` validam
+  que `eixoId` existe no tenant (`ensureEixoExists` privado); `delete`
+  (~linha 129) bloqueia se existir `OficinaPercurso` vinculado
+  (`prisma.oficinaPercurso.count`).
+
+**Models:** `Percurso` (`sensitive: Boolean` — flag decidida em
+2026-11-30: é do Percurso trabalhado num Encontro específico, não da
+Oficina inteira), `OficinaPercurso` (junção N:N com `Activity` — quais
+Percursos uma Oficina pode trabalhar).
+`@@unique([tenantId, eixoId, name])` — nome só precisa ser único
+**dentro do mesmo Eixo**, não no tenant inteiro (dois Eixos diferentes
+podem ter cada um um Percurso "Introdução").
+
+**Relações:** `Meeting.percursoId` (**1:1 opcional**, não N:N — decisão
+do usuário em 2026-12-01, redefinição da Fase 6: um Percurso é
+trabalhado por vários Encontros em sequência, nunca o inverso),
+restrito pelo backend (`actions.service.ts#ensurePercursoBelongsToAction`,
+~linha 644) aos Percursos já vinculados à Oficina do Encontro via
+`OficinaPercurso`. `Requisito.percursoId` (ver `## trilhas`) usa a
+média de `MeetingAttendance.qualityScore` da pessoa naquele Percurso
+como critério de avanço de Nível — **sem tabela própria de avaliação**
+(decisão 2026-12-01: reaproveita o campo que já existia, em vez de criar
+`EventoProgresso`).
+
+## trilhas
+
+**Negócio:** a "Trilha" não é um model próprio — é a sequência ordenada
+de `Nivel` de um Eixo (gamificação: nível → requisito → selo). O
+recurso de verdade que este módulo gerencia é o `Nivel` (apesar do nome
+da rota ser `/trilhas`).
+
+- `trilhas.controller.ts` — `/trilhas` CRUD (de `Nivel`) +
+  `/trilhas/:id/requisitos` (sub-recurso: listar/criar/remover
+  `Requisito`).
+- `trilhas.service.ts` — `create`/`update` validam Eixo existente, faixa
+  de idade (`ageMin`/`ageMax`) e que `order` está livre dentro do Eixo;
+  `delete` (~linha 150) bloqueia se já existir `Conquista` concedida
+  pra esse Nível; `createRequisito` valida que o Percurso pertence ao
+  **mesmo Eixo** do Nível e que não é duplicado. **Método-chave:
+  `computeTrilhaProgress(tenantId, personId, eixoId)`** (~linha 238) —
+  busca os Níveis ativos do Eixo em ordem, calcula a média de
+  `qualityScore` da pessoa por Percurso referenciado em algum
+  Requisito, delega a regra de avanço pro núcleo puro
+  `nivel-progress.ts#computeNivelProgress` (testado isolado, sem
+  Prisma, em `nivel-progress.spec.ts`), e **concede `Conquista`
+  on-read** via `upsert` idempotente pra todo Nível que virou
+  `'reached'` — não existe evento de domínio "nível concluído", a
+  concessão acontece na própria leitura do progresso.
+
+**Models:** `Nivel`, `Requisito` (`onDelete: Cascade` do `Nivel` —
+sub-recurso exclusivo, sem guarda de uso própria), `Conquista` (selo
+permanente, `@@unique([tenantId, personId, nivelId])`, nunca
+removida/recalculada mesmo que o progresso ao vivo regrida depois),
+`MatriculaTrilha` (matrícula da pessoa num Eixo/Trilha, não num
+Percurso específico).
+
+**Relações:** `people.service.ts#listPersonTrilhas` (~linha 4210,
+sub-rotas `/people/:id/trilhas`) injeta `TrilhasService` direto (sem
+módulo de "progresso" próprio, mesmo padrão de outros sub-recursos de
+`people`) e chama `computeTrilhaProgress` por `MatriculaTrilha` da
+pessoa — é assim que a aba "Trilhas" do Detail de Pessoa é alimentada.
+
+**Gotcha:** não existe arquivo de guarda de transição de status aqui
+(`Conquista` não tem "status", só existe ou não) — diferente de
+`occurrence-status.ts`/`attendance-status.ts`/`referral-status.ts`/
+`case-status.ts`. A regra de avanço é **sequencial e tudo-ou-nada**: o
+primeiro Nível que falhar (idade OU qualquer Requisito) trava todos os
+seguintes como `'locked'`, mesmo que a pessoa cumprisse algum
+isoladamente — não é "cada Nível avaliado independente".
+
 ## occurrences
 
 **Negócio:** "Ocorrência" de gestão de caso — um incidente/registro de
@@ -345,6 +517,60 @@ transitivamente via join pelo `Attendance`/`Occurrence` pai, nunca por
 uma FK própria. Ao adicionar um novo tipo de registro à hierarquia,
 pergunte "isto é um ponto de entrada novo ou um filho de
 Occurrence/Attendance?" antes de decidir se ele ganha `caseId` próprio.
+
+## pendencias
+
+**Negócio:** "Pendência" (Fase 16 do plano de Oficinas/Percursos) — o
+primeiro mecanismo de fila/notificação interna do sistema. **Nunca
+nasce de formulário de criação manual** — não existe `create-pendencia.dto.ts`
+nem rota `POST /pendencias` — só de gatilho (automático ou de varredura
+manual). Desenhado para ser cross-cutting (qualquer módulo pode chamar
+o criador), mas os produtores reais hoje são só de Atendimento (ver
+"Relações" abaixo).
+
+- `pendencias.controller.ts` — `GET /pendencias`, `GET /pendencias/:id`,
+  `PATCH /pendencias/:id`, `DELETE /pendencias/:id`, `GET
+  /pendencias/assignable-users` (lista `User` ativos **sem** exigir
+  `users.read` — comentário explícito: Atendimento pode atribuir uma
+  Pendência sem ter acesso ao diretório completo de usuários), `POST
+  /pendencias/scan/age-violations`.
+- `pendencias.service.ts` — `update` (~linha 104) seta/zera
+  `resolvedAt` ao entrar/saírem do status `RESOLVIDA`, mas **não valida
+  a sequência de status** (qualquer status pode ir pra qualquer outro —
+  ver Gotcha). **`createFromTrigger(tenantId, { tipo, entity, entityId,
+  title, description })`** (~linha 144) — idempotente: antes de criar,
+  procura uma Pendência já existente com mesmo `tenantId`+`tipo`+
+  `entity`+`entityId` e `status != RESOLVIDA`; se achar, não duplica.
+  `scanAgeViolations` (~linha 185) — varredura **manual** (sem cron,
+  "decisão do usuário" por comentário no código), percorre
+  `PeopleGroupParticipation` ativas e chama `createFromTrigger` pra
+  quem está fora da faixa `ageMin`/`ageMax` do `PeopleGroup`.
+
+**Models:** `Pendencia`. Referência à entidade de origem é
+**polimórfica sem FK de banco** (`entity: String` livre + `entityId:
+String?`) — mesmo padrão de `AuditLog`, comentário no schema já cita um
+gatilho futuro planejado (conflito de horário) ainda não implementado.
+Única FK real é `assignedToUserId → User` (`onDelete: SetNull`).
+
+**Relações:** criada hoje só por `cases.service.ts` (`create`/`update`,
+quando `requiresSocialAttention: true`, `entity: 'Case'`) e
+`occurrences.service.ts` (mesmo gatilho, `entity: 'Occurrence'`), mais
+o scan manual sobre `PeopleGroupParticipation` (`entity:
+'PeopleGroupParticipation'`). Nenhum módulo de Projetos/Oficinas/
+Percursos cria Pendência hoje — a ligação com esses fluxos é só
+arquitetural (`createFromTrigger` aceita qualquer `entity`), não
+implementada.
+
+**Gotcha:** "Assistente Social" (citada no nome da Fase 16) **não
+existe no código** — nenhum papel RBAC, e-mail ou notificação com esse
+nome; é só a convenção de uso em torno do campo `Case.requiresSocialAttention`/
+`Occurrence.requiresSocialAttention`. Não existe `pendencia-status.ts`
+(diferente de todo outro módulo com ciclo de vida de status) — a
+transição `ABERTA → EM_ANDAMENTO → RESOLVIDA` não é validada, uma
+Pendência pode voltar de `RESOLVIDA` pra `ABERTA` livremente.
+Permissões: Atendimento tem `pendencias.read`/`update` mas **não**
+`create`/`delete` (consistente com "nasce de gatilho, não de
+formulário").
 
 ## people
 

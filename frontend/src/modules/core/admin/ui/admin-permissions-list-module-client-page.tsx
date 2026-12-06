@@ -31,8 +31,9 @@ import {
   getModuleGraphBuilderConfig,
   hasModulePermission,
 } from "@/web-client/registry/module-utils";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
 import { useModuleQueryState } from "@/web-client/screen/useModuleQueryState";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { GraphView } from "@/web-client/views/GraphView";
 import { ListView } from "@/web-client/views/ListView";
 import { formatDateTimePtBR } from "@/lib/date";
@@ -155,10 +156,7 @@ export function AdminPermissionsListModuleClientPage() {
     void loadRows();
   }, [loadRows]);
 
-  const totalCount = rows.length;
-  const pageCount = Math.max(Math.ceil(Math.max(totalCount, 1) / state.pageSize), 1);
-  const pageStart = state.pageIndex * state.pageSize;
-  const pagedRows = rows.slice(pageStart, pageStart + state.pageSize);
+  const { totalCount, pageCount, pagedRows } = usePaginatedRows(rows, state.pageIndex, state.pageSize);
 
   const removeDomainCondition = React.useCallback(
     (index: number) => {
@@ -228,6 +226,17 @@ export function AdminPermissionsListModuleClientPage() {
       isLoading={loading}
       onRefresh={loadRows}
       totalCount={totalCount}
+      leftSlot={
+        state.view !== "graph" ? (
+          <PaginationCompact
+            pageIndex={state.pageIndex}
+            pageCount={pageCount}
+            pageSize={state.pageSize}
+            onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+            onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+          />
+        ) : undefined
+      }
       analysisSlot={analysisSlot}
       hasActiveAnalysis={hasActiveAnalysis(adminPermissionsListModuleDefinition, state)}
       onResetAnalysis={() =>
@@ -256,28 +265,14 @@ export function AdminPermissionsListModuleClientPage() {
           />
         ) : null
       ) : (
-        <>
-          <ListView<AdminPermissionRecord>
-            data={pagedRows}
-            columns={columns}
-            getRowId={(row) => row.id}
-            groupByFields={state.groupBy}
-            resolveGroupLabel={(_field, value) => trimText(value, "Sem valor")}
-            initialColumnPinning={{ left: ["key"] }}
-          />
-
-          <PaginationBar
-            pageIndex={state.pageIndex}
-            pageSize={state.pageSize}
-            pageCount={pageCount}
-            onPageIndexChange={(pageIndex) =>
-              setState((previous) => ({ ...previous, pageIndex }))
-            }
-            onPageSizeChange={(pageSize) =>
-              setState((previous) => ({ ...previous, pageSize, pageIndex: 0 }))
-            }
-          />
-        </>
+        <ListView<AdminPermissionRecord>
+          data={pagedRows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          groupByFields={state.groupBy}
+          resolveGroupLabel={(_field, value) => trimText(value, "Sem valor")}
+          initialColumnPinning={{ left: ["key"] }}
+        />
       )}
     </EntityModuleShell>
   );

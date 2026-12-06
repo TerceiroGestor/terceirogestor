@@ -34,8 +34,9 @@ import {
   getModuleGraphBuilderConfig,
   hasModulePermission,
 } from "@/web-client/registry/module-utils";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
 import { useModuleQueryState } from "@/web-client/screen/useModuleQueryState";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { CalendarView } from "@/web-client/views/CalendarView";
 import {
   buildGraphViewModel,
@@ -381,12 +382,7 @@ export function ProjectsListModuleClientPage() {
     );
   }, [rows, state.domain]);
 
-  const pagedRows = React.useMemo(() => {
-    const start = state.pageIndex * state.pageSize;
-    return filteredRows.slice(start, start + state.pageSize);
-  }, [filteredRows, state.pageIndex, state.pageSize]);
-
-  const pageCount = Math.max(Math.ceil(Math.max(filteredRows.length, 1) / state.pageSize), 1);
+  const { pageCount, pagedRows } = usePaginatedRows(filteredRows, state.pageIndex, state.pageSize);
 
   const openDetail = React.useCallback(
     (project: ApiProject) => {
@@ -786,6 +782,17 @@ export function ProjectsListModuleClientPage() {
       canCreate={canCreate}
       onCreate={() => router.push(withTenantPath("/projects/new", tenantSlug))}
       onRefresh={() => setState((previous) => ({ ...previous }))}
+      leftSlot={
+        state.view === "table" ? (
+          <PaginationCompact
+            pageIndex={state.pageIndex}
+            pageCount={pageCount}
+            pageSize={state.pageSize}
+            onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+            onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+          />
+        ) : undefined
+      }
       analysisSlot={analysisSlot}
       hasActiveAnalysis={hasActiveAnalysis}
       onResetAnalysis={() =>
@@ -886,26 +893,15 @@ export function ProjectsListModuleClientPage() {
           downloadFileName={graphModel.downloadFileName}
         />
       ) : (
-        <>
-          <ListView<ApiProject>
-            data={pagedRows}
-            columns={columns}
-            groupByFields={state.groupBy}
-            resolveGroupLabel={resolveProjectGroupLabel}
-            onRowClick={openDetail}
-            getRowId={(row) => row.id}
-            initialColumnPinning={{ left: ["name"] }}
-          />
-          <PaginationBar
-            pageIndex={state.pageIndex}
-            pageSize={state.pageSize}
-            pageCount={pageCount}
-            onPageIndexChange={(pageIndex) => setState((previous) => ({ ...previous, pageIndex }))}
-            onPageSizeChange={(pageSize) =>
-              setState((previous) => ({ ...previous, pageSize, pageIndex: 0 }))
-            }
-          />
-        </>
+        <ListView<ApiProject>
+          data={pagedRows}
+          columns={columns}
+          groupByFields={state.groupBy}
+          resolveGroupLabel={resolveProjectGroupLabel}
+          onRowClick={openDetail}
+          getRowId={(row) => row.id}
+          initialColumnPinning={{ left: ["name"] }}
+        />
       )}
     </EntityModuleShell>
   );

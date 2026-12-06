@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { DETAIL_LINE_INPUT_CLASS_NAME } from "@/web-client/detail/DetailFormSection";
 import type { Domain, DomainCombinator, DomainOperator } from "@/web-client/domain/types";
 import type { SearchFieldDefinition, SearchViewDefinition } from "@/web-client/search/types";
 import { ModuleEmptyState } from "@/web-client/ui/ModulePrimitives";
@@ -25,6 +26,57 @@ type FilterRow = {
 };
 
 type FilterBuilderDensity = "default" | "compact" | "line";
+
+/**
+ * Estilos por density, centralizados num mapa so - antes eram 6
+ * cadeias de ternario (`density === "line" ? X : density === "compact" ? Y : Z`)
+ * repetidas pelo arquivo. "line" reaproveita `DETAIL_LINE_INPUT_CLASS_NAME`
+ * em vez de reescrever a mesma string "so borda embaixo" com valores
+ * levemente diferentes - mesma composicao que `QuickDateRangeFilter`
+ * (`SearchPanelMenu.tsx`) ja usa, pra os dois ficarem visualmente
+ * identicos (ver docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md,
+ * Bloco C).
+ */
+const DENSITY_STYLES: Record<
+  FilterBuilderDensity,
+  {
+    containerSpacing: string;
+    rowsSpacing: string;
+    selectTriggerClassName: string;
+    controlClassName?: string;
+    addButtonClassName?: string;
+    rowContainerClassName: string;
+    gridTemplateClassName: string;
+  }
+> = {
+  default: {
+    containerSpacing: "space-y-4",
+    rowsSpacing: "space-y-3",
+    selectTriggerClassName: "h-9",
+    controlClassName: undefined,
+    addButtonClassName: undefined,
+    rowContainerClassName: "rounded-md border border-border/60 bg-background p-3",
+    gridTemplateClassName: "grid grid-cols-1 gap-2 sm:grid-cols-[12rem_10rem_1fr_auto] sm:items-end",
+  },
+  compact: {
+    containerSpacing: "space-y-2",
+    rowsSpacing: "space-y-2",
+    selectTriggerClassName: "h-8 text-xs",
+    controlClassName: "h-8 text-xs",
+    addButtonClassName: "h-8 px-2 text-xs",
+    rowContainerClassName: "rounded-md border border-border/50 bg-transparent p-2",
+    gridTemplateClassName: "grid grid-cols-1 gap-2 sm:grid-cols-[10rem_9rem_1fr_auto] sm:items-end",
+  },
+  line: {
+    containerSpacing: "space-y-3",
+    rowsSpacing: "space-y-3",
+    selectTriggerClassName: cn(DETAIL_LINE_INPUT_CLASS_NAME, "h-8 text-xs"),
+    controlClassName: cn(DETAIL_LINE_INPUT_CLASS_NAME, "h-8 text-xs"),
+    addButtonClassName: "h-8 px-2 text-xs",
+    rowContainerClassName: "border-b border-border/60 pb-2",
+    gridTemplateClassName: "grid grid-cols-1 gap-2 sm:grid-cols-[10rem_9rem_1fr_auto] sm:items-end",
+  },
+};
 
 const DEFAULT_OPERATORS_BY_TYPE: Record<
   SearchFieldDefinition["type"],
@@ -277,12 +329,7 @@ function renderValueInput({
   density: FilterBuilderDensity;
   valueSuggestions?: (fieldName: string) => string[];
 }) {
-  const controlClassName =
-    density === "line"
-      ? "h-8 rounded-none border-0 border-b border-border/60 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
-      : density === "compact"
-        ? "h-8 text-xs"
-        : undefined;
+  const controlClassName = DENSITY_STYLES[density].controlClassName;
 
   if (row.operator === "is_null" || row.operator === "not_null") {
     return <div className="text-xs text-muted-foreground">Sem valor</div>;
@@ -462,41 +509,17 @@ export function AdvancedFilterBuilder({
     [combinator, fieldsByName, onChange],
   );
 
-  const selectTriggerClassName =
-    density === "line"
-      ? "h-8 rounded-none border-0 border-b border-border/60 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
-      : density === "compact"
-        ? "h-8 text-xs"
-        : "h-9";
-
-  const addButtonClassName =
-    density === "line"
-      ? "h-8 px-2 text-xs"
-      : density === "compact"
-        ? "h-8 px-2 text-xs"
-        : undefined;
-
-  const rowContainerClassName =
-    density === "line"
-      ? "border-b border-border/60 pb-2"
-      : density === "compact"
-        ? "rounded-md border border-border/50 bg-transparent p-2"
-        : "rounded-md border border-border/60 bg-background p-3";
-
-  const gridTemplateClassName =
-    density === "line"
-      ? "grid grid-cols-1 gap-2 sm:grid-cols-[10rem_9rem_1fr_auto] sm:items-end"
-      : density === "compact"
-        ? "grid grid-cols-1 gap-2 sm:grid-cols-[10rem_9rem_1fr_auto] sm:items-end"
-        : "grid grid-cols-1 gap-2 sm:grid-cols-[12rem_10rem_1fr_auto] sm:items-end";
+  const {
+    selectTriggerClassName,
+    addButtonClassName,
+    rowContainerClassName,
+    gridTemplateClassName,
+    containerSpacing,
+    rowsSpacing,
+  } = DENSITY_STYLES[density];
 
   return (
-    <div
-      className={cn(
-        density === "line" ? "space-y-3" : density === "compact" ? "space-y-2" : "space-y-4",
-        className,
-      )}
-    >
+    <div className={cn(containerSpacing, className)}>
       {unsupportedDomain ? (
         <div className="rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
           Este filtro e avancado e nao pode ser editado aqui. Clique em{" "}
@@ -559,7 +582,7 @@ export function AdvancedFilterBuilder({
       </div>
 
       {rows.length ? (
-        <div className={cn(density === "compact" ? "space-y-2" : "space-y-3")}>
+        <div className={rowsSpacing}>
           {rows.map((row, index) => {
             const field = fieldsByName.get(row.field) ?? searchView.fields[0] ?? null;
             if (!field) return null;

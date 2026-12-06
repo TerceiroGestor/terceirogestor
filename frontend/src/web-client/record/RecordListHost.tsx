@@ -60,6 +60,7 @@ export type RecordListHostProps<
   analysisSlot?: React.ReactNode;
   allowEmptyGroupBy?: boolean;
   groupByMode?: "single" | "multi";
+  leftSlot?: React.ReactNode;
   rightSlot?: React.ReactNode;
   hasActiveAnalysis?: boolean;
   onClearFilters?: () => void;
@@ -121,6 +122,7 @@ export function RecordListHost<
   analysisSlot,
   allowEmptyGroupBy = false,
   groupByMode = "multi",
+  leftSlot,
   rightSlot,
   primaryActionSlot,
   hasActiveAnalysis = false,
@@ -340,6 +342,7 @@ export function RecordListHost<
             placeholder={resolvedSearchBarPlaceholder}
             className="border-border"
             facets={mergedFacets}
+            leftSlot={leftSlot}
             rightSlot={
               <div className="flex items-center gap-0.5">
                 {typeof totalCount === "number" ? (

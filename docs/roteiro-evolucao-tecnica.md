@@ -106,7 +106,28 @@ importa para a migração de SSR (seção 5): essa camada de wiring vai
 precisar ser repensada quando os módulos passarem a buscar dados no
 servidor.
 
-### 1.5 `people-groups` é um módulo fantasma
+### 1.5 `people-groups` é um módulo fantasma — **resolvido em 11/11/2026, mesmo dia desta varredura**
+
+**Atualização (2026-12-04):** esta seção ficou desatualizada no próprio
+dia em que foi escrita — o commit `91fd0f1` ("build the real
+people-groups frontend module, remove people-segments") resolveu isso
+horas depois, sem que esta varredura fosse revisitada. A decisão foi
+**unificar**: `people-segments` foi removido por completo (model do
+Prisma, módulo de backend, rotas do frontend — nada disso existe mais
+hoje); `PeopleGroup` ganhou os campos `groupType`
+(`CYCLE`/`SEGMENT`/`TEAM_POOL`/`NETWORK`/`OTHER`) e `purpose`
+(`PUBLICO`/`EQUIPE`) pra absorver o que `people-segments` fazia.
+`modules/people-groups` hoje é um módulo completo (`config/`,
+`features/list` com tabela+gráfico, `features/detail` com picker de
+participantes próprio, Tags/Anexos reais desde 21/11) e está em
+`modules/registry.ts` (`peopleGroupsManifest`). `/people-groups/[id]`
+chama `actionId="people-groups.detail"` de verdade. Em 2026-12-04 ele
+também entrou no agrupamento de sidebar por fluxo de negócio, como
+filho de "Pessoas" (ver `PLAN.md`). Não há mais decisão pendente aqui —
+as referências a este item nas seções 5.3/5.4/6 abaixo também estão
+desatualizadas pelo mesmo motivo.
+
+Texto original da varredura de 11/11, mantido como registro histórico:
 
 `modules/people-groups` tem só **3 arquivos** (`api/index.ts`,
 `api/people-groups.ts`, `api/types.ts`) — sem `config/`, `features/`,
@@ -136,14 +157,19 @@ fantasma. Enquanto essa decisão não for tomada, não incluir
 `people-groups` em nenhuma onda de migração SSR (seção 5) — ele não tem
 UI para migrar.
 
-### 1.6 Rota legada `/group` → redirect para `/projects/groups`
+### 1.6 Rota legada `/group` → redirect para `/projects/groups` — **removida em 2026-12-04**
 
-`app/[tenant]/(modules)/group/*` existe só para redirecionar para a
-feature real (Grupos de participantes de projeto, `ProjectGroup`). Código
-morto de baixo risco — candidato a remover depois de confirmar (grep/
-analytics) que nada mais linka para `/group`.
+**Atualização (2026-12-04):** `ProjectGroup` (a "feature real" que este
+item cita) já tinha sido eliminada pela Fase R1 do redesenho de Grupos
+dois dias depois deste levantamento (13/11) - o redirect ficou
+apontando pra `/projects/groups`, que nunca teve rota própria (caía no
+catch-all dinâmico `projects/[id]/page.tsx` com `id="groups"`, tela
+quebrada). Confirmado por grep (nada mais linkava pra `/group`) e
+removido hoje: os 3 arquivos de `app/[tenant]/(modules)/group/*` e o
+item "Grupos" de `projects/manifest.ts` - ver `PLAN.md` ("Navegação —
+agrupar módulos por fluxo de negócio"). Nada a fazer aqui.
 
-### 1.7 `docs/backlog.md` tem uma referência a um arquivo que não existe mais
+### 1.7 `docs/backlog.md` tem uma referência a um arquivo que não existe mais — **corrigido em 2026-12-04**
 
 A entrada "Testes e-2-e / CI local" cita `frontend/e2e/smoke.spec.ts` —
 esse arquivo não existe no repositório hoje (`frontend/e2e/` nem existe
@@ -320,10 +346,15 @@ funcional para **disco local**. O que falta:
 
 ### 3.5 Monitoramento
 
-Zero Sentry (confirmado: nenhuma referência a "sentry" em nenhum dos dois
-apps). Zero monitor de uptime externo. `GET /health` já existe e está
-pronto para ser consumido por um — é só configurar algo externo (ex.:
-UptimeRobot, Better Uptime) batendo nele a cada minuto.
+~~Zero Sentry (confirmado: nenhuma referência a "sentry" em nenhum dos
+dois apps).~~ **Desatualizado (correção 2026-12-04):** Sentry foi
+instalado nos dois apps em 2026-11-13 (`@sentry/nestjs`/`@sentry/nextjs`,
+`src/instrument.ts`, `global-error.tsx` etc. — ver `PLAN.md`), dois dias
+depois deste levantamento. Falta só o DSN de um projeto Sentry real
+(ação do usuário) — sem ela nenhum dos dois reporta nada, por design.
+Zero monitor de uptime externo (isso continua verdade). `GET /health`
+já existe e está pronto para ser consumido por um — é só configurar algo
+externo (ex.: UptimeRobot, Better Uptime) batendo nele a cada minuto.
 
 ### 3.6 Fluxo de deploy e go-live (4.6/4.7 do plano principal)
 
@@ -333,7 +364,22 @@ para quando esses dois existirem.
 
 ---
 
-## 4. Navegação — mapa atual
+## 4. Navegação — mapa atual — **muito desatualizado, não usar sem reconferir (nota de 2026-12-04)**
+
+O mapa abaixo é de 11/11/2026 e está desatualizado em pelo menos 4
+pontos confirmados: `people-segments` não existe mais (removido
+11/11, mesmo dia); `people-groups` não é mais fantasma (módulo real
+desde 11/11, ver seção 1.5); `group` (legado) foi removido de verdade em
+2026-12-04 (seção 1.6); e faltam 5 módulos criados depois desta data
+(`eixos`, `percursos`, `salas`, `trilhas`, `pendencias` — 29/11 a
+2/12) mais `occurrences`, `attendances`, `referrals`, `cases` (criados
+entre 18/11 e 25/11, também depois deste levantamento). Além disso, o
+sidebar em si mudou de estrutura hoje (2026-12-04) — só 3 módulos-âncora
+diretos (Pessoas/Atendimentos/Projetos), sem submenu, mais um switcher
+de troca rápida no header (`ModuleFlowSwitcher`) — ver `PLAN.md`
+("Navegação — agrupar módulos por fluxo de negócio") pelo mapa real de
+hoje. Texto original mantido abaixo só como registro histórico do que
+existia em 11/11 — não usar como referência de estado atual.
 
 Árvore de rotas sob `app/[tenant]/`: `login`, `forgot-password`,
 `reset-password` (públicas), e um Grupos `(modules)/` com todas as telas
@@ -421,6 +467,17 @@ sessão) antes de tocar em qualquer módulo.
 
 ### 5.3 Prova de conceito (Parte 5.4) — qual módulo escolher
 
+**Desatualizado - correção 2026-12-04:** `people-segments` não existe
+mais (removido 11/11, ver seção 1.5) - essa recomendação está quebrada,
+não dá pra fazer POC num módulo que não existe. `people-groups` também
+não é mais fantasma (módulo real desde 11/11) - era citado aqui como
+"não pode ser", mas essa razão já não vale. Quando a Parte 5 for
+retomada de verdade, escolher a POC de novo entre os módulos reais de
+hoje (não investiguei qual é "o mais simples" agora - a lista mudou
+bastante desde 11/11, ver 5.4).
+
+Texto original mantido como registro:
+
 O plano principal já sugere `people-segments` como POC. A varredura
 confirma que é a escolha certa:
 
@@ -432,18 +489,29 @@ confirma que é a escolha certa:
   real dos outros 7 módulos de verdade, sem a complexidade de `people`
   (sub-recursos, 11 rotas dinâmicas).
 
-### 5.4 Ondas por tamanho (Parte 5.5), com números reais
+### 5.4 Ondas por tamanho (Parte 5.5), com números reais — **tabela incompleta, correção 2026-12-04**
+
+Faltam nesta tabela 9 módulos reais criados depois de 11/11:
+`occurrences`, `attendances`, `referrals`, `cases` (18-25/11) e
+`eixos`, `percursos`, `salas`, `trilhas`, `pendencias` (29/11-2/12) -
+nenhum deles foi contado/ordenado aqui. `people-groups` não é mais
+fantasma (não precisa "resolver antes"). `people-segments` não existe
+(linha morta). Não recontei arquivos de nenhum módulo agora - os
+números abaixo, mesmo dos módulos que continuam existindo, podem estar
+defasados pelo crescimento desde 11/11. Tratar esta tabela como
+histórica até alguém remontá-la do zero, não como plano de onda válido.
 
 | Ordem | Módulo | Arquivos (`modules/<m>`) | Observação |
 | --- | --- | --- | --- |
-| — | `people-groups` | 3 | **Resolver antes** (1.5) — construir de verdade ou matar a rota fantasma. Não entra na escala de migração enquanto não tiver UI. |
-| 1 (POC) | `people-segments` | 11 | Prova de conceito, 5.4 |
+| 1 (POC) | ~~`people-segments`~~ | — | **não existe mais** |
 | 2 | `tasks` | 12 | Sem `api/` próprio hoje (usa `shared/domain` + `data-provider/rest/tasks.ts`) — primeira migração vai ter que decidir se cria um `api/` server-only aqui |
 | 2 | `programs` | 12 | Estrutura padrão, sem surpresas |
 | 4 | `actions` | 24 | |
 | 5 | `projects` | 32 | Tem sub-rotas (`[id]/{actions,enrollments,groups}`) — primeiro módulo com sub-recursos de verdade |
 | 6 | `deposit` | 36 | "Gêmeo" estrutural de `pantry` — migrar os dois em sequência próxima, reaproveitando o aprendizado |
 | 6 | `pantry` | 36 | Idêntico em estrutura a `deposit` |
+| ? | `people-groups` | — (módulo real hoje) | Resolvido (1.5) - precisa contar arquivos de novo pra entrar na ordem |
+| ? | `occurrences`/`attendances`/`referrals`/`cases`/`eixos`/`percursos`/`salas`/`trilhas`/`pendencias` | — | Não existiam em 11/11, nunca foram contados/ordenados |
 | 8 (último) | `people` | 107 | De longe o mais complexo: 11 sub-recursos sob `[id]/` (saúde, medicação, financeiro, família, educação...). Só migrar depois de rodar o padrão em todos os outros. |
 
 `modules/core` (admin, auth, dashboard, profile, registration, settings —
@@ -497,12 +565,22 @@ técnica — fora do escopo deste documento.
 **Antes do go-live (baixo risco, baixo esforço, vale fazer já):**
 
 - [ ] 2.2 — `HEALTHCHECK` do Dockerfile do backend para `/health`
+  (confirmado ainda `/` em 2026-12-04, não feito)
 - [ ] 2.3 — corrigir `MYSQL_DATABASE` → `POSTGRES_DB` em `restore-uploads.sh`
-- [ ] 1.1 — mover `docs/refactor/` para `docs/historico/`
-- [ ] 1.3 — corrigir o nome do padrão no `AGENTS.md`
-- [ ] 1.7 — limpar a entrada órfã do backlog sobre `smoke.spec.ts`
+  (confirmado ainda errado em 2026-12-04, não feito)
+- [ ] 1.1 — mover `docs/refactor/` para `docs/historico/` (confirmado
+  ainda em `docs/` em 2026-12-04, não feito)
+- [x] 1.3/1.4 — corrigir `AGENTS.md` **feito em 2026-12-04**: nome do
+  padrão (`<modulo>-list-module-client-page.tsx`) e a regra incompleta
+  de `web-client/` (agora cita a exceção de `registry/`/`data-provider/rest/`)
+- [x] 1.6 — rota legada `/group` **removida em 2026-12-04** (ver nota na
+  seção 1.6 - já estava morta antes, hoje não existe mais)
+- [x] 1.7 — entrada órfã do backlog sobre `smoke.spec.ts` **corrigida em
+  2026-12-04**
 - [ ] 2.1 — headers de segurança no frontend (`next.config.ts`)
+  (confirmado ainda ausente em 2026-12-04, só `Cache-Control`)
 - [ ] 3.4 — ensaio de restauração de backup (local, mesmo antes do R2)
+  (sem evidência de ter sido feito)
 
 **Junto com a Parte 4 do plano principal (quando o Railway/domínio existirem):**
 
@@ -512,7 +590,9 @@ técnica — fora do escopo deste documento.
 
 **Decisão de produto, não técnica, antes de qualquer código:**
 
-- 1.5 — o que fazer com `people-groups`
+- ~~1.5 — o que fazer com `people-groups`~~ **resolvido em 11/11/2026**
+  (ver nota de 2026-12-04 na seção 1.5) — já era módulo real quando
+  esta lista foi escrita, só não tinha sido conferido de novo
 - 2.5 — mecanismos de direito do titular (LGPD), com gatilho por volume de instituições
 
 **Só depois do go-live estável (Parte 5, nesta ordem):**

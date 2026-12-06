@@ -6,14 +6,15 @@ import { NAV_GROUPS } from "@/modules/nav/groups";
 
 export const actionsManifest: ModuleManifest = {
   key: "actions",
-  groupLabel: NAV_GROUPS.OPERACOES,
+  groupLabel: NAV_GROUPS.GESTAO,
   navItems: [
     {
       title: "Oficinas",
       href: "/actions",
       icon: ClipboardList,
       permissions: ["actions.read"],
-      order: 5,
+      parentHref: "/projects",
+      order: 20,
     },
   ],
 };

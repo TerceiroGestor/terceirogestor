@@ -49,8 +49,9 @@ import {
   getModuleGraphBuilderConfig,
   hasModulePermission,
 } from "@/web-client/registry/module-utils";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
 import { useModuleQueryState } from "@/web-client/screen/useModuleQueryState";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { CalendarView } from "@/web-client/views/CalendarView";
 import {
   buildGraphViewModel,
@@ -409,10 +410,7 @@ export function TasksListModuleClientPage() {
     void loadRows();
   }, [loadRows]);
 
-  const totalCount = rows.length;
-  const pageCount = Math.max(Math.ceil(Math.max(totalCount, 1) / state.pageSize), 1);
-  const pageStart = state.pageIndex * state.pageSize;
-  const pagedRows = rows.slice(pageStart, pageStart + state.pageSize);
+  const { totalCount, pageCount, pagedRows } = usePaginatedRows(rows, state.pageIndex, state.pageSize);
 
   const openCreate = React.useCallback(() => {
     router.push(withTenantPath("/tasks/new", tenantSlug));
@@ -1028,6 +1026,17 @@ export function TasksListModuleClientPage() {
       totalCount={totalCount}
       onCreate={openCreate}
       canCreate={canCreate}
+      leftSlot={
+        state.view === "list" ? (
+          <PaginationCompact
+            pageIndex={state.pageIndex}
+            pageCount={pageCount}
+            pageSize={state.pageSize}
+            onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+            onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+          />
+        ) : undefined
+      }
       rightSlot={
         <Select value={selectedTag} onValueChange={handleTagFilterChange}>
           <SelectTrigger className="h-8 min-w-[10rem] rounded-none border-0 border-b border-border/60 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0">
@@ -1232,29 +1241,15 @@ export function TasksListModuleClientPage() {
           />
         ) : null
       ) : (
-        <>
-          <ListView<TaskRecord>
-            data={pagedRows}
-            columns={columns}
-            getRowId={(row) => row.id}
-            groupByFields={state.groupBy}
-            resolveGroupLabel={resolveGroupLabel}
-            onRowClick={openDetail}
-            initialColumnPinning={{ left: ["title"], right: ["progress"] }}
-          />
-
-          <PaginationBar
-            pageIndex={state.pageIndex}
-            pageSize={state.pageSize}
-            pageCount={pageCount}
-            onPageIndexChange={(pageIndex) =>
-              setState((previous) => ({ ...previous, pageIndex }))
-            }
-            onPageSizeChange={(pageSize) =>
-              setState((previous) => ({ ...previous, pageSize, pageIndex: 0 }))
-            }
-          />
-        </>
+        <ListView<TaskRecord>
+          data={pagedRows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          groupByFields={state.groupBy}
+          resolveGroupLabel={resolveGroupLabel}
+          onRowClick={openDetail}
+          initialColumnPinning={{ left: ["title"], right: ["progress"] }}
+        />
       )}
     </EntityModuleShell>
   );

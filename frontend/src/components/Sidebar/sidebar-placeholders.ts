@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  AlertTriangle,
   BarChart3,
   Boxes,
   FileBarChart,
@@ -70,24 +69,6 @@ export const sidebarPlaceholderManifests: ModuleManifest[] = [
         href: "/coming-soon/attendance",
         icon: Users,
         order: 20,
-      }),
-      comingSoon({
-        title: "Ocorrências",
-        href: "/coming-soon/incidents",
-        icon: AlertTriangle,
-        order: 30,
-      }),
-      comingSoon({
-        title: "Atendimentos",
-        href: "/coming-soon/appointments",
-        icon: HeartHandshake,
-        order: 40,
-      }),
-      comingSoon({
-        title: "Encaminhamentos",
-        href: "/coming-soon/referrals",
-        icon: Handshake,
-        order: 50,
       }),
     ],
   },

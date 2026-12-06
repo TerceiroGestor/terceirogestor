@@ -17,6 +17,8 @@ O produto está funcionalmente pronto, mas tem 4 bloqueadores de produção: arq
 
 **O que já está pronto e vale proteger:** 9 módulos de domínio (people, deposit, pantry, actions, tasks, projects, programs, people-segments, people-groups), auth com MFA/TOTP, criptografia de dados pessoais (PII), RBAC, auditoria, rate limit e 94 models no Prisma. A stack é Next 16.1.6, React 19.2 e Nest 11 com Prisma 7.5.
 
+*Nota (2026-12-04): este parágrafo é um diagnóstico congelado da data de criação do plano (5/11) - `PLAN.md` é o changelog vivo, este documento não é mantido atualizado por regra do próprio `AGENTS.md`. Só pra não confundir quem ler isto isoladamente: `people-segments` foi removido em 11/11 (virou `people-groups`); o schema tem 120 models hoje, não 94; o Next já foi atualizado pra 16.4.6 (item 15 da auditoria); e mais de uma dúzia de módulos de domínio novos existem hoje (eixos, percursos, salas, trilhas, occurrences, attendances, referrals, cases, pendencias, people-groups...).*
+
 | # | Achado | Onde | Gravidade | Parte |
 | --- | --- | --- | --- | --- |
 | 1 | `/uploads` servido como estático **sem autenticação**, incluindo `uploads/health` (documentos de saúde) | `ServeStaticModule` em `app.module.ts` | Crítica | 3 |

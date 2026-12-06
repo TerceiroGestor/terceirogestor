@@ -14,6 +14,13 @@ export type ModuleNavItem = {
   groupLabel?: string;
   order?: number;
   children?: ModuleNavItem[];
+  /**
+   * Quando definido, este item some da listagem de 1o nivel e passa a
+   * aparecer como filho (children) do item cujo href e este valor -
+   * mesmo que os dois venham de manifests diferentes. Ver
+   * `buildNavGroupsFromManifests`/`getModuleFlows` em `modules/registry.ts`.
+   */
+  parentHref?: string;
 };
 
 export type ModuleManifest = {

@@ -220,6 +220,69 @@ function renderGroupButtons({
   );
 }
 
+/**
+ * Botoes "Limpar filtros"/"Resetar analise"/"Limpar tudo" do rodape do
+ * menu - identicos nas 2 variantes (wide/compact), extraidos daqui pra
+ * nao duplicar o bloco a cada mudanca (ver docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md,
+ * Bloco C).
+ */
+function FilterMenuFooterActions({
+  hasActiveFilters,
+  onClearFilters,
+  hasActiveAnalysis,
+  onResetAnalysis,
+  allowClearAll,
+  onClearAll,
+}: {
+  hasActiveFilters: boolean;
+  onClearFilters?: () => void;
+  hasActiveAnalysis: boolean;
+  onResetAnalysis?: () => void;
+  allowClearAll: boolean;
+  onClearAll: () => void;
+}) {
+  return (
+    <>
+      {hasActiveFilters && onClearFilters ? (
+        <button
+          type="button"
+          className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
+          onClick={(event) => {
+            event.preventDefault();
+            onClearFilters();
+          }}
+        >
+          Limpar filtros
+        </button>
+      ) : null}
+      {hasActiveAnalysis && onResetAnalysis ? (
+        <button
+          type="button"
+          className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
+          onClick={(event) => {
+            event.preventDefault();
+            onResetAnalysis();
+          }}
+        >
+          Resetar analise
+        </button>
+      ) : null}
+      {allowClearAll && (hasActiveFilters || hasActiveAnalysis) ? (
+        <button
+          type="button"
+          className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
+          onClick={(event) => {
+            event.preventDefault();
+            onClearAll();
+          }}
+        >
+          Limpar tudo
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 export function SearchPanelMenu<TState extends Record<string, unknown>>({
   actionId,
   searchView,
@@ -495,44 +558,14 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
                 {analysisPanel ? <Divider /> : null}
                 {analysisPanel}
                 {hasActiveFilters || hasActiveAnalysis ? <Divider /> : null}
-                {hasActiveFilters && onClearFilters ? (
-                  <button
-                    type="button"
-                    className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onClearFilters();
-                    }}
-                  >
-                    Limpar filtros
-                  </button>
-                ) : null}
-                {hasActiveAnalysis && onResetAnalysis ? (
-                  <button
-                    type="button"
-                    className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onResetAnalysis();
-                    }}
-                  >
-                    Resetar analise
-                  </button>
-                ) : null}
-                {allowClearAll && (hasActiveFilters || hasActiveAnalysis) ? (
-                  <>
-                    <button
-                      type="button"
-                      className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        handleClearAll();
-                      }}
-                    >
-                      Limpar tudo
-                    </button>
-                  </>
-                ) : null}
+                <FilterMenuFooterActions
+                  hasActiveFilters={hasActiveFilters}
+                  onClearFilters={onClearFilters}
+                  hasActiveAnalysis={hasActiveAnalysis}
+                  onResetAnalysis={onResetAnalysis}
+                  allowClearAll={allowClearAll}
+                  onClearAll={handleClearAll}
+                />
               </div>
 
               <div className="space-y-3 rounded-lg border border-border/60 bg-background px-3 py-3">
@@ -548,44 +581,14 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
                 {analysisPanel ? <Divider /> : null}
                 {analysisPanel}
                 {hasActiveFilters || hasActiveAnalysis ? <Divider /> : null}
-                {hasActiveFilters && onClearFilters ? (
-                  <button
-                    type="button"
-                    className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onClearFilters();
-                    }}
-                  >
-                    Limpar filtros
-                  </button>
-                ) : null}
-                {hasActiveAnalysis && onResetAnalysis ? (
-                  <button
-                    type="button"
-                    className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onResetAnalysis();
-                    }}
-                  >
-                    Resetar analise
-                  </button>
-                ) : null}
-                {allowClearAll && (hasActiveFilters || hasActiveAnalysis) ? (
-                  <>
-                    <button
-                      type="button"
-                      className="w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted/30 hover:text-foreground"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        handleClearAll();
-                      }}
-                    >
-                      Limpar tudo
-                    </button>
-                  </>
-                ) : null}
+                <FilterMenuFooterActions
+                  hasActiveFilters={hasActiveFilters}
+                  onClearFilters={onClearFilters}
+                  hasActiveAnalysis={hasActiveAnalysis}
+                  onResetAnalysis={onResetAnalysis}
+                  allowClearAll={allowClearAll}
+                  onClearAll={handleClearAll}
+                />
               </div>
 
               <div className="rounded-lg border border-border/60 bg-background p-3">

@@ -94,13 +94,13 @@ investigação de regressão.
 | 3 | Banco sem migration versionada | Fechado | `backend/prisma/migrations/0_init/`, `docker-entrypoint.sh` só roda `migrate deploy` |
 | 4 | CORS aberto com cookies habilitados | Fechado | `WEB_URL` como allowlist, `core/auth/http/auth-http.ts` |
 | 5 | `TenantGuard` morto | Fechado (removido) | Isolamento é garantido por `JwtStrategy` + convenção de controller, não por um guard próprio |
-| 6 | Isolamento entre tenants sem teste automatizado | Fechado | `backend/test/tenant-isolation.e2e-spec.ts` (9 módulos cobertos) |
+| 6 | Isolamento entre tenants sem teste automatizado | Fechado | `backend/test/tenant-isolation.e2e-spec.ts` (8 módulos cobertos hoje - correção 2026-12-04: a contagem de "9" incluía `people-segments`, removido em 11/11) |
 | 7 | Token de acesso durava 8h | Fechado (15 min) | `auth.module.ts`, `registration.module.ts` |
 | 8 | Sem `helmet` | Fechado | `main.ts` |
 | 9 | Env vars não validadas no boot | Fechado | `core/config/env-validation.ts` |
 | 10 | Sem `GET /health` | Fechado | `app.controller.ts` (`SELECT 1` via Prisma) |
 | 11 | IP do cliente perdido atrás de proxy | Parcial (de propósito) | `TRUST_PROXY_HOPS`, padrão `0` até confirmar topologia real em staging — gatilho em `docs/backlog.md` |
-| 12 | Arquivos em disco efêmero no Railway | Parcial (de propósito) | Interface `StorageDriver` pronta (`local`/`r2`); driver R2 real pendente de bucket existir (Parte 4.2) |
+| 12 | Arquivos em disco efêmero no Railway | Parcial (de propósito) | **Correção 2026-12-04:** o driver `r2` já está implementado de verdade (`R2StorageDriver`, `storage.service.ts`, desde 2026-11-13 - contradizia `01-backend-core.md`, que já descrevia isso certo). Só falta testar contra um bucket R2 real (Parte 4.2) |
 | 13 | `.gitignore` escondia pastas novas silenciosamente | Fechado | entradas genéricas removidas |
 | 14 | Seed sem build automatizado | Fechado | `npm run build:seed` + checagem no CI |
 | 15 | Dependências vulneráveis não auditadas | Fechado (parcial) | `npm audit fix`; o que resta exige major (Parte 5) ou não tem fix estável ainda |
@@ -111,7 +111,8 @@ para o texto completo e o gatilho de cada uma):
 - `TRUST_PROXY_HOPS` real só pode ser confirmado quando o projeto
   Railway existir e a topologia Cloudflare (DNS puro vs. proxied) for
   decidida.
-- Driver R2 de verdade depende do bucket existir (Parte 4.2).
+- ~~Driver R2 de verdade depende do bucket existir~~ — já implementado
+  (ver linha 12 da tabela acima); só falta testar contra um bucket real.
 - Rotação de `PII_MASTER_KEY`/`TOTP_ENCRYPTION_KEY`: gatilho é primeiro
   incidente de segurança ou 12 meses em produção.
 - Rate limit em memória por processo: gatilho é precisar de 2ª réplica

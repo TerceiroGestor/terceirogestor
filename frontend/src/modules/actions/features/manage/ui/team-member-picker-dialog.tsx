@@ -17,8 +17,10 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { getTenantSlugFromPath } from "@/lib/tenant-path";
 import { listPeople, type ApiPerson } from "@/modules/people/api";
 import { listProjectTeamParticipations } from "@/modules/projects/api";
-import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
-import { resolvePersonDisplayNames } from "@/modules/people/shared/domain/utils";
+import {
+  formatPersonTypeStatusSubtitle,
+  PersonIdentityCell,
+} from "@/modules/people/shared/ui/person-identity-cell";
 import type { ActionPeopleParticipationRole } from "@/modules/actions/api";
 import { ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS } from "@/modules/actions/shared/domain/actions.constants";
 import { SearchBar } from "@/web-client/control-panel/SearchBar";
@@ -238,32 +240,13 @@ export function TeamMemberPickerDialog({
       {
         accessorKey: "fullName",
         header: "Pessoa",
-        cell: ({ row }) => {
-          const display = resolvePersonDisplayNames(
-            row.original.fullName,
-            row.original.socialName,
-          );
-          return (
-            <div className="flex items-center gap-3">
-              <PersonIdentityAvatarTrigger
-                personId={row.original.id}
-                tenantSlug={tenantSlug}
-                fullName={row.original.fullName}
-                socialName={row.original.socialName}
-                birthDate={row.original.birthDate ?? null}
-                avatarUrl={row.original.avatarUrl}
-                hasHealthCondition={row.original.hasHealthCondition ?? false}
-                hasMedication={row.original.hasMedication ?? false}
-              />
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold">{display.primary}</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {row.original.personType ?? "-"} - {row.original.status ?? "-"}
-                </p>
-              </div>
-            </div>
-          );
-        },
+        cell: ({ row }) => (
+          <PersonIdentityCell
+            person={row.original}
+            tenantSlug={tenantSlug}
+            subtitle={formatPersonTypeStatusSubtitle(row.original.personType, row.original.status)}
+          />
+        ),
       },
     ],
     [maxSelectable, selectedIds, tenantSlug, toggleSelected],

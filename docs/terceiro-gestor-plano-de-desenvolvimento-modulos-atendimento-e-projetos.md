@@ -22,8 +22,8 @@ coluna "Falta"), `[ ]` não iniciada.
 | `[x]` | **4 — Recorrência e geração automática de agenda** | Feito em 2026-11-16 — ver evidência em `PLAN.md` | — |
 | `[x]` | **5 — Ocorrência** | Feito em 2026-11-18 — ver evidência abaixo | — |
 | `[x]` | **6 — Atendimento (social/psicológico)** | Feito em 2026-11-21 — ver evidência abaixo | — |
-| `[ ]` | **7 — Encaminhamento** | nada | `Referral`, status com contrarreferência, dashboard de pendência |
-| `[ ]` | **8 — Caso (agrupador)** | nada | `Case`, vínculo opcional em `Attendance`/`Referral`, parecer consolidado |
+| `[x]` | **7 — Encaminhamento** | feito (2026-11-25) — ver seção da Fase 7 abaixo | — |
+| `[x]` | **8 — Caso (agrupador)** | feito (2026-11-25) — ver seção da Fase 8 abaixo | — |
 | `[ ]` | **9 — Relatórios por financiador** (absorve a antiga Fase R5) | nada | Motor de template por `funding_source`, relatório de metas, exportação por período |
 
 ## Status deste documento (revisão de 2026-11-15)

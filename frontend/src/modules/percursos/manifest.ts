@@ -11,7 +11,8 @@ export const percursosManifest: ModuleManifest = {
       href: "/percursos",
       icon: Milestone,
       permissions: ["percursos.read"],
-      order: 36,
+      parentHref: "/projects",
+      order: 40,
     },
   ],
 };

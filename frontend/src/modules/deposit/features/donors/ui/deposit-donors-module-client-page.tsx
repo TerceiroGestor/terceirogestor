@@ -33,8 +33,9 @@ import {
   getModuleFieldLabel,
   hasModulePermission,
 } from "@/web-client/registry/module-utils";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
 import { useModuleQueryState } from "@/web-client/screen/useModuleQueryState";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { ListView } from "@/web-client/views/ListView";
 
 type DepositDonorsFavoriteState = Pick<
@@ -186,12 +187,7 @@ export function DepositDonorsModuleClientPage() {
     void loadRows();
   }, [loadRows, requestKey]);
 
-  const pagedRows = React.useMemo(() => {
-    const start = state.pageIndex * state.pageSize;
-    return rows.slice(start, start + state.pageSize);
-  }, [rows, state.pageIndex, state.pageSize]);
-  const totalCount = rows.length;
-  const pageCount = Math.max(Math.ceil(Math.max(rows.length, 1) / state.pageSize), 1);
+  const { totalCount, pageCount, pagedRows } = usePaginatedRows(rows, state.pageIndex, state.pageSize);
 
   const openDonor = React.useCallback(
     (row: ApiDepositDonor) => {
@@ -333,6 +329,16 @@ export function DepositDonorsModuleClientPage() {
       })}
       isLoading={loading}
       totalCount={totalCount}
+      leftSlot={
+        <PaginationCompact
+          pageIndex={state.pageIndex}
+          pageCount={pageCount}
+          pageSize={state.pageSize}
+          disabled={loading}
+          onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+          onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+        />
+      }
       primaryActionSlot={
         canCreate ? (
           <DropdownMenu>
@@ -372,23 +378,6 @@ export function DepositDonorsModuleClientPage() {
           }
           enableRowSelection={false}
           onRowClick={openDonor}
-        />
-
-        <PaginationBar
-          pageIndex={state.pageIndex}
-          pageCount={pageCount}
-          pageSize={state.pageSize}
-          disabled={loading}
-          onPageIndexChange={(pageIndex) =>
-            setState((previous) => ({ ...previous, pageIndex }))
-          }
-          onPageSizeChange={(pageSize) =>
-            setState((previous) => ({
-              ...previous,
-              pageIndex: 0,
-              pageSize,
-            }))
-          }
         />
       </div>
     </EntityModuleShell>

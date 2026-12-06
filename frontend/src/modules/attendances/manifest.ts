@@ -4,14 +4,14 @@ import { NAV_GROUPS } from "@/modules/nav/groups";
 
 export const attendancesManifest: ModuleManifest = {
   key: "attendances",
-  groupLabel: NAV_GROUPS.OPERACOES,
+  groupLabel: NAV_GROUPS.GESTAO,
   navItems: [
     {
       title: "Atendimentos",
       href: "/attendances",
       icon: HeartHandshake,
       permissions: ["attendances.read"],
-      order: 7,
+      order: 20,
     },
   ],
 };

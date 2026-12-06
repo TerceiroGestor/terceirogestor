@@ -81,9 +81,12 @@ resultado no `PLAN.md`.
   `PII_MASTER_KEY` e `TOTP_ENCRYPTION_KEY`: se mudarem, os dados
   criptografados ficam ilegíveis. Nunca altere essas chaves.
 + **Não edite** `backend/src/generated/` (gerado pelo Prisma).
-+ **Frontend:** `web-client/` não importa de `modules/`. `ColumnDef` com
-  `cell` não atravessa Server→Client: cada módulo tem seu próprio
-  `<Modulo>ListView.tsx` com `"use client"`.
++ **Frontend:** `web-client/` não importa de `modules/`, **exceto**
+  `web-client/registry/` e `web-client/data-provider/rest/`, que
+  existem pra integrar os dois lados (registram telas, buscam dados).
+  `ColumnDef` com `cell` não atravessa Server→Client: cada módulo tem
+  seu próprio `<modulo>-list-module-client-page.tsx` (kebab-case) com
+  `"use client"`.
 + **Não mude** o adapter (Express), majors de dependência ou a
   arquitetura de renderização antes da Parte 5.
 

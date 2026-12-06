@@ -4,6 +4,244 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Navegação — agrupar módulos por fluxo de negócio (sidebar + switcher no header) (2026-12-04)
+
+Pedido do usuário: com o produto cobrindo bem mais módulos do que o
+sidebar original previa, a navegação ficou espalhada - cada módulo novo
+virava um item solto dentro de um grupo genérico (`Gestão`/`Operações`),
+sem relação visual com os módulos que, na prática, formam um único
+fluxo de trabalho. Decisão de agrupamento (confirmada com o usuário,
+registrada antes em `docs/backlog.md`):
+
+- **Projetos** vira âncora de: Programas, Projetos, Oficinas, Eixos,
+  Percursos, Trilhas, Salas.
+- **Atendimentos** vira âncora de: Ocorrências, Atendimentos,
+  Encaminhamentos, Casos, Pendências.
+- `people-groups` (módulo "fantasma") e `tasks` (desativado) ficam de
+  fora desta rodada - gatilho próprio registrado em `docs/backlog.md`.
+
+**Mecanismo novo (sidebar):** campo opcional `parentHref` em
+`ModuleNavItem` (`frontend/src/modules/types.ts`) - um item com
+`parentHref` sai do nível raiz e passa a aparecer como `children` do
+item cujo `href` é esse valor, mesmo vindo de manifests diferentes.
+`buildNavGroupsFromManifests` (`frontend/src/modules/registry.ts`) ganhou
+um passo novo (`resolveItemFlows`) que resolve isso **clonando** o item-
+âncora (nunca mutando o original - a função roda 2x hoje, em
+`registry.ts` e em `sidebar-data.ts`, compartilhando as mesmas instâncias
+de manifest). 10 manifests ganharam `parentHref` + `order` novo
+(`programs`, `actions`, `eixos`, `percursos`, `trilhas`, `salas` →
+`/projects`; `occurrences`, `referrals`, `cases`, `pendencias` →
+`/attendances`). `projectsManifest`/`attendancesManifest` continuam
+intactos como âncora (ganham `children` automaticamente).
+
+**Limpeza encontrada e feita de quebra:** o item "Grupos"
+(`/projects/groups`, dentro de `projects/manifest.ts`) era rota morta -
+não existe `projects/groups/page.tsx`, cairia no catch-all dinâmico
+`projects/[id]/page.tsx` com `id="groups"`. A única coisa que apontava
+pra lá (`app/[tenant]/(modules)/group/*`, rota legada `/group`, 3
+arquivos, todos `redirect()`) também morreu com ela - confirmado por grep
+que nada mais no frontend referencia `/group`/`/projects/groups` antes
+de remover (`git rm -r`).
+
+**Mecanismo novo (header):** `components/layout/ModuleFlowSwitcher.tsx`
+(novo) - dropdown igual ao padrão já existente de
+`pantry-header-nav.tsx`/`deposit-header-nav.tsx`, mas **sem** lista
+hardcoded nem precisar ser plugado manualmente em cada
+`createModuleWindowAction` (que é como Pantry/Deposit fazem hoje, em ~9
+actions cada - decisão explícita do usuário de não replicar esse
+padrão). Resolve tudo a partir do `pathname` atual: `getModuleFlows`
+(novo export de `registry.ts`, mesma computação de `parentHref`) dá o
+fluxo completo (`[âncora, ...filhos]`); `isActiveHref`/`canAccessNavItem`
+(`components/Sidebar/nav/sidebar-nav-utils.ts`, já existiam, só
+reaproveitados) acham o fluxo ativo e filtram por permissão/papel. Como o
+match é por prefixo do pathname, o switcher aparece automaticamente em
+qualquer profundidade de rota de um módulo do fluxo (lista, detail,
+`/new`) sem precisar listar tela por tela - efeito colateral bom,
+confirmado no desenho antes de implementar. Sem fluxo encontrado, ou só
+1 item visível após o filtro de permissão, o componente retorna `null`
+(não aparece em Pessoas, Tarefas, Dashboard, Admin, Pantry, Deposit
+etc.). Montado em `AppHeader.tsx`, ao lado do `PWAInstallButton`
+(`AppShell.tsx` já monta `AppHeader` uma única vez, compartilhado por
+toda rota autenticada).
+
+**Evidência:**
+
+- `cd frontend && npx tsc --noEmit` → 0 erros.
+- `npx eslint` nos 15 arquivos tocados/novos (`registry.ts`, `types.ts`,
+  `AppHeader.tsx`, `ModuleFlowSwitcher.tsx` + os 10 manifests doadores +
+  `projects/manifest.ts`) → 0 problemas.
+- `npm run build` → sucesso; confirmado na árvore de rotas do output que
+  `/[tenant]/group` e `/[tenant]/projects/groups` não existem mais (e
+  nunca existiram como rota própria, no caso da segunda).
+- **Não testado manualmente no navegador** - sem Playwright/
+  `chromium-cli` disponível neste ambiente (mesma limitação já registrada
+  desde a Fase 10 do plano de Oficinas/Percursos). Roteiro pendente pro
+  usuário confirmar ao vivo:
+  1. ~~Sidebar: grupo `Gestão`...~~ **superado pelo ajuste abaixo** (o
+     grupo mudou de nome e ganhou mais um item-âncora).
+  2. Header: abrir `/programs`, `/actions`, `/eixos`, `/percursos`,
+     `/trilhas`, `/salas`, `/projects`, `/projects/[id]` → switcher no
+     canto superior direito, item certo marcado (check), trocar navega
+     certo. Mesmo teste pros 4 módulos de Atendimento.
+  3. ~~Abrir `/people`...~~ **ver ajuste abaixo** (Pessoas também passou
+     a ter switcher, por causa de Grupos).
+  4. Logar com um papel sem `eixos.read` (ex. Atendimento) → "Eixos" não
+     aparece nem no submenu do sidebar nem no dropdown do header.
+  5. Confirmar que `/group` e `/projects/groups` não aparecem em lugar
+     nenhum da UI (não precisam nem resolver - as rotas foram
+     removidas).
+
+### Ajuste - renomear o grupo e também mover Atendimentos/Grupos pra dentro dele (mesma sessão, 2026-12-04)
+
+Pedido do usuário logo depois do ajuste acima, revisando o resultado:
+`Gestão` virou **`Serviços`** (`frontend/src/modules/nav/groups.ts`,
+só o valor da constante `NAV_GROUPS.GESTAO` - a chave interna não mudou,
+nada mais referenciava a string "Gestão" fora desse arquivo) e passou a
+juntar os 3 fluxos num grupo só: **Pessoas, Atendimentos, Projetos**
+(antes "Atendimentos" vivia sozinho no grupo `Operações`, que ficou sem
+nenhum módulo real depois do ajuste anterior - só a âncora mudou de
+`groupLabel`, `attendancesManifest` → `NAV_GROUPS.GESTAO`, `order` 7→20
+pra ficar entre Pessoas e Projetos). Os 5 manifests já doados (Oficinas,
+Ocorrências, Encaminhamentos, Casos, Pendências) também tiveram o
+`groupLabel` interno atualizado pra `GESTAO` só por clareza de leitura -
+funcionalmente já eram inertes desde o ajuste anterior (item com
+`parentHref` nunca é posicionado pelo próprio `groupLabel`).
+
+**Grupos (`people-groups`) também resolvido:** ganhou `parentHref:
+"/people"` (mesmo mecanismo), então "Pessoas" também é âncora agora,
+com "Grupos" como único filho. **Correção de uma suposição errada
+desta mesma sessão:** quando isso foi decidido, citei `people-groups`
+como "módulo fantasma" (rota que só renderizava telas de
+`people-segments`) com base em `docs/roteiro-evolucao-tecnica.md`
+(11/11) sem reconferir contra o código atual - essa informação está
+desatualizada há mais de 3 semanas. Confirmado agora por `git log` +
+leitura do módulo: o commit `91fd0f1` ("build the real people-groups
+frontend module, remove people-segments", 11/11/2026, mesmo dia do
+levantamento) já tinha **removido `PeopleSegment` por completo**
+(model, módulo de backend e rotas - nenhum resquício hoje) e construído
+`people-groups` como módulo real e completo (`config/`, `features/list`
+com tabela+gráfico, `features/detail` com picker de participantes
+próprio, Tags/Anexos reais desde 21/11). `/people-groups/[id]` chama
+`actionId="people-groups.detail"` de verdade, não mais um alias.
+`PeopleGroup` ganhou `groupType`/`purpose` pra absorver o que
+`PeopleSegment` fazia, e é hoje a base do "padrão único de vínculo de
+pessoa" (Fases 1/2 do plano de Oficinas/Percursos -
+`group-driven-access.ts`). Não há mais decisão de arquitetura pendente
+aqui.
+
+**Achado durante o ajuste, resolvido junto:** o placeholder "Em breve"
+(Admin-only, `sidebar-placeholders.ts`, grupo `Operações`) tinha 4 itens
+fake - "Presenças", "Ocorrências", "Atendimentos", "Encaminhamentos" -
+e os 3 últimos já duplicavam nome de módulo real que já existe e
+funciona (ficaria pior depois do merge, com o grupo `Operações`
+ressuscitando só pra mostrar esse fake ao lado do que já existe em
+`Serviços`). **Decisão do usuário:** removidos os 3 duplicados, mantido
+só "Presenças" (ainda não existe módulo real com esse nome) - import
+`AlertTriangle` (usado só pelo item "Ocorrências" removido) também
+limpo. O grupo `Operações` sobrevive só com esse 1 item, visível só pra
+Admin.
+
+**Evidência:**
+
+- `cd frontend && npx tsc --noEmit` → 0 erros.
+- `npx eslint` nos 10 arquivos tocados (`nav/groups.ts`,
+  `people/manifest.ts`, `people-groups/manifest.ts`,
+  `attendances/manifest.ts`, `actions/manifest.ts`,
+  `occurrences/manifest.ts`, `referrals/manifest.ts`, `cases/manifest.ts`,
+  `pendencias/manifest.ts`, `sidebar-placeholders.ts`) → 0 problemas.
+- `npm run build` → `✓ Compiled successfully`, sem erro.
+- **Não testado manualmente no navegador** - mesma limitação do ajuste
+  anterior. Roteiro final pro usuário confirmar ao vivo (substitui os
+  pontos 1 e 3 do roteiro anterior):
+  1. ~~Sidebar: grupo `Serviços` com 3 itens expansíveis...~~ **superado
+     pelo ajuste abaixo** (deixou de expandir - ver novo roteiro).
+  2. Grupo `Operações` só aparece pra Admin, com 1 item só ("Presenças",
+     desativado, badge "Em breve").
+  3. Header: abrir `/people` e `/people-groups` → switcher aparece
+     (Pessoas/Grupos), igual já acontecia com Projetos/Atendimentos.
+
+### Ajuste 2 - sidebar sem submenu, troca de tela só pelo switcher do header (mesma sessão, 2026-12-04)
+
+Pedido do usuário depois de ver o resultado dos dois ajustes acima: já
+que o switcher do header (`ModuleFlowSwitcher`) dá acesso a Grupos/
+Programas/Oficinas/Eixos/Percursos/Trilhas/Salas/Ocorrências/
+Encaminhamentos/Casos/Pendências (esta última movida pro grupo
+Administração no Ajuste 3, abaixo) de dentro da própria tela, o submenu
+do sidebar virou redundante - o sidebar deve mostrar só os 3 itens-âncora
+(Pessoas, Atendimentos, Projetos), cada um linkando direto pra sua tela,
+sem seta/expandir.
+
+**Mudança:** `resolveItemFlows` (`frontend/src/modules/registry.ts`)
+ganhou um parâmetro `attachChildren` (default `true`). A lógica de
+"doar" um item pro item-âncora (sair do nível raiz) não mudou - só a
+parte de colar `children` no clone do âncora passou a ser condicional.
+`buildNavGroupsFromManifests` (sidebar) agora chama com
+`attachChildren: false` - os itens doados continuam saindo do nível
+raiz (não aparecem soltos), mas **também não viram `children` de
+ninguém** - o item-âncora fica só com seu próprio link, sem `children`,
+então `SidebarNavGroup`/`GroupItem` não desenha seta nem submenu nenhum
+(mesma leitura de código de antes, só que `item.children` agora vem
+`undefined`). `getModuleFlows` (switcher do header) continua chamando
+sem opções (default `attachChildren: true`) - **não perdeu nenhum
+item**, continua resolvendo o fluxo completo a partir do pathname, exatamente
+como antes. Removido também `resolvedByHref` (valor de retorno que
+nunca era consumido por nenhum dos dois call sites - sobra da primeira
+versão da função).
+
+**Risco conhecido, não resolvido agora (decisão de produto, não
+bloqueante):** a lista do sidebar é filtrada por permissão do item-âncora
+(`SidebarNav.tsx`: `group.items.filter(canAccessNavItem)`), não dos
+filhos. Um papel hipotético que tivesse `programs.read`/`eixos.read`
+etc. **sem** `projects.read` ficaria sem nenhum caminho de UI até esses
+módulos (nem sidebar - item sumiu -, nem switcher - nunca chegaria em
+`/projects` pra ele aparecer). Não existe hoje nenhum papel assim nos
+seeds/`core-permissions.ts` (perfis reais sempre têm os dois juntos), mas
+vale ter em mente se um papel customizado granular for criado no futuro.
+
+**Evidência:**
+
+- `cd frontend && npx tsc --noEmit` → 0 erros.
+- `npx eslint src/modules/registry.ts` → 0 problemas.
+- `npm run build` → `✓ Compiled successfully`, sem erro.
+- **Não testado manualmente no navegador** - mesma limitação dos ajustes
+  anteriores. Roteiro final (substitui o item 1 acima):
+  1. Sidebar: grupo `Serviços` com só 3 links diretos, sem seta/submenu -
+     "Pessoas", "Atendimentos", "Projetos", cada um navegando direto pra
+     sua lista ao clicar (mais "Tarefas" desativado, como já estava).
+  2. Header: abrir `/programs`, `/actions`, `/eixos`, `/percursos`,
+     `/trilhas`, `/salas`, `/projects`, `/people-groups`,
+     `/occurrences`, `/referrals`, `/cases`, `/attendances` → switcher
+     continua aparecendo e trocando entre os itens do mesmo fluxo,
+     exatamente como antes deste ajuste.
+
+### Ajuste 3 - Pendências sai do fluxo Atendimento, vai pra Administração (mesma sessão, 2026-12-04)
+
+Pedido do usuário: "Pendências" não está diretamente ligado ao
+Atendimento, então não devia compartilhar o fluxo/switcher com
+Ocorrências/Atendimentos/Encaminhamentos/Casos. `pendencias/manifest.ts`:
+removido `parentHref: "/attendances"` (sai do fluxo por completo, não
+aparece mais no switcher do header quando navegando por Atendimento);
+`groupLabel` trocado de `GESTAO` pra `ADMINISTRACAO`, `order: 70` (depois
+de "Auditoria", `order: 60`, que era o último item do grupo até agora -
+mesmo padrão de `core/manifest.ts`, onde cada item de Administração tem
+seu próprio `groupLabel: NAV_GROUPS.ADMINISTRACAO` direto no item, não
+um único item-âncora com `children`). "Pendências" agora é um link
+direto dentro do grupo Administração, como os demais itens desse grupo
+(Instituição/Usuários/Perfis/Permissões/Auditoria).
+
+**Evidência:**
+
+- `cd frontend && npx tsc --noEmit` → 0 erros.
+- `npx eslint src/modules/pendencias/manifest.ts` → 0 problemas.
+- `npm run build` → `✓ Compiled successfully`, sem erro.
+- **Não testado manualmente no navegador.** Roteiro: grupo
+  `Administração` deve mostrar "Pendências" depois de "Auditoria";
+  grupo `Serviços` (Atendimentos) continua com Ocorrências/
+  Encaminhamentos/Casos, sem Pendências; abrir `/occurrences`/
+  `/attendances`/`/referrals`/`/cases` → switcher do header não lista
+  mais "Pendências"; abrir `/pendencias` direto → switcher não aparece
+  (item avulso, sem fluxo).
+
 ## Fase 17 do plano de Oficinas/Percursos — Acompanhamento e relatórios gerenciais (Jornada 7) (2026-12-03)
 
 Última fase aberta do plano de Oficinas/Percursos (depende das Fases

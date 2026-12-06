@@ -78,6 +78,7 @@ export function SearchBar({
   placeholder = "Pesquisar...",
   className,
   facets,
+  leftSlot,
   rightSlot,
 }: {
   value: string;
@@ -85,9 +86,11 @@ export function SearchBar({
   placeholder?: string;
   className?: string;
   facets?: SearchFacet[];
+  leftSlot?: React.ReactNode;
   rightSlot?: React.ReactNode;
 }) {
   const showFacets = Boolean(facets?.length);
+  const showLeft = Boolean(leftSlot);
   const showRight = Boolean(rightSlot);
   const facetsViewportRef = React.useRef<HTMLDivElement | null>(null);
   const facetMeasureRefs = React.useRef<Array<HTMLSpanElement | null>>([]);
@@ -200,7 +203,7 @@ export function SearchBar({
   const renderFacetIcon = (facet: SearchFacet) =>
     facet.icon ? <span className={getFacetIconClasses(facet)}>{facet.icon}</span> : null;
 
-  if (showFacets || showRight) {
+  if (showFacets || showLeft || showRight) {
     return (
       <div className="w-full">
         <div
@@ -209,6 +212,10 @@ export function SearchBar({
             className,
           )}
         >
+          {leftSlot ? (
+            <div className="shrink-0 border-r border-border/40 pr-3">{leftSlot}</div>
+          ) : null}
+
           <Search className="size-4 shrink-0 text-muted-foreground" />
 
           {showFacets ? (

@@ -212,7 +212,14 @@ plano.
   dados do tenant errado) — e que o recurso continua intacto no banco
   depois da tentativa de exclusão. Cobre os 9 módulos do plano
   (programs, projects, pantry, deposit, tasks, people, people-groups,
-  people-segments, actions) e mais um teste que confere que o slug
+  people-segments, actions) — **nota de 2026-12-04:** `people-segments`
+  foi removido em 2026-11-11 (fundido em `people-groups`) e nunca
+  substituído no teste, então hoje são 8 módulos cobertos, não 9; os
+  módulos criados depois (`occurrences`, `attendances`, `referrals`,
+  `cases`, `eixos`, `percursos`, `salas`, `trilhas`, `pendencias`) não
+  têm teste de isolamento aqui — mesmo achado documentado em
+  `docs/architecture/00-overview.md`/`06-infra-deploy.md`. E mais um
+  teste que confere que o slug
   `/t/:slug` da URL nunca prevalece sobre o `tenantId` do JWT (token do
   Tenant B contra a URL do Tenant A → 401, rejeitado pela
   `JwtStrategy` antes de qualquer controller rodar). `afterAll` limpa
@@ -403,7 +410,9 @@ plano.
   a única lista de pastas, sem duplicação). `STORAGE_DRIVER` (env,
   padrão `local`) escolhe o driver; qualquer valor diferente de
   `local` falha com uma mensagem clara ("ainda não implementado —
-  Parte 4.2"), em vez de fingir que funciona. `files.controller.ts`
+  Parte 4.2" - **nota de 2026-12-04: isso era verdade em 2026-11-10,
+  mas o driver `r2` foi implementado de verdade em 2026-11-13, 3 dias
+  depois** - ver `PLAN.md`), em vez de fingir que funciona. `files.controller.ts`
   foi refeito: todos os 10 endpoints trocaram `diskStorage` por
   `memoryStorage` (multer só valida e mantém o arquivo em memória) e
   chamam `storage.put(categoria, nomeGerado, file.buffer)` — a escrita

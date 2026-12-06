@@ -6,6 +6,7 @@ import { SectionDialog } from "@/components/section-dialog";
 import { Button } from "@/components/ui/button";
 import { listPeople, type ApiPerson } from "@/modules/people/api";
 import { SearchBar } from "@/web-client/control-panel/SearchBar";
+import { useEntityPickerSearch } from "@/web-client/hooks/useEntityPickerSearch";
 import { PaginationBar } from "@/web-client/ui/PaginationBar";
 import { TableView } from "@/web-client/views/TableView";
 import { useAuth } from "@/features/auth/auth-context";
@@ -18,41 +19,45 @@ type CasePeoplePickerDialogProps = {
 
 export function CasePeoplePickerDialog({ open, onOpenChange, onPick }: CasePeoplePickerDialogProps) {
   const { token } = useAuth();
-  const [rows, setRows] = React.useState<ApiPerson[]>([]);
-  const [loading, setLoading] = React.useState(true);
-  const [pageCount, setPageCount] = React.useState(0);
-  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 });
-  const [searchText, setSearchText] = React.useState("");
   const [pickingId, setPickingId] = React.useState<string | null>(null);
 
-  const load = React.useCallback(async () => {
-    if (!token || !open) return;
-    setLoading(true);
-    try {
+  const fetchPage = React.useCallback(
+    async ({
+      searchText,
+      pageIndex,
+      pageSize,
+    }: {
+      searchText: string;
+      pageIndex: number;
+      pageSize: number;
+    }) => {
+      if (!token) return { data: [], pageCount: 0 };
       const response = await listPeople(token, {
         q: searchText.trim() || undefined,
-        page: pagination.pageIndex + 1,
-        limit: pagination.pageSize,
+        page: pageIndex + 1,
+        limit: pageSize,
       });
-      setRows(response.data);
-      setPageCount(response.pagination.pages);
-    } catch {
-      setRows([]);
-      setPageCount(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, open, pagination.pageIndex, pagination.pageSize, searchText]);
+      return { data: response.data, pageCount: response.pagination.pages };
+    },
+    [token],
+  );
 
-  React.useEffect(() => {
-    if (!open) return;
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }, [open, searchText]);
-
-  React.useEffect(() => {
-    if (!open) return;
-    void load();
-  }, [load, open]);
+  const {
+    rows,
+    loading,
+    error,
+    pageCount,
+    pageIndex,
+    pageSize,
+    searchText,
+    setSearchText,
+    onPageIndexChange,
+    onPageSizeChange,
+  } = useEntityPickerSearch<ApiPerson>({
+    open,
+    fetchPage,
+    errorMessage: "Falha ao carregar pessoas.",
+  });
 
   const handlePick = React.useCallback(
     async (person: ApiPerson) => {
@@ -101,22 +106,23 @@ export function CasePeoplePickerDialog({ open, onOpenChange, onPick }: CasePeopl
       title="Vincular pessoa ao caso"
       contentClassName="max-w-[700px] overflow-hidden"
     >
+      {error ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+        </div>
+      ) : null}
       <div className="flex max-h-[72vh] flex-col gap-4 overflow-hidden">
-        <SearchBar
-          value={searchText}
-          onChange={(next) => setSearchText(next)}
-          placeholder="Pesquisar pessoa"
-        />
+        <SearchBar value={searchText} onChange={setSearchText} placeholder="Pesquisar pessoa" />
         <div className="min-h-0 flex-1 overflow-auto">
           <TableView data={rows} columns={columns} showColumnVisibilityButton={false} />
         </div>
         <div className="border-t border-border/50 pt-3">
           <PaginationBar
-            pageIndex={pagination.pageIndex}
+            pageIndex={pageIndex}
             pageCount={pageCount}
-            pageSize={pagination.pageSize}
-            onPageIndexChange={(next) => setPagination((previous) => ({ ...previous, pageIndex: next }))}
-            onPageSizeChange={(next) => setPagination({ pageIndex: 0, pageSize: next })}
+            pageSize={pageSize}
+            onPageIndexChange={onPageIndexChange}
+            onPageSizeChange={onPageSizeChange}
             disabled={loading}
           />
         </div>

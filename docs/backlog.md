@@ -255,16 +255,44 @@ adiado sem gatilho. Formato do Alicerce.
 
 ## Testes e-2-e / CI local
 
-- `frontend/e2e/smoke.spec.ts` ("usuário já logado redireciona pro
-  dashboard") é instável neste tipo de ambiente de sandbox, independente
-  de mudança de código.
-  **Gatilho:** só investigar se falhar de forma consistente e repetível no
-  CI real (Parte 2), não numa única corrida local.
+- ~~`frontend/e2e/smoke.spec.ts`...~~ **entrada órfã, corrigida em
+  2026-12-04** - esse arquivo/pasta não existe hoje (confirmado: `find
+  frontend -iname e2e`/`*.spec.ts` não acham nada). Já tinha sido
+  apontado como desatualizado em `docs/roteiro-evolucao-tecnica.md`
+  (seção 1.7, 11/11) sem nunca ter sido corrigido aqui. Fato real: **não
+  existe teste automatizado nenhum no frontend hoje** (nem Vitest/Jest,
+  nem Playwright, nem script `test` no `package.json`) - ver Parte 5.7/
+  5.8 do plano principal quando isso for priorizado.
 
 ## Módulos Atendimento / Gestão de Projetos
 
-- **Revisão do Módulo de Projetos** (2026-11-25) — o item anterior
-  deste backlog pedia exatamente isto ("quando o usuário retomar o
+- **Revisão do Módulo de Projetos** (2026-11-25) — **correção
+  (2026-12-04): resolvido pelas Fases 0-3 do plano de Oficinas/Percursos
+  (2026-11-25 a 2026-11-29), nunca atualizado aqui até agora** - mesma
+  classe de erro documental do achado de `people-groups`. Mapa ponto a
+  ponto (ver `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`
+  pela evidência completa de cada Fase):
+  - Pontos 1 e 9 (contador nas abas) → Fase 0.
+  - Pontos 2 e 3 (filtro por Grupo + atualizar papel na Equipe do
+    Projeto) → Fase 1.
+  - Ponto 4 (automação de Participantes + decisão de arquitetura do
+    fan-out) → Fase 2 (decisão 7: matrícula materializada + cascata
+    automática, não duplicada por Projeto/Oficina).
+  - **Ponto 5 (Grupos mostrados só os já vinculados ao Projeto) —
+    único que pode continuar aberto:** não achei confirmação explícita
+    em nenhuma Fase. Revisitar se a tela de Grupos da Oficina for
+    tocada de novo.
+  - Ponto 6: nunca foi um problema, só contraste.
+  - Ponto 7 (bug de duplicação Equipe/Participante + Equipe vinculada à
+    Equipe do Projeto) → Fase 1 (`TeamMemberPickerDialog`).
+  - Ponto 8 (select de Responsável do Encontro ligado à Equipe do
+    Projeto) → Fase 1 (mesmo componente).
+  - Ponto 10 (checkbox de presença rápida) → Fase 3.
+  - Ponto 11 (botão "Adicionar responsável" + fluxo de escolha) →
+    Fase 0 (botão) + Fase 1 (fluxo).
+
+  Análise original mantida abaixo como registro histórico - o item
+  anterior deste backlog pedia exatamente isto ("quando o usuário retomar o
   módulo de Projetos e puder descrever as inconsistências encontradas
   em detalhe"); este é esse detalhamento, de um teste de fluxo completo
   (Programa → Projeto → Atividade → Encontro, incluindo gestão de
@@ -357,29 +385,23 @@ adiado sem gatilho. Formato do Alicerce.
       proposto no ponto 8 (Equipe do Projeto primeiro, novo inline
       depois).
 
-  **Gatilho:** próxima vez que o módulo de Projetos for priorizado
-  para implementação de verdade — este backlog documenta a análise,
-  não autoriza o começo do trabalho. Ponto 4 (automação de
-  Participantes no Projeto) e ponto 7/8 (padrão único de Equipe) são
-  os dois blocos que mais valem desenho específico antes de qualquer
-  código, por afetarem vários pontos ao mesmo tempo.
+  ~~**Gatilho:** próxima vez que o módulo de Projetos for priorizado
+  para implementação de verdade...**~~ **Obsoleto — já implementado,
+  ver mapa de resolução no topo desta entrada.** Único gatilho que
+  sobra: o ponto 5 (Grupos da Oficina), se alguém for conferir/tocar
+  nessa tela de novo.
 
-- **Renomear "Atividade" para "Oficina" (rótulo) e redefinir
-  "Percurso" como temática do Encontro** (2026-11-25) — correção do
-  usuário sobre `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md`:
-  "Oficina" é o nome certo pra `Activity` (evita a confusão real que
-  facilitadores já têm entre "Atividade" e "Encontro" no dia a dia);
-  "Percurso" não é o deslocamento entre Grupos do SISC (seção 2.1
-  original do plano) — é a temática/trilha de conteúdo que o Encontro
-  trabalha (ex.: "Meio ambiente e trabalho coletivo"), cadastro
-  independente, com `Meeting.percursoId` opcional. Detalhamento
-  completo, modelagem revisada e o porquê de ser mais barato que a
-  Fase E original (reaproveita `MeetingAttendance.qualityScore` em vez
-  de precisar de `EventoProgresso` desde o início) estão na nova seção
-  7 daquele documento — não duplicado aqui.
-  **Gatilho:** mesmo da "Revisão do Módulo de Projetos" acima — nenhum
-  código ainda, as 2 decisões novas da seção 7.4 do plano também
-  precisam de resposta antes de começar.
+- ~~**Renomear "Atividade" para "Oficina" (rótulo) e redefinir
+  "Percurso" como temática do Encontro**~~ (2026-11-25) — **resolvido,
+  correção de 2026-12-04:** rename "Atividade"→"Oficina" feito na
+  Fase 0 (2026-11-25); `Percurso` como cadastro independente de
+  temática/trilha, com `Meeting.percursoId` opcional e avaliação via
+  `MeetingAttendance.qualityScore`, feito nas Fases 6 e 7 (ambas
+  concluídas em 2026-12-01) - ver
+  `docs/terceiro-gestor-plano-oficinas-etapas-percursos.md` pela
+  evidência completa. As "2 decisões novas da seção 7.4" citadas no
+  gatilho original também foram respondidas ao longo dessas Fases. Não
+  há gatilho pendente aqui.
 
 - ~~**Encontro (`Meeting`) com múltiplos Grupos de uma vez (N:N), para
   eventos especiais.**~~ **Feito** — implementado depois do achado
@@ -1187,3 +1209,59 @@ visualização/preenchimento do relatório (aba "Relatório" no Detail do
 Encontro, com Imprimir). **Gatilho:** se o usuário pedir - a
 implementação natural é um botão "Enviar ao Coordenador" que cria uma
 `Pendencia` (Fase 16) vinculada ao Encontro.
+
+## Navegação — agrupar módulos por fluxo de negócio: implementado em 2026-12-04
+
+Pedido do usuário em 2026-12-04, decidido e implementado na mesma
+sessão - ver `PLAN.md` ("Navegação — agrupar módulos por fluxo de
+negócio") pela evidência completa. Não é mais pendência.
+
+**Correção (mesmo dia, 2026-12-04):** o item original aqui dizia que
+`people-groups` tinha ficado de fora por ser módulo "fantasma" (decisão
+de arquitetura pendente). Isso estava errado - baseado numa informação
+desatualizada de `docs/roteiro-evolucao-tecnica.md` (11/11), nunca
+reconferida contra o código. `people-groups` já é módulo real desde
+11/11/2026 (commit `91fd0f1` - `PeopleSegment` removido por completo,
+`PeopleGroup` ganhou `groupType`/`purpose` pra absorver o conceito de
+segmento). Ele **entrou sim** no fluxo "Pessoas" via `parentHref` -
+ver `PLAN.md`. Não há gatilho nenhum pendente aqui.
+
+Fora do escopo desta rodada, registrado agora com gatilho próprio:
+
+- O bloco comentado em `pantry/manifest.ts:19-49` (Itens/Entradas/Saídas/
+  Doadores sob "Despensa") não foi reativado - continua sem rota própria
+  pra Entradas/Saídas (mesmo gap já registrado na entrada "Rotas
+  standalone de criação de Entrada/Saída do Pantry/Deposit" acima).
+  **Gatilho:** o mesmo da entrada original.
+- `ModuleFlowSwitcher` (novo, `components/layout/ModuleFlowSwitcher.tsx`)
+  não foi aplicado a Pantry/Deposit nem substituiu
+  `PantryHeaderNav`/`DepositHeaderNav` - os dois mecanismos convivem
+  (um resolvido por fluxo/pathname no header, outro hardcoded por action
+  na toolbar). **Gatilho:** se algum dia fizer sentido unificar os dois
+  padrões, ou se Pantry/Deposit entrarem num fluxo maior (ex.: com
+  `deposit`/`pantry` ganhando módulos vizinhos).
+
+## Pantry/Deposit (history/stock) ainda sem o layout de paginação compacta do Bloco B (2026-12-04)
+
+Pedido do usuário em 2026-12-04, registrado como adiado (não é bug, é
+rollout futuro). Ver `docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md`
+("Bloco B") pela evidência completa do rollout já feito.
+
+O Bloco B (paginação compacta no painel de busca, `PaginationCompact`
+no `leftSlot`, rodapé `PaginationBar` removido) foi aplicado em 21
+telas de lista (as 20 originais + `attendances`, achada depois). Ficaram
+de fora de propósito as 4 telas que usam paginação **server-side** (não
+fazem slice client-side, então o hook `usePaginatedRows` do Bloco A não
+se aplica):
+
+- `deposit/features/history/ui/deposit-history-module-client-page.tsx`
+- `deposit/features/stock/ui/deposit-stock-module-client-page.tsx`
+- `pantry/features/history/ui/pantry-history-module-client-page.tsx`
+- `pantry/features/stock/ui/pantry-stock-module-client-page.tsx`
+
+**Gatilho:** quando alguém for revisar Pantry/Deposit de novo (ou pedir
+visual consistente entre todas as telas de lista), desenhar uma versão
+do `PaginationCompact` que aceite `pageCount`/`pageIndex` vindos do
+servidor (hoje o componente só recebe esses dois valores já prontos,
+então a adaptação é só no call site, não no componente) e trocar o
+`PaginationBar` do rodapé dessas 4 telas pelo mesmo `leftSlot`.

@@ -62,7 +62,14 @@ mágico" — é defesa em profundidade):
 5. Existe um teste e2e dedicado (`backend/test/tenant-isolation.e2e-spec.ts`)
    que sobe a aplicação inteira contra Postgres real, cria dois tenants
    e confirma que nenhuma operação (listar/ler/editar/excluir/comentar)
-   de um módulo vaza entre eles — cobre 9 módulos.
+   de um módulo vaza entre eles — cobre 8 módulos hoje (2026-12-04;
+   a contagem de "9" vinha de incluir `people-segments`, removido em
+   2026-11-11 - o teste nunca ganhou um módulo novo no lugar). Não
+   conferi se os módulos criados depois de 11/11 (`occurrences`,
+   `attendances`, `referrals`, `cases`, `eixos`, `percursos`, `salas`,
+   `trilhas`, `pendencias`) têm cobertura de isolamento por tenant em
+   outro lugar (ex.: teste unitário por módulo) - só confirmei que não
+   estão neste arquivo.
 6. Um `TenancyMiddleware` resolve o slug `/t/:slug` só para rotas
    **públicas** (ex.: tela de login, antes de autenticar) — nunca para
    decidir o `tenantId` de uma operação autenticada. Se um slug da URL e

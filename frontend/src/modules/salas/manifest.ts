@@ -11,7 +11,8 @@ export const salasManifest: ModuleManifest = {
       href: "/salas",
       icon: DoorOpen,
       permissions: ["salas.read"],
-      order: 37,
+      parentHref: "/projects",
+      order: 60,
     },
   ],
 };

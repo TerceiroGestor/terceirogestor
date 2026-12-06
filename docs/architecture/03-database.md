@@ -1,8 +1,12 @@
 # Modelo de dados (Prisma / PostgreSQL)
 
-*Última revisão: 2026-11-25. Fonte da verdade: `backend/prisma/schema.prisma`
-(~99 models). Este documento é um mapa de navegação, não um substituto do
-schema — em caso de dúvida sobre um campo específico, leia o schema.*
+*Última revisão: 2026-11-25 (~99 models na época; **hoje, 2026-12-04,
+são 120** — `Eixo`/`Percurso`/`Nivel`/`Requisito`/`MatriculaTrilha`/
+`Conquista`/`Sala` e outros criados depois desta revisão não estão
+descritos nas seções abaixo). Fonte da verdade:
+`backend/prisma/schema.prisma`. Este documento é um mapa de navegação,
+não um substituto do schema — em caso de dúvida sobre um campo
+específico, leia o schema.*
 
 ## Armadilha nº 1: nome do model ≠ nome da tabela
 

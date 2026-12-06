@@ -16,8 +16,9 @@ import { matchesDomainRecord } from "@/web-client/domain/evaluate";
 import { parseDomain, serializeDomain } from "@/web-client/domain/serialize";
 import { EntityModuleShell } from "@/web-client/record/RecordListHost";
 import { hasModulePermission } from "@/web-client/registry/module-utils";
+import { usePaginatedRows } from "@/web-client/hooks/usePaginatedRows";
 import { useModuleQueryState } from "@/web-client/screen/useModuleQueryState";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { ListView } from "@/web-client/views/ListView";
 
 function parsePositiveInt(value: string | null, fallback: number) {
@@ -146,11 +147,7 @@ export function EixosListModuleClientPage() {
     );
   }, [rows, state.domain]);
 
-  const pagedRows = React.useMemo(() => {
-    const start = state.pageIndex * state.pageSize;
-    return filteredRows.slice(start, start + state.pageSize);
-  }, [filteredRows, state.pageIndex, state.pageSize]);
-  const pageCount = Math.max(Math.ceil(Math.max(filteredRows.length, 1) / state.pageSize), 1);
+  const { pageCount, pagedRows } = usePaginatedRows(filteredRows, state.pageIndex, state.pageSize);
 
   const openDetail = React.useCallback(
     (eixo: ApiEixo) => {
@@ -210,6 +207,15 @@ export function EixosListModuleClientPage() {
       canCreate={canCreate}
       onCreate={() => router.push(withTenantPath("/eixos/new", tenantSlug))}
       onRefresh={() => setState((previous) => ({ ...previous }))}
+      leftSlot={
+        <PaginationCompact
+          pageIndex={state.pageIndex}
+          pageCount={pageCount}
+          pageSize={state.pageSize}
+          onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
+          onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
+        />
+      }
     >
       {error ? <div className="px-4 py-3 text-sm text-destructive">{error}</div> : null}
       <ListView
@@ -220,13 +226,6 @@ export function EixosListModuleClientPage() {
         onRowClick={openDetail}
         getRowId={(row) => row.id}
         initialColumnPinning={{ left: ["name"] }}
-      />
-      <PaginationBar
-        pageIndex={state.pageIndex}
-        pageCount={pageCount}
-        pageSize={state.pageSize}
-        onPageIndexChange={(next) => setState((previous) => ({ ...previous, pageIndex: next }))}
-        onPageSizeChange={(next) => setState((previous) => ({ ...previous, pageSize: next, pageIndex: 0 }))}
       />
     </EntityModuleShell>
   );

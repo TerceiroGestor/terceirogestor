@@ -4,14 +4,15 @@ import { NAV_GROUPS } from "@/modules/nav/groups";
 
 export const referralsManifest: ModuleManifest = {
   key: "referrals",
-  groupLabel: NAV_GROUPS.OPERACOES,
+  groupLabel: NAV_GROUPS.GESTAO,
   navItems: [
     {
       title: "Encaminhamentos",
       href: "/referrals",
       icon: Send,
       permissions: ["referrals.read"],
-      order: 8,
+      parentHref: "/attendances",
+      order: 20,
     },
   ],
 };

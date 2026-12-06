@@ -13,7 +13,8 @@ export const programsManifest: ModuleManifest = {
       href: "/programs",
       icon: Layers,
       permissions: ["programs.read"],
-      order: 20,
+      parentHref: "/projects",
+      order: 10,
     },
   ],
 };
