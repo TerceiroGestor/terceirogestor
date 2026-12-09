@@ -8,7 +8,8 @@ import { SectionDialog } from "@/components/section-dialog";
 import { SearchBar } from "@/web-client/control-panel/SearchBar";
 import { listPeopleGroups } from "@/modules/people-groups/api/people-groups";
 import type { ApiPeopleGroup } from "@/modules/people-groups/api";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { useEntityPickerSearch } from "@/web-client/hooks/useEntityPickerSearch";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { TableView } from "@/web-client/views/TableView";
 
 type ProjectPeopleGroupPickerDialogProps = {
@@ -39,28 +40,67 @@ export function ProjectPeopleGroupPickerDialog({
   actionLabel,
   onPick,
 }: ProjectPeopleGroupPickerDialogProps) {
-  const [rows, setRows] = React.useState<ApiPeopleGroup[]>([]);
   const [selected, setSelected] = React.useState<ApiPeopleGroup[]>([]);
-  const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [pageCount, setPageCount] = React.useState(0);
-  const [totalCount, setTotalCount] = React.useState(0);
-  const [pagination, setPagination] = React.useState({
-    pageIndex: 0,
-    pageSize: 10,
-  });
-  const [search, setSearch] = React.useState("");
 
   const resolvedTitle = title ?? "Vincular Grupos";
   const resolvedActionLabel = actionLabel ?? "Vincular";
 
-  const handlePickOne = React.useCallback(
-    (peopleGroup: ApiPeopleGroup) => {
-      void onPick([peopleGroup]);
+  const fetchPage = React.useCallback(
+    async ({
+      searchText,
+      pageIndex,
+      pageSize,
+    }: {
+      searchText: string;
+      pageIndex: number;
+      pageSize: number;
+    }) => {
+      const response = await listPeopleGroups(token, {
+        q: searchText.trim() || undefined,
+        purpose: "PUBLICO",
+        isActive: true,
+        page: pageIndex + 1,
+        limit: pageSize,
+      });
+      return {
+        data: response.data,
+        pageCount: response.pagination.pages,
+        totalCount: response.pagination.total,
+      };
     },
-    [onPick],
+    [token],
   );
+
+  const {
+    rows,
+    loading,
+    error,
+    pageCount,
+    totalCount,
+    pageIndex,
+    pageSize,
+    searchText,
+    setSearchText,
+    onPageIndexChange,
+    onPageSizeChange,
+  } = useEntityPickerSearch<ApiPeopleGroup>({
+    open,
+    fetchPage,
+    errorMessage: "Falha ao carregar Grupos.",
+  });
+
+  React.useEffect(() => {
+    if (!open) setSelected([]);
+  }, [open]);
+
+  const toggleSelected = React.useCallback((group: ApiPeopleGroup) => {
+    setSelected((previous) =>
+      previous.some((item) => item.id === group.id)
+        ? previous.filter((item) => item.id !== group.id)
+        : mergeUniqueGroups(previous, [group]),
+    );
+  }, []);
 
   const columns = React.useMemo<ColumnDef<ApiPeopleGroup>[]>(
     () => [
@@ -87,21 +127,13 @@ export function ProjectPeopleGroupPickerDialog({
         },
         enableSorting: false,
         enableHiding: false,
-        cell: ({ row }) => {
-          const checked = selected.some((group) => group.id === row.original.id);
-          return (
-            <Checkbox
-              checked={checked}
-              onCheckedChange={(next) => {
-                setSelected((previous) => {
-                  if (next) return mergeUniqueGroups(previous, [row.original]);
-                  return previous.filter((group) => group.id !== row.original.id);
-                });
-              }}
-              aria-label={`Selecionar ${row.original.name}`}
-            />
-          );
-        },
+        cell: ({ row }) => (
+          <Checkbox
+            checked={selected.some((group) => group.id === row.original.id)}
+            onCheckedChange={() => toggleSelected(row.original)}
+            aria-label={`Selecionar ${row.original.name}`}
+          />
+        ),
       },
       {
         accessorKey: "name",
@@ -134,75 +166,9 @@ export function ProjectPeopleGroupPickerDialog({
           </span>
         ),
       },
-      {
-        id: "actions",
-        header: "",
-        enableSorting: false,
-        enableHiding: false,
-        cell: ({ row }) => (
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 rounded-none border-b border-border/60 px-1"
-              onClick={(event) => {
-                event.stopPropagation();
-                handlePickOne(row.original);
-              }}
-            >
-              {resolvedActionLabel}
-            </Button>
-          </div>
-        ),
-      },
     ],
-    [handlePickOne, resolvedActionLabel, rows, selected],
+    [rows, selected, toggleSelected],
   );
-
-  const load = React.useCallback(async () => {
-    if (!open) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await listPeopleGroups(token, {
-        q: search.trim() || undefined,
-        purpose: "PUBLICO",
-        isActive: true,
-        page: pagination.pageIndex + 1,
-        limit: pagination.pageSize,
-      });
-      setRows(response.data);
-      setTotalCount(response.pagination.total);
-      setPageCount(response.pagination.pages);
-    } catch (nextError) {
-      const message =
-        nextError && typeof nextError === "object" && "message" in nextError
-          ? String((nextError as { message?: string }).message)
-          : "Falha ao carregar Grupos.";
-      setError(message);
-      setRows([]);
-      setPageCount(0);
-      setTotalCount(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [open, pagination.pageIndex, pagination.pageSize, search, token]);
-
-  React.useEffect(() => {
-    if (!open) return;
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }, [open, search]);
-
-  React.useEffect(() => {
-    if (!open) {
-      setSelected([]);
-    }
-  }, [open]);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
 
   const handlePickSelected = React.useCallback(async () => {
     if (selected.length === 0) return;
@@ -232,9 +198,19 @@ export function ProjectPeopleGroupPickerDialog({
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
             <SearchBar
-              value={search}
-              onChange={setSearch}
+              value={searchText}
+              onChange={setSearchText}
               placeholder="Pesquisar"
+              leftSlot={
+                <PaginationCompact
+                  pageIndex={pageIndex}
+                  pageCount={pageCount}
+                  pageSize={pageSize}
+                  onPageIndexChange={onPageIndexChange}
+                  onPageSizeChange={onPageSizeChange}
+                  disabled={loading}
+                />
+              }
               rightSlot={
                 <div className="whitespace-nowrap px-1 text-[11px] text-muted-foreground">
                   Total:{" "}
@@ -266,25 +242,8 @@ export function ProjectPeopleGroupPickerDialog({
         <TableView
           data={rows}
           columns={columns}
-          onRowClick={(row) => {
-            setSelected((previous) =>
-              previous.some((group) => group.id === row.id)
-                ? previous.filter((group) => group.id !== row.id)
-                : mergeUniqueGroups(previous, [row]),
-            );
-          }}
+          onRowClick={(row) => toggleSelected(row)}
           showColumnVisibilityButton={false}
-        />
-
-        <PaginationBar
-          pageIndex={pagination.pageIndex}
-          pageCount={pageCount}
-          pageSize={pagination.pageSize}
-          onPageIndexChange={(next) =>
-            setPagination((previous) => ({ ...previous, pageIndex: next }))
-          }
-          onPageSizeChange={(next) => setPagination({ pageIndex: 0, pageSize: next })}
-          disabled={loading}
         />
       </div>
 

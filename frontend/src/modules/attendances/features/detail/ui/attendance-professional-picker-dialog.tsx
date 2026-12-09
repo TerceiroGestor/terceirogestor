@@ -11,8 +11,16 @@ import {
   formatPersonTypeStatusSubtitle,
   PersonIdentityCell,
 } from "@/modules/people/shared/ui/person-identity-cell";
+import { getAgeFromBirthDate } from "@/modules/people/shared/domain/utils";
+import { buildQueryFacets } from "@/web-client/control-panel/queryFacets";
 import { SearchBar } from "@/web-client/control-panel/SearchBar";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { SearchPanelMenu } from "@/web-client/control-panel/SearchPanelMenu";
+import { serializePeopleDomain } from "@/web-client/data-provider/rest/people";
+import { removeConditionAtIndex } from "@/web-client/domain/conditions";
+import type { Domain } from "@/web-client/domain/types";
+import { useEntityPickerSearch } from "@/web-client/hooks/useEntityPickerSearch";
+import { peopleSearchView } from "@/web-client/registry/searchViews/people";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { TableView } from "@/web-client/views/TableView";
 import { useAuth } from "@/features/auth/auth-context";
 
@@ -31,48 +39,73 @@ export function AttendanceProfessionalPickerDialog({
   const pathname = usePathname();
   const tenantSlug = getTenantSlugFromPath(pathname);
 
-  const [rows, setRows] = React.useState<ApiPerson[]>([]);
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [pageCount, setPageCount] = React.useState(0);
-  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 });
-  const [searchText, setSearchText] = React.useState("");
+  const [domain, setDomain] = React.useState<Domain>(null);
   const [pickingId, setPickingId] = React.useState<string | null>(null);
 
-  const load = React.useCallback(async () => {
-    if (!token || !open) return;
-    setLoading(true);
-    setError(null);
-    try {
+  const fetchPage = React.useCallback(
+    async ({
+      searchText,
+      pageIndex,
+      pageSize,
+    }: {
+      searchText: string;
+      pageIndex: number;
+      pageSize: number;
+    }) => {
+      if (!token) return { data: [], pageCount: 0, totalCount: 0 };
       const response = await listPeople(token, {
         q: searchText.trim() || undefined,
-        page: pagination.pageIndex + 1,
-        limit: pagination.pageSize,
+        filters: serializePeopleDomain(domain),
+        page: pageIndex + 1,
+        limit: pageSize,
       });
-      setRows(response.data);
-      setPageCount(response.pagination.pages);
-    } catch (err) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message?: string }).message)
-          : "Falha ao carregar pessoas.";
-      setError(message);
-      setRows([]);
-      setPageCount(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, open, pagination.pageIndex, pagination.pageSize, searchText]);
+      return {
+        data: response.data,
+        pageCount: response.pagination.pages,
+        totalCount: response.pagination.total,
+      };
+    },
+    [token, domain],
+  );
+
+  const {
+    rows,
+    loading,
+    error,
+    pageCount,
+    totalCount,
+    pageIndex,
+    pageSize,
+    searchText,
+    setSearchText,
+    onPageIndexChange,
+    onPageSizeChange,
+  } = useEntityPickerSearch<ApiPerson>({
+    open,
+    fetchPage,
+    errorMessage: "Falha ao carregar pessoas.",
+    resetPageDeps: [domain],
+  });
 
   React.useEffect(() => {
-    if (!open) return;
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }, [open, searchText]);
+    if (!open) setDomain(null);
+  }, [open]);
 
-  React.useEffect(() => {
-    if (!open) return;
-    void load();
-  }, [load, open]);
+  const removeDomainCondition = React.useCallback((index: number) => {
+    setDomain((previous) => removeConditionAtIndex(previous, "and", index));
+  }, []);
+
+  const queryFacets = React.useMemo(
+    () =>
+      buildQueryFacets({
+        domain,
+        groupBy: [],
+        searchView: peopleSearchView,
+        onClearDomain: () => setDomain(null),
+        onRemoveDomainCondition: removeDomainCondition,
+      }),
+    [domain, removeDomainCondition],
+  );
 
   const handlePick = React.useCallback(
     async (person: ApiPerson) => {
@@ -97,6 +130,27 @@ export function AttendanceProfessionalPickerDialog({
             tenantSlug={tenantSlug}
             subtitle={formatPersonTypeStatusSubtitle(row.original.personType, row.original.status)}
           />
+        ),
+      },
+      {
+        id: "age",
+        header: "Idade",
+        accessorFn: (row) => getAgeFromBirthDate(row.birthDate) ?? null,
+        meta: { dataType: "number" },
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {getAgeFromBirthDate(row.original.birthDate) ?? "-"}
+          </span>
+        ),
+      },
+      {
+        id: "groups",
+        header: "Grupo",
+        accessorFn: (row) => row.peopleGroups?.join(", ") ?? "",
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {row.original.peopleGroups?.length ? row.original.peopleGroups.join(", ") : "-"}
+          </span>
         ),
       },
       {
@@ -130,7 +184,7 @@ export function AttendanceProfessionalPickerDialog({
       onOpenChange={onOpenChange}
       title="Selecionar profissional responsável"
       description="Escolha a pessoa (equipe técnica) responsável por este atendimento."
-      contentClassName="max-w-[900px] overflow-hidden"
+      contentClassName="max-w-[960px] overflow-hidden"
     >
       {error ? (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -141,28 +195,50 @@ export function AttendanceProfessionalPickerDialog({
       <div className="flex max-h-[72vh] flex-col gap-4 overflow-hidden">
         <SearchBar
           value={searchText}
-          onChange={(next) => {
-            setSearchText(next);
-            setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-          }}
+          onChange={setSearchText}
           placeholder="Pesquisar pessoa"
+          facets={queryFacets}
+          leftSlot={
+            <PaginationCompact
+              pageIndex={pageIndex}
+              pageCount={pageCount}
+              pageSize={pageSize}
+              onPageIndexChange={onPageIndexChange}
+              onPageSizeChange={onPageSizeChange}
+              disabled={loading}
+            />
+          }
+          rightSlot={
+            <div className="flex items-center gap-1">
+              <div className="whitespace-nowrap px-1 text-[11px] text-muted-foreground">
+                Total:{" "}
+                <span className="font-mono tabular-nums text-foreground">
+                  {totalCount.toLocaleString("pt-BR")}
+                </span>
+              </div>
+              <SearchPanelMenu
+                actionId="attendance-professional-picker.people"
+                searchView={peopleSearchView}
+                domain={domain}
+                onDomainChange={setDomain}
+                groupBy={[]}
+                onGroupByChange={() => {}}
+                groupByOptions={[]}
+                snapshot={{ searchText, domain }}
+                onApplyFavorite={(snapshot) => {
+                  setSearchText(String(snapshot.searchText ?? ""));
+                  setDomain((snapshot.domain as Domain) ?? null);
+                }}
+                variant="compact"
+              />
+            </div>
+          }
         />
 
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="min-w-0 overflow-x-auto">
-            <TableView data={rows} columns={columns} minWidthClassName="min-w-[640px]" showColumnVisibilityButton={false} />
+            <TableView data={rows} columns={columns} minWidthClassName="min-w-[720px]" showColumnVisibilityButton={false} />
           </div>
-        </div>
-
-        <div className="border-t border-border/50 pt-3">
-          <PaginationBar
-            pageIndex={pagination.pageIndex}
-            pageCount={pageCount}
-            pageSize={pagination.pageSize}
-            onPageIndexChange={(next) => setPagination((previous) => ({ ...previous, pageIndex: next }))}
-            onPageSizeChange={(next) => setPagination({ pageIndex: 0, pageSize: next })}
-            disabled={loading}
-          />
         </div>
       </div>
 

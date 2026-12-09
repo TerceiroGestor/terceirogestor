@@ -19,10 +19,18 @@ import {
   formatPersonTypeStatusSubtitle,
   PersonIdentityCell,
 } from "@/modules/people/shared/ui/person-identity-cell";
+import { getAgeFromBirthDate } from "@/modules/people/shared/domain/utils";
 import type { ActionPeopleParticipationRole } from "@/modules/actions/api";
 import { ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS } from "@/modules/actions/shared/domain/actions.constants";
+import { buildQueryFacets } from "@/web-client/control-panel/queryFacets";
 import { SearchBar } from "@/web-client/control-panel/SearchBar";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { SearchPanelMenu } from "@/web-client/control-panel/SearchPanelMenu";
+import { serializePeopleDomain } from "@/web-client/data-provider/rest/people";
+import { removeConditionAtIndex } from "@/web-client/domain/conditions";
+import type { Domain } from "@/web-client/domain/types";
+import { useEntityPickerSearch } from "@/web-client/hooks/useEntityPickerSearch";
+import { peopleSearchView } from "@/web-client/registry/searchViews/people";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { TableView } from "@/web-client/views/TableView";
 import { useAuth } from "@/features/auth/auth-context";
 
@@ -38,6 +46,10 @@ type ProjectTeamPickerDialogProps = {
   onConfirm: (personIds: string[], role: ActionPeopleParticipationRole) => Promise<void>;
 };
 
+function mergeUniquePeople(current: ApiPerson[], incoming: ApiPerson[]) {
+  return Array.from(new Map([...current, ...incoming].map((item) => [item.id, item])).values());
+}
+
 export function ProjectTeamPickerDialog({
   open,
   onOpenChange,
@@ -47,89 +59,126 @@ export function ProjectTeamPickerDialog({
   const pathname = usePathname();
   const tenantSlug = getTenantSlugFromPath(pathname);
 
-  const [rows, setRows] = React.useState<ApiPerson[]>([]);
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [pageCount, setPageCount] = React.useState(0);
-  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 });
-  const [searchText, setSearchText] = React.useState("");
+  const [selected, setSelected] = React.useState<ApiPerson[]>([]);
+  const [domain, setDomain] = React.useState<Domain>(null);
   const [role, setRole] = React.useState<ActionPeopleParticipationRole>("RESPONSAVEL_TECNICO");
-  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
+
+  const fetchPage = React.useCallback(
+    async ({
+      searchText,
+      pageIndex,
+      pageSize,
+    }: {
+      searchText: string;
+      pageIndex: number;
+      pageSize: number;
+    }) => {
+      if (!token) return { data: [], pageCount: 0, totalCount: 0 };
+      const response = await listPeople(token, {
+        q: searchText.trim() || undefined,
+        filters: serializePeopleDomain(domain),
+        page: pageIndex + 1,
+        limit: pageSize,
+      });
+      return {
+        data: response.data,
+        pageCount: response.pagination.pages,
+        totalCount: response.pagination.total,
+      };
+    },
+    [token, domain],
+  );
+
+  const {
+    rows,
+    loading,
+    error,
+    pageCount,
+    totalCount,
+    pageIndex,
+    pageSize,
+    searchText,
+    setSearchText,
+    onPageIndexChange,
+    onPageSizeChange,
+  } = useEntityPickerSearch<ApiPerson>({
+    open,
+    fetchPage,
+    errorMessage: "Falha ao carregar pessoas.",
+    resetPageDeps: [domain],
+  });
 
   React.useEffect(() => {
     if (!open) {
-      setSelectedIds([]);
-      setSearchText("");
-      setError(null);
+      setSelected([]);
+      setDomain(null);
     }
   }, [open]);
 
-  const load = React.useCallback(async () => {
-    if (!token || !open) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await listPeople(token, {
-        q: searchText.trim() || undefined,
-        page: pagination.pageIndex + 1,
-        limit: pagination.pageSize,
-      });
-      setRows(response.data);
-      setPageCount(response.pagination.pages);
-    } catch (err) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message?: string }).message)
-          : "Falha ao carregar pessoas.";
-      setError(message);
-      setRows([]);
-      setPageCount(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, open, pagination.pageIndex, pagination.pageSize, searchText]);
+  const removeDomainCondition = React.useCallback((index: number) => {
+    setDomain((previous) => removeConditionAtIndex(previous, "and", index));
+  }, []);
 
-  React.useEffect(() => {
-    if (!open) return;
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }, [open, searchText]);
+  const queryFacets = React.useMemo(
+    () =>
+      buildQueryFacets({
+        domain,
+        groupBy: [],
+        searchView: peopleSearchView,
+        onClearDomain: () => setDomain(null),
+        onRemoveDomainCondition: removeDomainCondition,
+      }),
+    [domain, removeDomainCondition],
+  );
 
-  React.useEffect(() => {
-    if (!open) return;
-    void load();
-  }, [load, open]);
-
-  const toggleSelected = React.useCallback((personId: string) => {
-    setSelectedIds((previous) =>
-      previous.includes(personId)
-        ? previous.filter((id) => id !== personId)
-        : [...previous, personId],
+  const toggleSelected = React.useCallback((person: ApiPerson) => {
+    setSelected((previous) =>
+      previous.some((item) => item.id === person.id)
+        ? previous.filter((item) => item.id !== person.id)
+        : mergeUniquePeople(previous, [person]),
     );
   }, []);
 
   const handleConfirm = React.useCallback(async () => {
-    if (selectedIds.length === 0) return;
+    if (selected.length === 0) return;
     setSaving(true);
     try {
-      await onConfirm(selectedIds, role);
-      setSelectedIds([]);
+      await onConfirm(selected.map((person) => person.id), role);
+      setSelected([]);
       onOpenChange(false);
     } finally {
       setSaving(false);
     }
-  }, [onConfirm, onOpenChange, role, selectedIds]);
+  }, [onConfirm, onOpenChange, role, selected]);
 
   const columns = React.useMemo<ColumnDef<ApiPerson>[]>(
     () => [
       {
         id: "select",
-        header: "",
+        header: () => {
+          const pageSelected =
+            rows.length > 0 && rows.every((person) => selected.some((item) => item.id === person.id));
+          return (
+            <Checkbox
+              checked={pageSelected}
+              onCheckedChange={(next) => {
+                setSelected((previous) =>
+                  next
+                    ? mergeUniquePeople(previous, rows)
+                    : previous.filter((person) => !rows.some((row) => row.id === person.id)),
+                );
+              }}
+              aria-label="Selecionar pessoas da pagina"
+            />
+          );
+        },
         enableSorting: false,
+        enableHiding: false,
         cell: ({ row }) => (
           <Checkbox
-            checked={selectedIds.includes(row.original.id)}
-            onCheckedChange={() => toggleSelected(row.original.id)}
+            checked={selected.some((item) => item.id === row.original.id)}
+            onCheckedChange={() => toggleSelected(row.original)}
             aria-label={`Selecionar ${row.original.fullName}`}
           />
         ),
@@ -145,8 +194,29 @@ export function ProjectTeamPickerDialog({
           />
         ),
       },
+      {
+        id: "age",
+        header: "Idade",
+        accessorFn: (row) => getAgeFromBirthDate(row.birthDate) ?? null,
+        meta: { dataType: "number" },
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {getAgeFromBirthDate(row.original.birthDate) ?? "-"}
+          </span>
+        ),
+      },
+      {
+        id: "groups",
+        header: "Grupo",
+        accessorFn: (row) => row.peopleGroups?.join(", ") ?? "",
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {row.original.peopleGroups?.length ? row.original.peopleGroups.join(", ") : "-"}
+          </span>
+        ),
+      },
     ],
-    [selectedIds, tenantSlug, toggleSelected],
+    [rows, selected, tenantSlug, toggleSelected],
   );
 
   return (
@@ -154,22 +224,39 @@ export function ProjectTeamPickerDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Adicionar pessoa à equipe do projeto"
-      contentClassName="max-w-[900px] overflow-hidden"
+      contentClassName="max-w-[960px] overflow-hidden"
       footer={
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-muted-foreground">
-            Selecionados: <strong>{selectedIds.length}</strong>
+            Selecionados: <strong>{selected.length}</strong>
           </span>
           <div className="flex items-center gap-2">
+            <div className="min-w-[200px]">
+              <Select
+                value={role}
+                onValueChange={(value) => setRole(value as ActionPeopleParticipationRole)}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="Papel" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
             <Button
               type="button"
-              disabled={saving || selectedIds.length === 0}
+              disabled={saving || selected.length === 0}
               onClick={() => void handleConfirm()}
             >
-              {saving ? "Adicionando..." : `Adicionar (${selectedIds.length})`}
+              {saving ? "Adicionando..." : `Adicionar (${selected.length})`}
             </Button>
           </div>
         </div>
@@ -182,36 +269,47 @@ export function ProjectTeamPickerDialog({
       ) : null}
 
       <div className="flex max-h-[72vh] flex-col gap-4 overflow-hidden">
-        <div className="flex items-end gap-4">
-          <div className="flex-1">
-            <SearchBar
-              value={searchText}
-              onChange={(next) => {
-                setSearchText(next);
-                setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-              }}
-              placeholder="Pesquisar pessoa"
+        <SearchBar
+          value={searchText}
+          onChange={setSearchText}
+          placeholder="Pesquisar pessoa"
+          facets={queryFacets}
+          leftSlot={
+            <PaginationCompact
+              pageIndex={pageIndex}
+              pageCount={pageCount}
+              pageSize={pageSize}
+              onPageIndexChange={onPageIndexChange}
+              onPageSizeChange={onPageSizeChange}
+              disabled={loading}
             />
-          </div>
-          <div className="min-w-[220px]">
-            <div className="mb-2 text-xs font-medium text-muted-foreground">Papel</div>
-            <Select
-              value={role}
-              onValueChange={(value) => setRole(value as ActionPeopleParticipationRole)}
-            >
-              <SelectTrigger className="h-9">
-                <SelectValue placeholder="Papel" />
-              </SelectTrigger>
-              <SelectContent>
-                {ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+          }
+          rightSlot={
+            <div className="flex items-center gap-1">
+              <div className="whitespace-nowrap px-1 text-[11px] text-muted-foreground">
+                Total:{" "}
+                <span className="font-mono tabular-nums text-foreground">
+                  {totalCount.toLocaleString("pt-BR")}
+                </span>
+              </div>
+              <SearchPanelMenu
+                actionId="project-team-picker.people"
+                searchView={peopleSearchView}
+                domain={domain}
+                onDomainChange={setDomain}
+                groupBy={[]}
+                onGroupByChange={() => {}}
+                groupByOptions={[]}
+                snapshot={{ searchText, domain }}
+                onApplyFavorite={(snapshot) => {
+                  setSearchText(String(snapshot.searchText ?? ""));
+                  setDomain((snapshot.domain as Domain) ?? null);
+                }}
+                variant="compact"
+              />
+            </div>
+          }
+        />
 
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="min-w-0 overflow-x-auto">
@@ -220,20 +318,9 @@ export function ProjectTeamPickerDialog({
               columns={columns}
               minWidthClassName="min-w-[640px]"
               showColumnVisibilityButton={false}
-              onRowClick={(row) => toggleSelected(row.id)}
+              onRowClick={(row) => toggleSelected(row)}
             />
           </div>
-        </div>
-
-        <div className="border-t border-border/50 pt-3">
-          <PaginationBar
-            pageIndex={pagination.pageIndex}
-            pageCount={pageCount}
-            pageSize={pagination.pageSize}
-            onPageIndexChange={(next) => setPagination((previous) => ({ ...previous, pageIndex: next }))}
-            onPageSizeChange={(next) => setPagination({ pageIndex: 0, pageSize: next })}
-            disabled={loading}
-          />
         </div>
       </div>
 

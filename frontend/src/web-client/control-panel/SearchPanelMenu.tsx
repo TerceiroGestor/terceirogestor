@@ -25,72 +25,11 @@ import {
   saveFavorites,
   type FavoriteDefinition,
 } from "@/web-client/control-panel/favorites-storage";
-import { collectAndConditions, upsertAndCondition } from "@/web-client/domain/conditions";
-import { DETAIL_LINE_INPUT_CLASS_NAME } from "@/web-client/detail/DetailFormSection";
+import { upsertAndCondition } from "@/web-client/domain/conditions";
 import { cn } from "@/lib/utils";
 import type { Domain, DomainCombinator } from "@/web-client/domain/types";
 import type { SearchFieldDefinition, SearchViewDefinition } from "@/web-client/search/types";
 import { ModuleEmptyState } from "@/web-client/ui/ModulePrimitives";
-
-function getBetweenValue(domain: Domain, field: string): { from: string; to: string } {
-  const conditions = collectAndConditions(domain) ?? [];
-  const match = conditions.find((entry) => entry.field === field && entry.operator === "between");
-  if (match && Array.isArray(match.value)) {
-    return {
-      from: match.value[0] == null ? "" : String(match.value[0]),
-      to: match.value[1] == null ? "" : String(match.value[1]),
-    };
-  }
-  return { from: "", to: "" };
-}
-
-function QuickDateRangeFilter({
-  field,
-  domain,
-  onDomainChange,
-}: {
-  field: SearchFieldDefinition;
-  domain: Domain;
-  onDomainChange: (next: Domain) => void;
-}) {
-  const current = getBetweenValue(domain, field.name);
-
-  const apply = (from: string, to: string) => {
-    const nextCondition =
-      from || to
-        ? { type: "condition" as const, field: field.name, operator: "between" as const, value: [from || null, to || null] }
-        : null;
-    onDomainChange(upsertAndCondition(domain, field.name, nextCondition));
-  };
-
-  return (
-    <div className="space-y-2 px-2 py-1">
-      <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-        {field.label}
-      </div>
-      <div className="space-y-1.5">
-        <div className="space-y-0.5">
-          <div className="text-[10px] text-muted-foreground">De</div>
-          <Input
-            type="date"
-            value={current.from}
-            onChange={(event) => apply(event.target.value, current.to)}
-            className={cn(DETAIL_LINE_INPUT_CLASS_NAME, "h-8 text-xs")}
-          />
-        </div>
-        <div className="space-y-0.5">
-          <div className="text-[10px] text-muted-foreground">Até</div>
-          <Input
-            type="date"
-            value={current.to}
-            onChange={(event) => apply(current.from, event.target.value)}
-            className={cn(DETAIL_LINE_INPUT_CLASS_NAME, "h-8 text-xs")}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 type SearchPanelGroupByOption = {
   field: string;
@@ -104,19 +43,30 @@ const PANEL_SECTION_TONE_CLASS = {
   favorites: "text-purple-600 dark:text-purple-400",
 } as const;
 
+/**
+ * Altura fixa do corpo de cada seção (Filtros/Agrupar/Análise/
+ * Favoritos) - sem isso o menu crescia com a quantidade de campos até
+ * sair da tela, e o Favoritos (antes só embaixo de tudo, sem altura
+ * própria) ficava inacessível sem rolar a página inteira (revisão
+ * pedida em 2026-12-09). O título da seção fica fixo, só o corpo rola.
+ */
+const PANEL_BODY_SCROLL_CLASS_NAME = "max-h-[14rem] overflow-y-auto pr-1";
+
 function PanelSection({
   title,
   icon,
   tone = "neutral",
+  scrollable = true,
   children,
 }: {
   title: string;
   icon?: React.ReactNode;
   tone?: keyof typeof PANEL_SECTION_TONE_CLASS;
+  scrollable?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       <div
         className={cn(
           "flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em]",
@@ -126,7 +76,11 @@ function PanelSection({
         {icon}
         {title}
       </div>
-      {children}
+      {scrollable ? (
+        <div className={PANEL_BODY_SCROLL_CLASS_NAME}>{children}</div>
+      ) : (
+        children
+      )}
     </div>
   );
 }
@@ -334,7 +288,6 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
   const resolvedGroupByOptions = groupByOptions ?? searchView.groupBy ?? [];
   const hasAdvancedFilters = searchView.fields.length > 0;
   const features = searchView.features ?? {};
-  const allowPresets = features.presets ?? true;
   const allowAdvancedFilters = features.advancedFilters ?? true;
   const allowGroupBy = (features.groupBy ?? true) && resolvedGroupByOptions.length > 0;
   const allowFavorites = features.favorites ?? true;
@@ -343,9 +296,8 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [favorites, setFavorites] = React.useState<Array<FavoriteDefinition<TState>>>([]);
   const [saveOpen, setSaveOpen] = React.useState(false);
-  const [customFilterOpen, setCustomFilterOpen] = React.useState(false);
   const [customFilterField, setCustomFilterField] = React.useState<SearchFieldDefinition | null>(null);
-  const [customFilterAdvanced, setCustomFilterAdvanced] = React.useState(false);
+  const [advancedFilterOpen, setAdvancedFilterOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [pendingDomain, setPendingDomain] = React.useState<Domain>(domain);
   const allowedCombinators = React.useMemo<DomainCombinator[]>(() => {
@@ -358,11 +310,36 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
   }, [storageKey]);
 
   React.useEffect(() => {
-    if (!customFilterOpen) return;
+    if (!advancedFilterOpen) return;
     setPendingDomain(domain);
+  }, [advancedFilterOpen, domain]);
+
+  /**
+   * Clicar num campo no menu (Filtros) fecha o dropdown e abre o dialog
+   * só de valor daquele campo; ao aplicar/cancelar, volta pro dropdown
+   * aberto (ver docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md,
+   * revisão do `SearchPanelMenu` pedida em 2026-12-09) - mesma ideia pro
+   * "Filtro avançado".
+   */
+  const openFieldValueEditor = React.useCallback((field: SearchFieldDefinition) => {
+    setMenuOpen(false);
+    setCustomFilterField(field);
+  }, []);
+
+  const closeFieldValueEditor = React.useCallback(() => {
     setCustomFilterField(null);
-    setCustomFilterAdvanced(false);
-  }, [customFilterOpen, domain]);
+    setMenuOpen(true);
+  }, []);
+
+  const openAdvancedFilter = React.useCallback(() => {
+    setMenuOpen(false);
+    setAdvancedFilterOpen(true);
+  }, []);
+
+  const closeAdvancedFilter = React.useCallback(() => {
+    setAdvancedFilterOpen(false);
+    setMenuOpen(true);
+  }, []);
 
   const persist = React.useCallback(
     (next: Array<FavoriteDefinition<TState>>) => {
@@ -391,67 +368,44 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
     }
   }, [onClearAll, onClearFilters, onDomainChange, onGroupByChange, onResetAnalysis]);
 
-  const quickDateFields = React.useMemo(
-    () => (allowAdvancedFilters ? searchView.fields.filter((field) => field.type === "date") : []),
-    [allowAdvancedFilters, searchView.fields],
+  const emptyFilterConfigState = (
+    <ModuleEmptyState
+      title={null}
+      description="Nenhum filtro configurado."
+      compact
+      className="px-0 py-3"
+    />
   );
+
+  const hasFilterFields = hasAdvancedFilters && allowAdvancedFilters;
 
   const filtersPanel = (
     <PanelSection title="Filtros" icon={<SlidersHorizontal className="size-4" />} tone="filters">
-      {quickDateFields.length ? (
-        <div className="space-y-2 border-b border-border/50 pb-2">
-          {quickDateFields.map((field) => (
-            <QuickDateRangeFilter
-              key={field.name}
-              field={field}
-              domain={domain}
-              onDomainChange={onDomainChange}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      {allowPresets && searchView.presets?.length ? (
-        <div className="space-y-1">
-          {searchView.presets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className="flex w-full items-center justify-between rounded-sm px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/30 hover:text-foreground"
-              onClick={(event) => {
-                event.preventDefault();
-                onDomainChange(preset.domain);
-              }}
-            >
-              <span className="truncate">{preset.label}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      <button
-        type="button"
-        className="flex w-full items-center justify-between rounded-sm px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/30 hover:text-foreground disabled:opacity-50"
-        disabled={!hasAdvancedFilters || !allowAdvancedFilters}
-        onClick={(event) => {
-          event.preventDefault();
-          setMenuOpen(false);
-          setCustomFilterOpen(true);
-        }}
-      >
-        <span className="truncate">Filtro personalizado...</span>
-      </button>
-
-      {!hasAdvancedFilters || !allowAdvancedFilters ? (
-        <ModuleEmptyState
-          title={null}
-          description="Nenhum filtro configurado."
-          compact
-          className="px-0 py-3"
+      {hasFilterFields ? (
+        <FilterFieldList
+          fields={searchView.fields}
+          domain={domain}
+          valueSuggestions={valueSuggestions}
+          onSelectField={openFieldValueEditor}
         />
-      ) : null}
+      ) : (
+        emptyFilterConfigState
+      )}
     </PanelSection>
   );
+
+  const filtersAdvancedLink = hasFilterFields ? (
+    <button
+      type="button"
+      className="text-left text-[11px] text-muted-foreground hover:text-foreground"
+      onClick={(event) => {
+        event.preventDefault();
+        openAdvancedFilter();
+      }}
+    >
+      Filtro avançado (combinar vários campos com E/OU)
+    </button>
+  ) : null;
 
   const groupByPanel = allowGroupBy ? (
     <PanelSection title="Agrupar por" icon={<Layers className="size-4" />} tone="group">
@@ -470,7 +424,7 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
   ) : null;
 
   const favoritesPanel = allowFavorites ? (
-    <PanelSection title="Favoritos" icon={<Star className="size-4" />} tone="favorites">
+    <PanelSection title="Favoritos" icon={<Star className="size-4" />} tone="favorites" scrollable={false}>
       <button
         type="button"
         className="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/30 hover:text-foreground"
@@ -485,7 +439,7 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
         Salvar pesquisa atual...
       </button>
 
-      <div className="max-h-[40vh] space-y-1 overflow-auto pr-1">
+      <div className={cn(PANEL_BODY_SCROLL_CLASS_NAME, "space-y-1")}>
         {favorites.length ? (
           favorites.map((favorite) => (
             <div
@@ -557,62 +511,61 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
               : "w-[min(96vw,72rem)] rounded-lg border border-border/60 bg-background/95 p-2 shadow-xl"
           }
         >
-          {variant === "compact" ? (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-              <div className="space-y-3 rounded-lg border border-border/60 bg-background px-3 py-3">
-                {filtersPanel}
-                {analysisPanel ? <Divider /> : null}
-                {analysisPanel}
-                {hasActiveFilters || hasActiveAnalysis ? <Divider /> : null}
-                <FilterMenuFooterActions
-                  hasActiveFilters={hasActiveFilters}
-                  onClearFilters={onClearFilters}
-                  hasActiveAnalysis={hasActiveAnalysis}
-                  onResetAnalysis={onResetAnalysis}
-                  allowClearAll={allowClearAll}
-                  onClearAll={handleClearAll}
-                />
-              </div>
-
-              <div className="space-y-3 rounded-lg border border-border/60 bg-background px-3 py-3">
-                {groupByPanel}
-                {groupByPanel && favoritesPanel ? <Divider /> : null}
-                {favoritesPanel}
-              </div>
+          {/*
+            Padronizacao visual (2026-12-09): sempre 3 colunas lado a
+            lado - Filtros, Agrupar, Analise - com Favoritos como footer
+            embaixo de todas, em vez da divisao antiga (coluna 1 juntava
+            Filtros+Analise, coluna 3 era so Favoritos) que mudava de
+            forma entre as variantes "wide"/"compact".
+          */}
+          <div className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
+            <div className="space-y-2 rounded-lg border border-border/60 bg-background p-3">
+              {filtersPanel}
+              {filtersAdvancedLink}
+              {hasActiveFilters || hasActiveAnalysis ? <Divider /> : null}
+              <FilterMenuFooterActions
+                hasActiveFilters={hasActiveFilters}
+                onClearFilters={onClearFilters}
+                hasActiveAnalysis={hasActiveAnalysis}
+                onResetAnalysis={onResetAnalysis}
+                allowClearAll={allowClearAll}
+                onClearAll={handleClearAll}
+              />
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,0.95fr)]">
-              <div className="space-y-3 rounded-lg border border-border/60 bg-background p-3">
-                {filtersPanel}
-                {analysisPanel ? <Divider /> : null}
-                {analysisPanel}
-                {hasActiveFilters || hasActiveAnalysis ? <Divider /> : null}
-                <FilterMenuFooterActions
-                  hasActiveFilters={hasActiveFilters}
-                  onClearFilters={onClearFilters}
-                  hasActiveAnalysis={hasActiveAnalysis}
-                  onResetAnalysis={onResetAnalysis}
-                  allowClearAll={allowClearAll}
-                  onClearAll={handleClearAll}
+
+            <div className="rounded-lg border border-border/60 bg-background p-3">
+              {groupByPanel ?? (
+                <ModuleEmptyState
+                  title={null}
+                  description="Agrupamento desativado."
+                  compact
+                  className="px-0 py-3"
                 />
-              </div>
-
-              <div className="rounded-lg border border-border/60 bg-background p-3">
-                {groupByPanel}
-              </div>
-
-              <div className="rounded-lg border border-border/60 bg-background p-3">
-                {favoritesPanel ?? (
-                  <ModuleEmptyState
-                    title={null}
-                    description="Favoritos desativados."
-                    compact
-                    className="px-0 py-3"
-                  />
-                )}
-              </div>
+              )}
             </div>
-          )}
+
+            <div className="rounded-lg border border-border/60 bg-background p-3">
+              {analysisPanel ?? (
+                <ModuleEmptyState
+                  title={null}
+                  description="Sem analise nesta tela."
+                  compact
+                  className="px-0 py-3"
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="mt-2 rounded-lg border border-border/60 bg-background p-3">
+            {favoritesPanel ?? (
+              <ModuleEmptyState
+                title={null}
+                description="Favoritos desativados."
+                compact
+                className="px-0 py-3"
+              />
+            )}
+          </div>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -656,76 +609,68 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={customFilterOpen} onOpenChange={setCustomFilterOpen}>
-        <DialogContent className={customFilterAdvanced ? "w-[min(96vw,68rem)]" : "sm:max-w-md"}>
+      <Dialog
+        open={Boolean(customFilterField)}
+        onOpenChange={(next) => {
+          if (!next) closeFieldValueEditor();
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Filtro personalizado</DialogTitle>
+            <DialogTitle>{customFilterField?.label ?? "Filtro"}</DialogTitle>
           </DialogHeader>
 
-          {!hasAdvancedFilters || !allowAdvancedFilters ? (
-            <div className="text-sm text-muted-foreground">Nenhum filtro configurado.</div>
-          ) : customFilterAdvanced ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setCustomFilterAdvanced(false)}
-                className="text-left text-[11px] text-muted-foreground hover:text-foreground"
-              >
-                ← Voltar pro filtro simples
-              </button>
-              <AdvancedFilterBuilder
-                key={customFilterOpen ? "open" : "closed"}
-                searchView={searchView}
-                value={pendingDomain}
-                onChange={setPendingDomain}
-                density="line"
-                syncFromValue={false}
-                allowedCombinators={allowedCombinators}
-                valueSuggestions={valueSuggestions}
-                className="max-h-[65vh] overflow-auto pr-1"
-              />
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setCustomFilterOpen(false)}>
-                  Cancelar
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    onDomainChange(pendingDomain);
-                    setCustomFilterOpen(false);
-                  }}
-                >
-                  Aplicar
-                </Button>
-              </DialogFooter>
-            </>
-          ) : customFilterField ? (
+          {customFilterField ? (
             <FilterFieldValueEditor
               field={customFilterField}
               domain={domain}
               valueSuggestions={valueSuggestions}
-              onBack={() => setCustomFilterField(null)}
+              onBack={closeFieldValueEditor}
               onApply={(condition) => {
                 onDomainChange(upsertAndCondition(domain, customFilterField.name, condition));
-                setCustomFilterField(null);
+                closeFieldValueEditor();
               }}
             />
-          ) : (
-            <>
-              <FilterFieldList
-                fields={searchView.fields}
-                domain={domain}
-                onSelectField={setCustomFilterField}
-              />
-              <button
-                type="button"
-                onClick={() => setCustomFilterAdvanced(true)}
-                className="text-left text-[11px] text-muted-foreground hover:text-foreground"
-              >
-                Filtro avançado (combinar vários campos com E/OU)
-              </button>
-            </>
-          )}
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={advancedFilterOpen}
+        onOpenChange={(next) => {
+          if (!next) closeAdvancedFilter();
+        }}
+      >
+        <DialogContent className="w-[min(96vw,68rem)]">
+          <DialogHeader>
+            <DialogTitle>Filtro avançado</DialogTitle>
+          </DialogHeader>
+
+          <AdvancedFilterBuilder
+            key={advancedFilterOpen ? "open" : "closed"}
+            searchView={searchView}
+            value={pendingDomain}
+            onChange={setPendingDomain}
+            density="line"
+            syncFromValue={false}
+            allowedCombinators={allowedCombinators}
+            valueSuggestions={valueSuggestions}
+            className="max-h-[65vh] overflow-auto pr-1"
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={closeAdvancedFilter}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                onDomainChange(pendingDomain);
+                closeAdvancedFilter();
+              }}
+            >
+              Aplicar
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

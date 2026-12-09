@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/features/auth/auth-context";
 import { createCase, listCases, type ApiCase } from "@/modules/cases/api";
+import { SearchBar } from "@/web-client/control-panel/SearchBar";
 
 type CasePickerDialogProps = {
   open: boolean;
@@ -98,12 +99,21 @@ export function CasePickerDialog({ open, onOpenChange, onPick }: CasePickerDialo
         {!showCreateForm ? (
           <>
             <div className="flex items-center gap-2">
-              <Input
-                value={searchText}
-                onChange={(event) => setSearchText(event.target.value)}
-                placeholder="Pesquisar caso"
-                className="h-9"
-              />
+              <div className="min-w-0 flex-1">
+                <SearchBar
+                  value={searchText}
+                  onChange={setSearchText}
+                  placeholder="Pesquisar caso"
+                  rightSlot={
+                    <div className="whitespace-nowrap px-1 text-[11px] text-muted-foreground">
+                      Total:{" "}
+                      <span className="font-mono tabular-nums text-foreground">
+                        {filteredRows.length.toLocaleString("pt-BR")}
+                      </span>
+                    </div>
+                  }
+                />
+              </div>
               <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => setShowCreateForm(true)}>
                 <Plus className="h-4 w-4" />
                 Novo caso

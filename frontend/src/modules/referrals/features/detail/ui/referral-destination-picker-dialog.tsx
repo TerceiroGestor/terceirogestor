@@ -13,6 +13,7 @@ import {
   listReferralDestinations,
   type ApiReferralDestination,
 } from "@/modules/referrals/api";
+import { SearchBar } from "@/web-client/control-panel/SearchBar";
 
 type ReferralDestinationPickerDialogProps = {
   open: boolean;
@@ -133,12 +134,21 @@ export function ReferralDestinationPickerDialog({
         {!showCreateForm ? (
           <>
             <div className="flex items-center gap-2">
-              <Input
-                value={searchText}
-                onChange={(event) => setSearchText(event.target.value)}
-                placeholder="Pesquisar rede de destino"
-                className="h-9"
-              />
+              <div className="min-w-0 flex-1">
+                <SearchBar
+                  value={searchText}
+                  onChange={setSearchText}
+                  placeholder="Pesquisar rede de destino"
+                  rightSlot={
+                    <div className="whitespace-nowrap px-1 text-[11px] text-muted-foreground">
+                      Total:{" "}
+                      <span className="font-mono tabular-nums text-foreground">
+                        {filteredRows.length.toLocaleString("pt-BR")}
+                      </span>
+                    </div>
+                  }
+                />
+              </div>
               <Button
                 type="button"
                 variant="outline"

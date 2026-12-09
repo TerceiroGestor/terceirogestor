@@ -6,83 +6,24 @@ import { usePathname } from "next/navigation";
 import { SectionDialog } from "@/components/section-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
-import { TableView } from "@/web-client/views/TableView";
 import { getTenantSlugFromPath } from "@/lib/tenant-path";
 import { listPeople, type ApiPerson } from "@/modules/people/api";
 import {
   formatPersonTypeStatusSubtitle,
   PersonIdentityCell,
 } from "@/modules/people/shared/ui/person-identity-cell";
+import { getAgeFromBirthDate } from "@/modules/people/shared/domain/utils";
 import { buildQueryFacets } from "@/web-client/control-panel/queryFacets";
 import { SearchBar } from "@/web-client/control-panel/SearchBar";
 import { SearchPanelMenu } from "@/web-client/control-panel/SearchPanelMenu";
-import { collectAndConditions, removeConditionAtIndex } from "@/web-client/domain/conditions";
-import type { Domain, DomainValue } from "@/web-client/domain/types";
+import { serializePeopleDomain } from "@/web-client/data-provider/rest/people";
+import { removeConditionAtIndex } from "@/web-client/domain/conditions";
+import type { Domain } from "@/web-client/domain/types";
+import { useEntityPickerSearch } from "@/web-client/hooks/useEntityPickerSearch";
 import { peopleSearchView } from "@/web-client/registry/searchViews/people";
-import { getAgeFromBirthDate } from "@/modules/people/shared/domain/utils";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
+import { TableView } from "@/web-client/views/TableView";
 import { useAuth } from "@/features/auth/auth-context";
-import type { AdvancedFilter } from "@/web-client/filtering/advanced-filters";
-
-function toFilterValue(value: DomainValue | undefined) {
-  if (value === undefined || value === null) return "";
-  if (Array.isArray(value)) return value.map((item) => String(item ?? "")).join(",");
-  return String(value);
-}
-
-function mapDomainOperatorToAdvancedFilter(
-  operator: string,
-): AdvancedFilter["operator"] | null {
-  switch (operator) {
-    case "=":
-      return "equals";
-    case "contains":
-    case "ilike":
-      return "contains";
-    case "in":
-      return "in";
-    case "not_in":
-      return "notIn";
-    case "is_null":
-      return "isEmpty";
-    case "not_null":
-      return "isNotEmpty";
-    case "between":
-      return "between";
-    case ">":
-      return "gt";
-    case ">=":
-      return "gte";
-    case "<":
-      return "lt";
-    case "<=":
-      return "lte";
-    case "starts_with":
-      return "starts";
-    case "ends_with":
-      return "ends";
-    default:
-      return null;
-  }
-}
-
-function serializePeopleDomain(domain: Domain | null | undefined) {
-  const conditions = collectAndConditions(domain ?? null) ?? [];
-
-  const filters = conditions
-    .map<AdvancedFilter | null>((condition) => {
-      const operator = mapDomainOperatorToAdvancedFilter(condition.operator);
-      if (!operator) return null;
-      const value =
-        operator === "between" && Array.isArray(condition.value)
-          ? condition.value.map((item) => String(item ?? "")).join("..")
-          : toFilterValue(condition.value);
-      return { columnId: condition.field, operator, value };
-    })
-    .filter(Boolean) as AdvancedFilter[];
-
-  return filters.length ? JSON.stringify(filters) : undefined;
-}
 
 type PeopleGroupPeoplePickerDialogProps = {
   open: boolean;
@@ -93,6 +34,10 @@ type PeopleGroupPeoplePickerDialogProps = {
   onPick: (person: ApiPerson) => void | Promise<void>;
   onBulkPick?: (people: ApiPerson[]) => void | Promise<void>;
 };
+
+function mergeUniquePeople(current: ApiPerson[], incoming: ApiPerson[]) {
+  return Array.from(new Map([...current, ...incoming].map((item) => [item.id, item])).values());
+}
 
 export function PeopleGroupPeoplePickerDialog({
   open,
@@ -107,19 +52,87 @@ export function PeopleGroupPeoplePickerDialog({
   const pathname = usePathname();
   const tenantSlug = getTenantSlugFromPath(pathname);
 
-  const [rows, setRows] = React.useState<ApiPerson[]>([]);
   const [selectedPeople, setSelectedPeople] = React.useState<ApiPerson[]>([]);
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [pageCount, setPageCount] = React.useState(0);
-  const [pagination, setPagination] = React.useState({
-    pageIndex: 0,
-    pageSize: 10,
-  });
-  const [searchText, setSearchText] = React.useState("");
   const [domain, setDomain] = React.useState<Domain>(null);
   const [groupBy, setGroupBy] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
+
+  const fetchPage = React.useCallback(
+    async ({
+      searchText,
+      pageIndex,
+      pageSize,
+    }: {
+      searchText: string;
+      pageIndex: number;
+      pageSize: number;
+    }) => {
+      if (!token) return { data: [], pageCount: 0, totalCount: 0 };
+      const response = await listPeople(token, {
+        q: searchText.trim() || undefined,
+        filters: serializePeopleDomain(domain),
+        page: pageIndex + 1,
+        limit: pageSize,
+      });
+      return {
+        data: response.data,
+        pageCount: response.pagination.pages,
+        totalCount: response.pagination.total,
+      };
+    },
+    [token, domain],
+  );
+
+  const {
+    rows,
+    loading,
+    error,
+    pageCount,
+    totalCount,
+    pageIndex,
+    pageSize,
+    searchText,
+    setSearchText,
+    onPageIndexChange,
+    onPageSizeChange,
+  } = useEntityPickerSearch<ApiPerson>({
+    open,
+    fetchPage,
+    errorMessage: "Falha ao carregar pessoas.",
+    resetPageDeps: [domain],
+  });
+
+  React.useEffect(() => {
+    if (!open) {
+      setSelectedPeople([]);
+      setDomain(null);
+    }
+  }, [open]);
+
+  const removeDomainCondition = React.useCallback((index: number) => {
+    setDomain((previous) => removeConditionAtIndex(previous, "and", index));
+  }, []);
+
+  const queryFacets = React.useMemo(
+    () =>
+      buildQueryFacets({
+        domain,
+        groupBy,
+        searchView: peopleSearchView,
+        onClearGroupBy: () => setGroupBy([]),
+        onClearDomain: () => setDomain(null),
+        onRemoveDomainCondition: removeDomainCondition,
+      }),
+    [domain, groupBy, removeDomainCondition],
+  );
+
+  const toggleSelected = React.useCallback((person: ApiPerson) => {
+    setSelectedPeople((previous) =>
+      previous.some((item) => item.id === person.id)
+        ? previous.filter((item) => item.id !== person.id)
+        : mergeUniquePeople(previous, [person]),
+    );
+  }, []);
 
   const columns = React.useMemo<ColumnDef<ApiPerson>[]>(
     () => [
@@ -135,7 +148,7 @@ export function PeopleGroupPeoplePickerDialog({
               onCheckedChange={(next) => {
                 setSelectedPeople((previous) =>
                   next
-                    ? Array.from(new Map([...previous, ...rows].map((item) => [item.id, item])).values())
+                    ? mergeUniquePeople(previous, rows)
                     : previous.filter((person) => !rows.some((row) => row.id === person.id)),
                 );
               }}
@@ -143,18 +156,12 @@ export function PeopleGroupPeoplePickerDialog({
             />
           );
         },
+        enableSorting: false,
+        enableHiding: false,
         cell: ({ row }) => (
           <Checkbox
             checked={selectedPeople.some((person) => person.id === row.original.id)}
-            onCheckedChange={(next) => {
-              setSelectedPeople((previous) =>
-                next
-                  ? Array.from(
-                      new Map([...previous, row.original].map((item) => [item.id, item])).values(),
-                    )
-                  : previous.filter((person) => person.id !== row.original.id),
-              );
-            }}
+            onCheckedChange={() => toggleSelected(row.original)}
             aria-label={`Selecionar ${row.original.fullName}`}
           />
         ),
@@ -182,85 +189,17 @@ export function PeopleGroupPeoplePickerDialog({
         ),
       },
       {
-        id: "actions",
-        header: "",
-        enableSorting: false,
+        id: "groups",
+        header: "Grupo",
+        accessorFn: (row) => row.peopleGroups?.join(", ") ?? "",
         cell: ({ row }) => (
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 rounded-none border-b border-border/60 px-1"
-              onClick={(event) => {
-                event.stopPropagation();
-                onPick(row.original);
-              }}
-            >
-              {actionLabel}
-            </Button>
-          </div>
+          <span className="text-xs text-muted-foreground">
+            {row.original.peopleGroups?.length ? row.original.peopleGroups.join(", ") : "-"}
+          </span>
         ),
       },
     ],
-    [actionLabel, onPick, rows, selectedPeople, tenantSlug],
-  );
-
-  const load = React.useCallback(async () => {
-    if (!token || !open) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await listPeople(token, {
-        q: searchText.trim() || undefined,
-        filters: serializePeopleDomain(domain),
-        page: pagination.pageIndex + 1,
-        limit: pagination.pageSize,
-      });
-      setRows(response.data);
-      setPageCount(response.pagination.pages);
-    } catch (err) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message?: string }).message)
-          : "Falha ao carregar people.";
-      setError(message);
-      setRows([]);
-      setPageCount(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, open, pagination.pageIndex, pagination.pageSize, searchText, domain]);
-
-  React.useEffect(() => {
-    if (!open) return;
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }, [open, searchText, domain]);
-
-  React.useEffect(() => {
-    if (!open) return;
-    void load();
-  }, [load, open]);
-
-  const removeDomainCondition = React.useCallback((index: number) => {
-    setDomain((previous) => removeConditionAtIndex(previous, "and", index));
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }, []);
-
-  const queryFacets = React.useMemo(
-    () =>
-      buildQueryFacets({
-        domain,
-        groupBy,
-        searchView: peopleSearchView,
-        onClearGroupBy: () => setGroupBy([]),
-        onClearDomain: () => {
-          setDomain(null);
-          setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-        },
-        onRemoveDomainCondition: removeDomainCondition,
-      }),
-    [domain, groupBy, removeDomainCondition],
+    [rows, selectedPeople, tenantSlug, toggleSelected],
   );
 
   const handleBulkAdd = React.useCallback(async () => {
@@ -300,7 +239,7 @@ export function PeopleGroupPeoplePickerDialog({
             onClick={() => void handleBulkAdd()}
             disabled={saving || selectedPeople.length === 0}
           >
-            {saving ? "Adicionando..." : "Adicionar"}
+            {saving ? "Adicionando..." : actionLabel}
           </Button>
         </div>
       }
@@ -312,24 +251,34 @@ export function PeopleGroupPeoplePickerDialog({
       ) : null}
 
       <div className="flex max-h-[72vh] flex-col gap-4 overflow-hidden">
-        <div className="min-w-0 flex-1">
-          <SearchBar
-            value={searchText}
-            onChange={(next) => {
-              setSearchText(next);
-              setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-            }}
-            placeholder="Pesquisar"
-            facets={queryFacets}
-            rightSlot={
+        <SearchBar
+          value={searchText}
+          onChange={setSearchText}
+          placeholder="Pesquisar"
+          facets={queryFacets}
+          leftSlot={
+            <PaginationCompact
+              pageIndex={pageIndex}
+              pageCount={pageCount}
+              pageSize={pageSize}
+              onPageIndexChange={onPageIndexChange}
+              onPageSizeChange={onPageSizeChange}
+              disabled={loading}
+            />
+          }
+          rightSlot={
+            <div className="flex items-center gap-1">
+              <div className="whitespace-nowrap px-1 text-[11px] text-muted-foreground">
+                Total:{" "}
+                <span className="font-mono tabular-nums text-foreground">
+                  {totalCount.toLocaleString("pt-BR")}
+                </span>
+              </div>
               <SearchPanelMenu
                 actionId="people-group-picker.people"
                 searchView={peopleSearchView}
                 domain={domain}
-                onDomainChange={(next) => {
-                  setDomain(next);
-                  setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-                }}
+                onDomainChange={setDomain}
                 groupBy={groupBy}
                 onGroupByChange={setGroupBy}
                 groupByOptions={peopleSearchView.groupBy}
@@ -341,39 +290,20 @@ export function PeopleGroupPeoplePickerDialog({
                 }}
                 variant="compact"
               />
-            }
-          />
-        </div>
+            </div>
+          }
+        />
 
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="min-w-0 overflow-x-auto">
             <TableView
               data={rows}
               columns={columns}
-              onRowClick={(row) => {
-                setSelectedPeople((previous) =>
-                  previous.some((person) => person.id === row.id)
-                    ? previous.filter((person) => person.id !== row.id)
-                    : Array.from(new Map([...previous, row].map((item) => [item.id, item])).values()),
-                );
-              }}
+              onRowClick={(row) => toggleSelected(row)}
               minWidthClassName="min-w-[920px]"
               showColumnVisibilityButton={false}
             />
           </div>
-        </div>
-
-        <div className="border-t border-border/50 pt-3">
-          <PaginationBar
-            pageIndex={pagination.pageIndex}
-            pageCount={pageCount}
-            pageSize={pagination.pageSize}
-            onPageIndexChange={(next) =>
-              setPagination((previous) => ({ ...previous, pageIndex: next }))
-            }
-            onPageSizeChange={(next) => setPagination({ pageIndex: 0, pageSize: next })}
-            disabled={loading || saving}
-          />
         </div>
       </div>
 

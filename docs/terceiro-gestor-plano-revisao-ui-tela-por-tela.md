@@ -204,7 +204,7 @@ avançado têm a mesma altura/tipografia nos 3; redimensionar a janela
 pra forçar wide↔compact, confirmar que os 3 botões do rodapé continuam
 funcionando nos dois.
 
-### Bloco D — Novo fluxo de filtro: campo → dialog de valor → chip — 🟡 D1/D2/D3/D5 feitas em 2026-12-06, D4 ainda não (depende do Bloco E)
+### Bloco D — Novo fluxo de filtro: campo → dialog de valor → chip — 🟡 D1/D2/D3/D5 feitas em 2026-12-06 (layout do `SearchPanelMenu` revisado e fechado em 2026-12-09, ver abaixo), D4 ainda não (depende do Bloco E)
 
 **A ideia do usuário:** em vez de abrir um builder genérico onde o
 usuário escolhe campo+operador+valor numa linha, mostrar primeiro a
@@ -376,7 +376,73 @@ sido desenhado pra resolver):
   `peopleGroupParticipations.some({ peopleGroupId })`. Maior que o
   resto deste bloco - ver pergunta ao usuário antes de prosseguir.
 
-### Bloco E — Consolidar diálogos de picker de vínculo — 🟡 piloto feito e testado em 2026-12-06, rollout pausado a pedido do usuário (ver `docs/backlog.md`)
+**Revisão de layout do `SearchPanelMenu` - padrão definido e fechado em
+2026-12-09** (pedido do usuário, feedback de 3 rodadas de teste real,
+confirmado "Ficou bom" na última): a Tarefa D5 ganhou uma segunda
+passada, desta vez sobre a **organização visual** do menu (não o
+mecanismo campo→valor→chip, que já estava correto) - este é agora o
+**padrão oficial** pra qualquer tela que use `SearchPanelMenu` (ou
+componente que vier a substituí-lo), **não specific do `people` nem de
+nenhum picker** - o componente é compartilhado, então todas as telas já
+herdam automaticamente:
+
+- **3 colunas fixas lado a lado - Filtros | Agrupar | Análise -** com
+  **Favoritos como footer** abaixo de todas (antes a divisão mudava de
+  forma entre as variantes "wide"/"compact"; agora é uma única forma
+  pras duas, variando só a largura total do dropdown).
+- **Filtro funciona igual Agrupamento:** a coluna "Filtros" mostra a
+  lista de campos direto (sem um botão "Filtro personalizado..." como
+  porta de entrada) - clicar num campo fecha o menu, abre um dialog só
+  pra inserir o valor (`FilterFieldValueEditor`, sem mudança), e ao
+  confirmar/cancelar volta pro menu aberto. O campo ativo mostra o
+  valor ao lado do nome (ex. "Status: Ativo"), não mais um "Ativo"
+  genérico.
+- **Campos de data entram no mesmo fluxo** - o widget `QuickDateRangeFilter`
+  (De/Até sempre visível no topo, 1 por campo de data) foi **removido**;
+  data é só mais uma linha na lista de campos, abrindo o mesmo dialog
+  de valor (que já tinha os 2 inputs De/Até).
+- **Sem busca por nome de campo** (`FilterFieldList` tinha um `Input`
+  de busca quando havia >6 campos - removido) e **sem "filtros
+  prontos"** (`searchView.presets` parou de ser renderizado aqui) -
+  **Favoritos é agora o único mecanismo de "filtro pronto"** (o usuário
+  salva o que usa com frequência, em vez do catálogo de presets fixo
+  por módulo).
+- **"Filtro avançado" (combinar campos com E/OU)** continua existindo,
+  como link no fim da coluna Filtros, abrindo em dialog próprio
+  (`AdvancedFilterBuilder`, inalterado).
+- **Scroll por coluna, altura fixa:** cada coluna (Filtros/Agrupar/
+  Análise) e o bloco de Favoritos têm corpo com `max-h-[14rem]` +
+  `overflow-y-auto` - o título de cada seção fica fixo, só a lista
+  rola. Isso resolve 2 problemas achados no teste: (1) sem isso, o
+  menu crescia com a quantidade de campos até sair da tela, e
+  Favoritos (no fim de tudo) ficava inacessível sem rolar a página
+  inteira; (2) **cuidado com grid-stretch:** o grid de 3 colunas
+  precisa de `items-start` (sem isso, CSS Grid estica toda coluna pra
+  igualar a mais alta do mesmo row, deixando espaço em branco sem
+  scroll nas colunas mais curtas) - e o componente interno de cada
+  seção (`PanelSection`) **não pode ter `h-full`** (um bug achado nesta
+  rodada: com `h-full` + grid-stretch, a coluna Filtros - que tem
+  conteúdo extra depois da lista, o link "Filtro avançado" + os botões
+  de "Limpar filtros/tudo" - ultrapassava a própria caixa e vazava
+  visualmente por cima do bloco de Favoritos abaixo).
+
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros a cada
+rodada; `npx eslint src/web-client/control-panel/SearchPanelMenu.tsx
+src/web-client/control-panel/FilterFieldList.tsx` → só os 2 erros
+pré-existentes de baseline (`react-hooks/set-state-in-effect`,
+confirmados via `git stash` + re-lint), nenhum novo; `npm run build` →
+sucesso em todas as rodadas. Confirmado visualmente pelo usuário após
+a correção do grid-stretch/`h-full`.
+
+**Arquivos tocados:** `web-client/control-panel/SearchPanelMenu.tsx`
+(layout, remoção de presets/quick-date, abertura do dialog de valor
+reabrindo o menu em vez de empilhar dialogs) e
+`web-client/control-panel/FilterFieldList.tsx` (remoção da busca,
+preview do valor ativo por campo). `FilterFieldValueEditor.tsx` e
+`AdvancedFilterBuilder.tsx` não precisaram de mudança - o mecanismo de
+valor já estava certo, só a casca em volta mudou.
+
+### Bloco E — Consolidar diálogos de picker de vínculo — ✅ piloto testado em 2026-12-06, rollout completo (11/11 pickers) em 2026-12-09 - aguardando teste manual real do usuário
 
 (Mesmo conteúdo do Bloco "Fase 4" do plano anterior, repetido aqui por
 ser pré-requisito direto da Tarefa D4.)
@@ -587,6 +653,100 @@ paginação/busca em 9/11.
   filtro" (1 seleção, devolve o valor em vez de vincular) — pequeno
   ajuste de prop (`mode: "link" | "filter-value"`) no componente já
   migrado, não um componente novo.
+
+**Rollout retomado em 2026-12-09** (pedido do usuário - "quero fechar
+essas pendências") - 3 dos 10 pickers restantes migrados pro padrão do
+piloto, com um refinamento confirmado nesta rodada:
+
+- `attendance-professional-picker-dialog.tsx` (Selecionar profissional
+  responsável): ganhou `SearchBar`/`SearchPanelMenu`/`PaginationCompact`
+  e colunas foto/nome/tipo/idade/grupo, **mas manteve seleção única**
+  (clicar "Selecionar" por linha, sem checkbox) - decisão explícita do
+  usuário (perguntado antes de implementar): o atendimento só tem **1**
+  profissional responsável (`professionalId` é campo único, não uma
+  lista), então checkbox + "selecionar todos" não teria sentido
+  funcional aqui. **Esse é o critério pra decidir checkbox vs. seleção
+  única em qualquer picker futuro:** se o destino aceita múltiplos
+  valores, checkbox; se é um campo escalar único, seleção direta por
+  linha.
+- `attendance-people-picker-dialog.tsx` (3 papéis: Principal/
+  Secundário/Familiar) e `occurrence-people-picker-dialog.tsx` (2
+  papéis: Envolvido/Testemunha): **padrão novo pra picker com múltiplos
+  papéis possíveis** - checkbox + "selecionar todos" (igual ao piloto),
+  e os botões de papel saíram da linha da tabela (1 clique = 1 pessoa
+  com 1 papel) e foram pro footer do diálogo, só aparecendo quando
+  `selected.length > 0`: marca quantas pessoas quiser, depois clica no
+  papel desejado uma vez só, que aplica aquele papel a todas as
+  selecionadas (loop de `onPick(person, role)`, mesmo contrato de prop
+  de antes).
+- Foto abre perfil: já funcionava de graça via `PersonIdentityCell`
+  (`PersonIdentityAvatarTrigger` já tem `stopPropagation`+
+  `data-row-click-ignore` pra não disputar com o clique de seleção da
+  linha) - nenhuma mudança precisou ser feita pra isso.
+
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx eslint`
+nos 2 arquivos convertidos pra checkbox → 1 erro cada, mesma categoria
+`react-hooks/set-state-in-effect` já presente no piloto
+(`case-people-picker-dialog.tsx`, confirmado por lint direto nele - não
+é regressão); `npm run build` → sucesso.
+
+**Rollout concluído em 2026-12-09** - os 7 pickers restantes migrados na
+mesma sessão:
+
+- **`project-team-picker-dialog.tsx`** e **`action-people-participation-picker-dialog.tsx`**:
+  já tinham checkbox multi-select; ganharam `SearchBar`/`SearchPanelMenu`/
+  `PaginationCompact` + colunas idade/grupo. O papel (6 opções em
+  `ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS`) continua em `Select` - a
+  lista é grande demais pra virar botões de footer (esse padrão só faz
+  sentido pra 2-3 opções, como Atendimento/Ocorrência). No
+  `action-people-participation`, migrado pra `useEntityPickerSearch`
+  (antes tinha paginação manual sem `totalCount`); o botão "Adicionar"
+  por linha (pick imediato de 1) saiu - agora só checkbox + "Adicionar
+  selecionados" em lote, consistente com o resto.
+- **`team-member-picker-dialog.tsx`** (2 abas, Equipe do Projeto/Buscar
+  pessoa): só a aba "Buscar pessoa" ganhou o padrão completo (filtro +
+  paginação compacta); a aba "Equipe do Projeto" continua com filtro de
+  texto local simples (lista já curta e escopada ao projeto, sem
+  paginação server-side pra isso). Colunas Idade/Grupo adicionadas nas
+  2 abas - na aba "Equipe", `listProjectTeamParticipations` não traz
+  `birthDate` da pessoa (só a busca livre traz), então Idade mostra
+  "-" ali - limitação real de dados, não bug.
+- **`people-group-people-picker-dialog.tsx`**: já tinha
+  `domain`/`SearchPanelMenu`/checkbox/idade; ganhou `PaginationCompact`
+  (era `PaginationBar`), coluna Grupo, e passou a reaproveitar
+  `serializePeopleDomain` de `data-provider/rest/people.ts` em vez de
+  uma 4ª cópia local da mesma função (`toFilterValue`/
+  `mapDomainOperatorToAdvancedFilter`/`serializePeopleDomain` duplicados
+  - removidos).
+- **`project-people-group-picker-dialog.tsx`** (entidade `PeopleGroup`,
+  não pessoa): `PaginationBar`→`PaginationCompact` via
+  `useEntityPickerSearch`, botão de pick imediato por linha removido
+  (só checkbox + "Vincular" em lote). **Sem `SearchPanelMenu`/filtro por
+  campo** - decisão deliberada: `listPeopleGroups` só aceita parâmetros
+  escalares fixos (`groupType`/`category`/`isActive`...), não um filtro
+  genérico por `Domain` como `listPeople`, e o próprio data-provider
+  REST de people-groups (`searchPeopleGroups`) nem repassa `domain` pra
+  API hoje - adicionar o menu de filtro aqui pareceria funcionar mas não
+  filtraria nada. Registrado em `docs/backlog.md`.
+- **`referral-destination-picker-dialog.tsx`** e **`case-picker-dialog.tsx`**
+  (entidades não-pessoa, dataset pequeno carregado todo com `all: true`,
+  escolha de 1 valor só - não é lista pra selecionar em lote): troca
+  minima, só o `Input` de busca virou o componente `SearchBar`
+  compartilhado (consistência visual), com contagem total ao lado.
+  Sem paginação (não existe, já carrega tudo) e sem checkbox (seleção
+  única já é o comportamento correto aqui - escolher 1 rede/1 caso pra
+  vincular).
+
+**Evidência (rollout completo):** `cd frontend && npx tsc --noEmit` →
+0 erros em cada etapa; `npx eslint` nos 9 arquivos tocados → só a mesma
+categoria pré-existente `react-hooks/set-state-in-effect` (confirmada
+contra o piloto e, nos 2 últimos, contra as mesmas linhas antes da
+edição), nenhum problema novo; `npm run build` → sucesso em cada etapa.
+
+**Os 11 `*-picker-dialog.tsx` de pessoa/vínculo da Parte 2 estão todos
+no padrão novo.** Pendente: teste manual real do usuário em cada um
+(mesma disciplina das rodadas anteriores - confirmar antes de assumir
+"feito").
 
 ### Bloco F — `GraphView`: corrigir bugs reais + preparar pra mais módulos
 

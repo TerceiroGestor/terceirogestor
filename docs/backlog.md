@@ -1266,40 +1266,35 @@ servidor (hoje o componente só recebe esses dois valores já prontos,
 então a adaptação é só no call site, não no componente) e trocar o
 `PaginationBar` do rodapé dessas 4 telas pelo mesmo `leftSlot`.
 
-## Padrão novo de picker de pessoa (Bloco E) só aplicado no piloto, rollout pausado (2026-12-06)
+## Padrão novo de picker de pessoa (Bloco E): rollout concluído em 2026-12-09
 
-Pedido do usuário em 2026-12-06, feito e testado visualmente com
-sucesso no piloto (`case-people-picker-dialog.tsx`), mas o usuário
-pediu pra pausar aqui por hora em vez de já espalhar pros outros 10
-pickers - não é bug, é trabalho real que falta. Ver
+Pedido do usuário em 2026-12-06 (piloto) e 2026-12-09 ("continua
+organizando as telas"). Os 11 `*-picker-dialog.tsx` de pessoa/vínculo
+já estão no padrão (busca+filtro completo via `SearchPanelMenu`,
+paginação compacta com contagem, checkbox com "selecionar todos" onde
+o destino aceita lote, foto abre perfil). Ver
 `docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md` ("Bloco E")
-pela evidência completa do piloto.
+pela evidência completa de cada arquivo. **Não é mais pendência** -
+falta só o teste manual real do usuário em cada tela (mesma disciplina
+de todas as rodadas anteriores).
 
-O padrão confirmado (painel de busca igual ao typeview - busca + filtro
-completo + paginação com seletor de tamanho + contagem; colunas
-foto/nome/tipo/idade/grupo; seleção por checkbox com "selecionar
-todos") só foi aplicado em 1 dos 11 `*-picker-dialog.tsx` de pessoa.
-Os outros 10 continuam no padrão antigo (`SearchBar` de texto simples,
-sem filtro, sem coluna de idade/grupo na maioria, seleção variando
-entre single-pick e multi-select já implementado em alguns).
+## Filtro por campo não existe no picker de Grupos do Projeto (achado no rollout do Bloco E, 2026-12-09)
 
-**Gatilho:** quando alguém tocar de novo em qualquer um dos outros 10
-pickers (`attendance-professional-picker-dialog.tsx`,
-`occurrence-people-picker-dialog.tsx`,
-`attendance-people-picker-dialog.tsx`,
-`project-team-picker-dialog.tsx`,
-`project-people-group-picker-dialog.tsx`,
-`action-people-participation-picker-dialog.tsx`,
-`team-member-picker-dialog.tsx`,
-`people-group-people-picker-dialog.tsx`,
-`referral-destination-picker-dialog.tsx` - entidade não-pessoa, só
-ganha paginação/busca, não o padrão de colunas -,
-`case-picker-dialog.tsx` - idem), ou quando o usuário pedir
-explicitamente pra continuar o rollout - aplicar o mesmo padrão do
-piloto, reaproveitando `PersonIdentityCell`/`useEntityPickerSearch`/
-`FilterFieldList`/`FilterFieldValueEditor` já prontos (nenhuma peça
-nova precisa ser inventada, é só repetir a receita do piloto em cada
-arquivo, com checkpoint a cada lote).
+`project-people-group-picker-dialog.tsx` (entidade `PeopleGroup`) ficou
+sem `SearchPanelMenu`/filtro por campo de propósito - `listPeopleGroups`
+só aceita parâmetros escalares fixos (`groupType`/`category`/
+`isActive`/`ageMin`/`ageMax`), não um filtro genérico por `Domain` como
+`listPeople` tem; o data-provider REST de people-groups
+(`web-client/data-provider/rest/people-groups.ts#searchPeopleGroups`)
+nem repassa `args.domain` pra API hoje, então a tela de lista de Grupos
+(se usar esse provider) também não filtra por `Domain`, só por busca
+textual - mesmo gap, não é exclusivo do picker.
+
+**Gatilho:** se o usuário pedir filtro por campo nessa tela/picker -
+precisa de: 1) `listPeopleGroups` aceitar um `filters` genérico (como
+`/people` já aceita, serializado do mesmo jeito); 2) o backend
+(`buildPeopleGroupsWhere` ou equivalente) suportar esse formato; 3)
+`searchPeopleGroups` passar a repassar `args.domain`.
 
 ## Filtro por "Grupo" não existe (achado durante o teste do novo padrão de picker, 2026-12-06)
 
@@ -1329,3 +1324,21 @@ dinamicamente (hoje `SearchFieldDefinition.options` é estático,
 definido no catálogo - pode precisar de um pequeno ajuste de tipo, ou
 resolver via `valueSuggestions` se aceitável buscar só os grupos já
 vistos na página atual, com a mesma limitação aceita hoje pra tags).
+
+## `SearchViewDefinition.presets` virou dado morto depois da revisão do `SearchPanelMenu` (2026-12-09)
+
+A revisão de layout do menu de busca (ver
+`docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md`, Bloco D) parou
+de renderizar `searchView.presets` - decisão do usuário: "filtro
+pronto" agora é papel dos Favoritos, não de uma lista fixa por módulo.
+`SearchPanelMenu.tsx` não lê mais esse campo (`allowPresets` foi
+removido do componente), mas os **18 arquivos** em
+`web-client/registry/searchViews/*.ts` continuam declarando `presets:
+[...]` - dado que não tem mais nenhum leitor em lugar nenhum do
+frontend (confirmado por grep, 2026-12-09).
+
+**Gatilho:** limpeza de código morto - apagar o campo `presets` de
+`SearchViewDefinition`/`SearchViewFeatureConfig`
+(`web-client/search/types.ts`) e dos 18 arquivos de `searchViews/` que
+o declaram, quando alguém for tocar nesses arquivos de novo por outro
+motivo (não vale abrir os 18 só por isso agora).

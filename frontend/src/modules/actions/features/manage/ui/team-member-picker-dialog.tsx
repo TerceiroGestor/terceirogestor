@@ -21,10 +21,18 @@ import {
   formatPersonTypeStatusSubtitle,
   PersonIdentityCell,
 } from "@/modules/people/shared/ui/person-identity-cell";
+import { getAgeFromBirthDate } from "@/modules/people/shared/domain/utils";
 import type { ActionPeopleParticipationRole } from "@/modules/actions/api";
 import { ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS } from "@/modules/actions/shared/domain/actions.constants";
+import { buildQueryFacets } from "@/web-client/control-panel/queryFacets";
 import { SearchBar } from "@/web-client/control-panel/SearchBar";
-import { PaginationBar } from "@/web-client/ui/PaginationBar";
+import { SearchPanelMenu } from "@/web-client/control-panel/SearchPanelMenu";
+import { serializePeopleDomain } from "@/web-client/data-provider/rest/people";
+import { removeConditionAtIndex } from "@/web-client/domain/conditions";
+import type { Domain } from "@/web-client/domain/types";
+import { useEntityPickerSearch } from "@/web-client/hooks/useEntityPickerSearch";
+import { peopleSearchView } from "@/web-client/registry/searchViews/people";
+import { PaginationCompact } from "@/web-client/ui/PaginationCompact";
 import { TableView } from "@/web-client/views/TableView";
 import { useAuth } from "@/features/auth/auth-context";
 
@@ -48,6 +56,7 @@ type PickablePerson = {
   hasMedication?: boolean;
   status?: string | null;
   personType?: string | null;
+  peopleGroups?: string[];
 };
 
 type TeamMemberPickerDialogProps = {
@@ -75,6 +84,7 @@ function toPickablePerson(person: ApiPerson): PickablePerson {
     hasMedication: person.hasMedication ?? false,
     status: person.status ?? null,
     personType: person.personType ?? null,
+    peopleGroups: person.peopleGroups ?? [],
   };
 }
 
@@ -103,13 +113,7 @@ export function TeamMemberPickerDialog({
   const [teamLoading, setTeamLoading] = React.useState(true);
   const [teamFilter, setTeamFilter] = React.useState("");
 
-  const [searchRows, setSearchRows] = React.useState<PickablePerson[]>([]);
-  const [searchLoading, setSearchLoading] = React.useState(true);
-  const [searchError, setSearchError] = React.useState<string | null>(null);
-  const [pageCount, setPageCount] = React.useState(0);
-  const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 });
-  const [searchText, setSearchText] = React.useState("");
-
+  const [domain, setDomain] = React.useState<Domain>(null);
   const [role, setRole] = React.useState<ActionPeopleParticipationRole>("FACILITADOR");
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
@@ -117,7 +121,7 @@ export function TeamMemberPickerDialog({
   React.useEffect(() => {
     if (!open) {
       setSelectedIds([]);
-      setSearchText("");
+      setDomain(null);
       setTeamFilter("");
       setSourceMode("team");
     }
@@ -136,6 +140,10 @@ export function TeamMemberPickerDialog({
             fullName: participation.person.fullName,
             avatarUrl: participation.person.avatarUrl,
             status: participation.person.status,
+            peopleGroups:
+              participation.person.peopleGroupParticipations?.map(
+                (item) => item.peopleGroup.name,
+              ) ?? [],
           })),
       );
     } catch {
@@ -149,44 +157,66 @@ export function TeamMemberPickerDialog({
     void loadTeam();
   }, [loadTeam]);
 
-  const loadSearch = React.useCallback(async () => {
-    if (!token || !open) return;
-    setSearchLoading(true);
-    setSearchError(null);
-    try {
+  const fetchSearchPage = React.useCallback(
+    async ({
+      searchText,
+      pageIndex,
+      pageSize,
+    }: {
+      searchText: string;
+      pageIndex: number;
+      pageSize: number;
+    }) => {
+      if (!token) return { data: [], pageCount: 0, totalCount: 0 };
       const response = await listPeople(token, {
         q: searchText.trim() || undefined,
-        page: pagination.pageIndex + 1,
-        limit: pagination.pageSize,
+        filters: serializePeopleDomain(domain),
+        page: pageIndex + 1,
+        limit: pageSize,
       });
-      setSearchRows(
-        response.data
-          .filter((person) => !excludeSet.has(person.id))
-          .map(toPickablePerson),
-      );
-      setPageCount(response.pagination.pages);
-    } catch (err) {
-      const message =
-        err && typeof err === "object" && "message" in err
-          ? String((err as { message?: string }).message)
-          : "Falha ao carregar pessoas.";
-      setSearchError(message);
-      setSearchRows([]);
-      setPageCount(0);
-    } finally {
-      setSearchLoading(false);
-    }
-  }, [token, open, pagination.pageIndex, pagination.pageSize, searchText, excludeSet]);
+      return {
+        data: response.data.filter((person) => !excludeSet.has(person.id)).map(toPickablePerson),
+        pageCount: response.pagination.pages,
+        totalCount: response.pagination.total,
+      };
+    },
+    [token, domain, excludeSet],
+  );
 
-  React.useEffect(() => {
-    if (!open) return;
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }, [open, searchText]);
+  const {
+    rows: searchRows,
+    loading: searchLoading,
+    error: searchError,
+    pageCount,
+    totalCount,
+    pageIndex,
+    pageSize,
+    searchText,
+    setSearchText,
+    onPageIndexChange,
+    onPageSizeChange,
+  } = useEntityPickerSearch<PickablePerson>({
+    open: open && sourceMode === "search",
+    fetchPage: fetchSearchPage,
+    errorMessage: "Falha ao carregar pessoas.",
+    resetPageDeps: [domain],
+  });
 
-  React.useEffect(() => {
-    if (!open || sourceMode !== "search") return;
-    void loadSearch();
-  }, [loadSearch, open, sourceMode]);
+  const removeDomainCondition = React.useCallback((index: number) => {
+    setDomain((previous) => removeConditionAtIndex(previous, "and", index));
+  }, []);
+
+  const queryFacets = React.useMemo(
+    () =>
+      buildQueryFacets({
+        domain,
+        groupBy: [],
+        searchView: peopleSearchView,
+        onClearDomain: () => setDomain(null),
+        onRemoveDomainCondition: removeDomainCondition,
+      }),
+    [domain, removeDomainCondition],
+  );
 
   const filteredTeamRows = React.useMemo(() => {
     const q = teamFilter.trim().toLowerCase();
@@ -248,6 +278,27 @@ export function TeamMemberPickerDialog({
           />
         ),
       },
+      {
+        id: "age",
+        header: "Idade",
+        accessorFn: (row) => (row.birthDate ? getAgeFromBirthDate(row.birthDate) : null),
+        meta: { dataType: "number" },
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {row.original.birthDate ? getAgeFromBirthDate(row.original.birthDate) ?? "-" : "-"}
+          </span>
+        ),
+      },
+      {
+        id: "groups",
+        header: "Grupo",
+        accessorFn: (row) => row.peopleGroups?.join(", ") ?? "",
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {row.original.peopleGroups?.length ? row.original.peopleGroups.join(", ") : "-"}
+          </span>
+        ),
+      },
     ],
     [maxSelectable, selectedIds, tenantSlug, toggleSelected],
   );
@@ -260,7 +311,7 @@ export function TeamMemberPickerDialog({
       description={
         description ?? `Selecione até ${maxSelectable} pessoas e o papel que elas terão.`
       }
-      contentClassName="max-w-[900px] overflow-hidden"
+      contentClassName="max-w-[960px] overflow-hidden"
       footer={
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs text-muted-foreground">
@@ -343,11 +394,44 @@ export function TeamMemberPickerDialog({
             ) : null}
             <SearchBar
               value={searchText}
-              onChange={(next) => {
-                setSearchText(next);
-                setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-              }}
+              onChange={setSearchText}
               placeholder="Pesquisar pessoa"
+              facets={queryFacets}
+              leftSlot={
+                <PaginationCompact
+                  pageIndex={pageIndex}
+                  pageCount={pageCount}
+                  pageSize={pageSize}
+                  onPageIndexChange={onPageIndexChange}
+                  onPageSizeChange={onPageSizeChange}
+                  disabled={searchLoading}
+                />
+              }
+              rightSlot={
+                <div className="flex items-center gap-1">
+                  <div className="whitespace-nowrap px-1 text-[11px] text-muted-foreground">
+                    Total:{" "}
+                    <span className="font-mono tabular-nums text-foreground">
+                      {totalCount.toLocaleString("pt-BR")}
+                    </span>
+                  </div>
+                  <SearchPanelMenu
+                    actionId="team-member-picker.people"
+                    searchView={peopleSearchView}
+                    domain={domain}
+                    onDomainChange={setDomain}
+                    groupBy={[]}
+                    onGroupByChange={() => {}}
+                    groupByOptions={[]}
+                    snapshot={{ searchText, domain }}
+                    onApplyFavorite={(snapshot) => {
+                      setSearchText(String(snapshot.searchText ?? ""));
+                      setDomain((snapshot.domain as Domain) ?? null);
+                    }}
+                    variant="compact"
+                  />
+                </div>
+              }
             />
             <div className="min-h-0 flex-1 overflow-auto">
               <div className="min-w-0 overflow-x-auto">
@@ -359,16 +443,6 @@ export function TeamMemberPickerDialog({
                   onRowClick={(row) => toggleSelected(row.id)}
                 />
               </div>
-            </div>
-            <div className="border-t border-border/50 pt-3">
-              <PaginationBar
-                pageIndex={pagination.pageIndex}
-                pageCount={pageCount}
-                pageSize={pagination.pageSize}
-                onPageIndexChange={(next) => setPagination((previous) => ({ ...previous, pageIndex: next }))}
-                onPageSizeChange={(next) => setPagination({ pageIndex: 0, pageSize: next })}
-                disabled={searchLoading}
-              />
             </div>
             {searchLoading ? <p className="text-xs text-muted-foreground">Carregando...</p> : null}
           </TabsContent>
