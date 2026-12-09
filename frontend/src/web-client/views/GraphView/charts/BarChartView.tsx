@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, XAxis, YAxis } from "recharts";
 import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { formatCategoryTick, truncateText, type AxisLabelByValue } from "./chartUtils";
 import { HorizontalBarChartView } from "./HorizontalBarChartView";
@@ -162,6 +162,8 @@ export function BarChartView({
   series,
   formatValue,
   tooltipLabelFormatter,
+  colorByCategory,
+  categoryColors,
 }: {
   width?: number;
   height?: number;
@@ -180,9 +182,26 @@ export function BarChartView({
   series: BarChartSeries[];
   formatValue: (value: unknown) => string;
   tooltipLabelFormatter: (value: unknown, payload: unknown[]) => string;
+  /**
+   * Colore cada barra individualmente (como um grafico de pizza), em vez
+   * de uma cor unica pra todas - so faz sentido com 1 serie so (metrica
+   * unica, eixo X = categorias), caso contrario cada serie ja tem sua
+   * propria cor (ver docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md,
+   * Bloco F, pedido de padronizacao apos teste manual).
+   */
+  colorByCategory?: boolean;
+  categoryColors?: string[];
 }) {
   if (!width || !height) return null;
 
+  const useCategoryColors = Boolean(colorByCategory) && series.length === 1;
+  // O rotulo de 2 linhas (nome da serie + valor) so faz sentido quando
+  // ha mais de 1 serie - pra categoria unica colorida (useCategoryColors),
+  // o nome da categoria ja aparece no eixo X embaixo de cada barra, e o
+  // `payload` que o `LabelList` injeta no `content` nao chega de forma
+  // confiavel (testado manualmente: toda barra mostrava o rotulo da
+  // metrica, ex. "Contagem", em vez do nome da categoria) - manter so o
+  // valor em cima da barra evita repetir texto errado.
   const showSeriesLabel = series.length > 1;
 
   if (isHorizontal) {
@@ -200,6 +219,8 @@ export function BarChartView({
         series={series}
         formatValue={formatValue}
         tooltipLabelFormatter={tooltipLabelFormatter}
+        colorByCategory={colorByCategory}
+        categoryColors={categoryColors}
       />
     );
   }
@@ -263,11 +284,23 @@ export function BarChartView({
         <Bar
           key={s.key}
           dataKey={s.key}
-          fill={s.color}
+          fill={useCategoryColors ? undefined : s.color}
           radius={[6, 6, 0, 0]}
           maxBarSize={84}
           minPointSize={2}
         >
+          {useCategoryColors
+            ? data.map((_, index) => (
+                <Cell
+                  key={`cell-${index}`}
+                  fill={
+                    categoryColors?.length
+                      ? categoryColors[index % categoryColors.length]
+                      : s.color
+                  }
+                />
+              ))
+            : null}
           <LabelList
             dataKey={s.key}
             content={

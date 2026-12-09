@@ -412,6 +412,22 @@ export function PeopleListModuleClientPage() {
     [rows, state],
   );
 
+  // Resumo legivel da analise (metrica + agrupamento) e do filtro ativo,
+  // gravado no PNG/relatorio exportado do grafico - sem isso, quem abre
+  // a imagem depois (ex. compartilhada fora do sistema) nao sabe o que
+  // foi analisado nem se ela ja veio filtrada (ver
+  // docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md, Bloco F,
+  // feedback do teste manual de 2026-12-06).
+  const graphSubtitle = React.useMemo(() => {
+    const analysisPart = `${graphModel?.metricLabel || "Contagem"} por ${graphModel?.xLabel || "—"}`;
+    const filterItems = [
+      ...(debouncedSearch.trim() ? [`Busca: "${debouncedSearch.trim()}"`] : []),
+      ...queryFacets.map((facet) => facet.label),
+    ];
+    const filterPart = filterItems.length ? filterItems.join(" • ") : "Nenhum filtro ativo";
+    return `Análise: ${analysisPart} — Filtro: ${filterPart}`;
+  }, [debouncedSearch, graphModel?.metricLabel, graphModel?.xLabel, queryFacets]);
+
   // `rows` já é o conjunto completo (ver `loadRows`) - a paginação da
   // Tabela é só um slice client-side; Kanban/Timeline/Calendário/Gráfico
   // continuam recebendo `rows` inteiro.
@@ -515,11 +531,13 @@ export function PeopleListModuleClientPage() {
           <GraphView
             data={graphModel.data}
             xKey={graphModel.xKey}
+            xLabel={graphModel.xLabel}
             chartType={graphModel.chartType}
             series={graphModel.series}
             height={420}
             emptyState={graphModel.emptyState}
             downloadFileName={graphModel.downloadFileName}
+            subtitle={graphSubtitle}
           />
         ) : null
       ) : (

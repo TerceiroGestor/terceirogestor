@@ -25,6 +25,11 @@ const DEFAULT_COLOR_TOKENS = [
   "var(--chart-3)",
   "var(--chart-4)",
   "var(--chart-5)",
+  "var(--chart-6)",
+  "var(--chart-7)",
+  "var(--chart-8)",
+  "var(--chart-9)",
+  "var(--chart-10)",
 ];
 
 const METRIC_OP_LABELS: Record<GraphMetricOp, string> = {
@@ -59,6 +64,14 @@ type GraphRow = Record<string, unknown>;
 export type GraphViewModel = {
   data: Array<Record<string, unknown>>;
   xKey: "x";
+  xLabel: string;
+  /**
+   * Descricao da metrica/operacao aplicada (ex.: "Contagem", "Media de
+   * Idade") - exposto pra quem monta o grafico poder descrever a
+   * analise feita (ex. no titulo/legenda do PNG exportado), sem
+   * precisar recalcular a logica de `buildMetricSeriesLabel` por fora.
+   */
+  metricLabel: string;
   series: GraphSeries[];
   chartType: GraphChartType;
   emptyState: string;
@@ -264,6 +277,8 @@ export function buildGraphViewModel(
     return {
       data: [],
       xKey: "x",
+      xLabel: "",
+      metricLabel: "",
       series: [],
       chartType: normalized.chartType,
       emptyState,
@@ -276,6 +291,22 @@ export function buildGraphViewModel(
   }
 
   return buildCategorySeriesModel(filteredRows, normalized, builder, groupField);
+}
+
+function mergeAggregateAccumulators(accumulators: AggregateAccumulator[]): AggregateAccumulator {
+  const merged = createAggregateAccumulator();
+  accumulators.forEach((accumulator) => {
+    merged.count += accumulator.count;
+    merged.sum += accumulator.sum;
+    if (accumulator.min !== null) {
+      merged.min = merged.min === null ? accumulator.min : Math.min(merged.min, accumulator.min);
+    }
+    if (accumulator.max !== null) {
+      merged.max = merged.max === null ? accumulator.max : Math.max(merged.max, accumulator.max);
+    }
+    accumulator.distinct.forEach((value) => merged.distinct.add(value));
+  });
+  return merged;
 }
 
 function buildCategorySeriesModel(
@@ -306,17 +337,38 @@ function buildCategorySeriesModel(
     });
   });
 
-  const data = Array.from(categories.values())
-    .sort((left, right) => compareGraphSortValues(left.sortValue, right.sortValue))
-    .slice(0, builder.maxGroups ?? 24)
-    .map((entry) => ({
-      x: entry.x,
-      value: finalizeAggregateValue(entry.metric, state.metric.op),
-    }));
+  const finalizedEntries = Array.from(categories.values()).map((entry) => ({
+    x: entry.x,
+    metric: entry.metric,
+    value: finalizeAggregateValue(entry.metric, state.metric.op),
+  }));
+
+  // Corte por maxGroups precisa ser pelo tamanho real da metrica (as N
+  // maiores categorias), nao pela ordem alfabetica do rotulo - antes
+  // disso, com >maxGroups categorias, as primeiras em ordem alfabetica
+  // apareciam no grafico mesmo quando nao eram as mais relevantes (ver
+  // docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md, Bloco F,
+  // Tarefa F1).
+  const maxGroups = builder.maxGroups ?? 24;
+  const sortedByValueDesc = [...finalizedEntries].sort((left, right) => right.value - left.value);
+  const top = sortedByValueDesc.slice(0, maxGroups);
+  const cut = sortedByValueDesc.slice(maxGroups);
+
+  const data = top.map((entry) => ({ x: entry.x, value: entry.value }));
+
+  if (cut.length) {
+    const mergedAccumulator = mergeAggregateAccumulators(cut.map((entry) => entry.metric));
+    data.push({
+      x: `Outros (${cut.length})`,
+      value: finalizeAggregateValue(mergedAccumulator, state.metric.op),
+    });
+  }
 
   return {
     data,
     xKey: "x",
+    xLabel: groupField.label,
+    metricLabel,
     series: data.length
       ? [{ key: "value", label: metricLabel, color: DEFAULT_COLOR_TOKENS[0] }]
       : [],
@@ -406,6 +458,8 @@ function buildTimeSeriesModel(
   return {
     data,
     xKey: "x",
+    xLabel: timeField.label,
+    metricLabel: buildMetricSeriesLabel(builder, state),
     series,
     chartType: state.chartType,
     emptyState: builder.emptyState ?? "Nada para exibir.",
@@ -917,13 +971,6 @@ function defaultGraphFormatValue(
   return String(value);
 }
 
-function compareGraphSortValues(left: string | number, right: string | number) {
-  if (typeof left === "number" && typeof right === "number") {
-    return left - right;
-  }
-
-  return String(left).localeCompare(String(right), "pt-BR");
-}
 
 function numericGraphValue(value: unknown) {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;

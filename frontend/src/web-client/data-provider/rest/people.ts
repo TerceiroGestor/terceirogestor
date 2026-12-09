@@ -58,7 +58,7 @@ function mapDomainOperatorToAdvancedFilter(
   }
 }
 
-function serializePeopleDomain(domain: Domain) {
+export function serializePeopleDomain(domain: Domain) {
   const conditions = collectAndConditions(domain);
   if (!conditions?.length) return undefined;
 

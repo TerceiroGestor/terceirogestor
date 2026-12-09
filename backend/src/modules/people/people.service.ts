@@ -94,6 +94,13 @@ type PersonWithHealthCounts = Prisma.PersonGetPayload<{
         medications: true;
       };
     };
+    peopleGroupParticipations: {
+      select: {
+        peopleGroup: {
+          select: { name: true };
+        };
+      };
+    };
   };
 }>;
 type PersonWithDetailRelations = Prisma.PersonGetPayload<{
@@ -334,8 +341,14 @@ const mapPersonAttachmentItem = (
 const mapPerson = (
   person: PersonWithHealthCounts | PersonWithDetailRelations,
 ) => {
-  const { _count, tags, comments, attachments, ...rest } =
-    person as PersonWithDetailRelations & PersonWithHealthCounts;
+  const {
+    _count,
+    tags,
+    comments,
+    attachments,
+    peopleGroupParticipations,
+    ...rest
+  } = person as PersonWithDetailRelations & PersonWithHealthCounts;
   return {
     ...rest,
     document: null,
@@ -344,6 +357,8 @@ const mapPerson = (
     tags: parseTags(tags),
     comments: comments?.map(mapPersonCommentItem) ?? [],
     attachments: attachments?.map(mapPersonAttachmentItem) ?? [],
+    peopleGroups:
+      peopleGroupParticipations?.map((item) => item.peopleGroup.name) ?? [],
     hasHealthCondition: _count.healthConditions > 0,
     hasMedication: _count.medications > 0,
     hasHealthIssue: _count.healthConditions + _count.medications > 0,
@@ -860,8 +875,7 @@ const resolveFinancialEntryType = (
 ): PersonFinancialEntryType => {
   const normalized = (value ?? '').toString().trim().toUpperCase();
   const allowed = ['INCOME', 'EXPENSE', 'TRANSFER', 'BENEFIT'] as const;
-  return (allowed.find((item) => item === normalized) ??
-    'INCOME') as PersonFinancialEntryType;
+  return allowed.find((item) => item === normalized) ?? 'INCOME';
 };
 
 const buildCreateData = (
@@ -998,7 +1012,10 @@ export class PeopleService {
     const birthdayMonthPersonIds =
       wantsBirthdayMonth === null
         ? null
-        : await this.resolveBirthdayMonthPersonIds(tenantId, wantsBirthdayMonth);
+        : await this.resolveBirthdayMonthPersonIds(
+            tenantId,
+            wantsBirthdayMonth,
+          );
     const where = buildPeopleWhere({
       tenantId,
       query: query.q,
@@ -1015,6 +1032,14 @@ export class PeopleService {
       include: {
         _count: {
           select: { healthConditions: true, medications: true },
+        },
+        peopleGroupParticipations: {
+          where: { isActive: true, deletedAt: null },
+          select: {
+            peopleGroup: {
+              select: { name: true },
+            },
+          },
         },
       },
     });

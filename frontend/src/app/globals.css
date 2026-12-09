@@ -17,6 +17,11 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-chart-10: var(--chart-10);
+  --color-chart-9: var(--chart-9);
+  --color-chart-8: var(--chart-8);
+  --color-chart-7: var(--chart-7);
+  --color-chart-6: var(--chart-6);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -153,6 +158,17 @@
   --chart-3: oklch(0.56 0.16 230);
   --chart-4: oklch(0.8 0.14 200);
   --chart-5: oklch(0.74 0.16 260);
+  /* chart-6..10: hues espalhados pelo resto da roda de cores (laranja,
+     amarelo-verde, verde, magenta, vermelho) - chart-1..5 ficam todos
+     entre azul e violeta (hue 200-260), perto demais pra distinguir
+     bem mais de 5 categorias/séries no mesmo gráfico (ver
+     docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md, Bloco F,
+     Tarefa F4). */
+  --chart-6: oklch(0.72 0.18 35);
+  --chart-7: oklch(0.78 0.15 95);
+  --chart-8: oklch(0.68 0.16 145);
+  --chart-9: oklch(0.72 0.14 330);
+  --chart-10: oklch(0.62 0.19 15);
   --sidebar: oklch(0.985 0.006 250);
   --sidebar-foreground: oklch(0.18 0.02 250);
   --sidebar-primary: oklch(0.64 0.2 252);
@@ -215,6 +231,11 @@
   --chart-3: oklch(0.64 0.16 230);
   --chart-4: oklch(0.8 0.14 200);
   --chart-5: oklch(0.74 0.16 260);
+  --chart-6: oklch(0.78 0.18 35);
+  --chart-7: oklch(0.84 0.15 95);
+  --chart-8: oklch(0.74 0.16 145);
+  --chart-9: oklch(0.78 0.14 330);
+  --chart-10: oklch(0.7 0.19 15);
   --sidebar: oklch(0.2 0.03 252);
   --sidebar-foreground: oklch(0.98 0.01 250);
   --sidebar-primary: oklch(0.74 0.2 252);

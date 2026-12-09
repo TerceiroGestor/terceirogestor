@@ -19,7 +19,7 @@ import {
   ModuleEmptyState,
   MODULE_SURFACE_CLASS_NAME,
 } from "@/web-client/ui/ModulePrimitives";
-import { AreaChartView, BarChartView, LineChartView, PieChartView } from "./charts";
+import { AreaChartView, BarChartView, ChartLegend, LineChartView, PieChartView } from "./charts";
 import { safeLabel } from "./charts/chartUtils";
 import type { GraphChartType, GraphSeries } from "./types";
 
@@ -29,22 +29,47 @@ const INTERNAL_CATEGORY_LABEL = "__graph_category_label";
 export function GraphView<TDatum extends Record<string, unknown>>({
   data,
   xKey,
+  xLabel,
   series,
   chartType = "bar",
   height = 520,
   className,
   emptyState = "Nada para exibir.",
   downloadFileName = "grafico",
+  title,
+  subtitle,
 }: {
   data: TDatum[];
   xKey: keyof TDatum & string;
+  /**
+   * Rotulo do eixo X (ex.: "Status", "Cadastro") usado no cabecalho do
+   * CSV/relatorio exportado - sem isso, o cabecalho mostrava a chave
+   * interna literal "x" (ver docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md,
+   * Bloco F, Tarefa F3). Opcional por retrocompatibilidade com call
+   * sites que ainda nao passam - cai pra "Categoria".
+   */
+  xLabel?: string;
   series: GraphSeries[];
   chartType?: GraphChartType;
   height?: number;
   className?: string;
   emptyState?: string;
   downloadFileName?: string;
+  /**
+   * Titulo gravado no PNG exportado e no relatorio aberto (sem isso, o
+   * PNG saia sem nenhum titulo - so o grafico sozinho). Cai pra
+   * `downloadFileName` quando nao informado, pra todo call site ganhar
+   * um titulo minimo de graca.
+   */
+  title?: string;
+  /**
+   * Linha secundaria (ex.: filtros ativos) gravada no PNG/relatorio, sob
+   * o titulo - opcional, nao aparece se nao for passada.
+   */
+  subtitle?: string;
 }) {
+  const resolvedXLabel = xLabel || "Categoria";
+  const resolvedTitle = title ?? downloadFileName;
   const safeHeight = React.useMemo(() => {
     const numeric = typeof height === "number" ? height : Number(height);
     return Number.isFinite(numeric) && numeric > 0 ? numeric : 520;
@@ -156,6 +181,41 @@ export function GraphView<TDatum extends Record<string, unknown>>({
     [prepared.labelKey],
   );
 
+  const isPie = chartType === "pie" || chartType === "donut";
+  const isSingleCategorySeries =
+    !isPie && series.length === 1 && (chartType === "bar" || chartType === "bar_horizontal");
+  const pieColors = React.useMemo(
+    () => [
+      resolveCssColorToRgb("var(--chart-1)"),
+      resolveCssColorToRgb("var(--chart-2)"),
+      resolveCssColorToRgb("var(--chart-3)"),
+      resolveCssColorToRgb("var(--chart-4)"),
+      resolveCssColorToRgb("var(--chart-5)"),
+      resolveCssColorToRgb("var(--chart-6)"),
+      resolveCssColorToRgb("var(--chart-7)"),
+      resolveCssColorToRgb("var(--chart-8)"),
+      resolveCssColorToRgb("var(--chart-9)"),
+      resolveCssColorToRgb("var(--chart-10)"),
+    ],
+    [resolveCssColorToRgb],
+  );
+
+  // Declarado antes de `downloadPng` (que o usa pra desenhar a legenda
+  // no PNG exportado) - precisa existir antes de qualquer `useCallback`
+  // que o referencie no corpo, senao o TS acusa "used before its
+  // declaration" mesmo sendo so chamado depois (dentro de um handler).
+  const legendItems = React.useMemo(() => {
+    if (isPie || isSingleCategorySeries) {
+      return prepared.data.map((row, index) => ({
+        key: String(index),
+        label: safeLabel(row[prepared.labelKey]).trim() || "Sem valor",
+        color: pieColors[index % pieColors.length],
+      }));
+    }
+
+    return resolvedSeries.map((s) => ({ key: s.key, label: s.label, color: s.resolvedColor }));
+  }, [isPie, isSingleCategorySeries, pieColors, prepared.data, prepared.labelKey, resolvedSeries]);
+
   const getChartSvgElement = React.useCallback(() => {
     const root = rootRef.current;
     if (!root) return null;
@@ -216,6 +276,17 @@ export function GraphView<TDatum extends Record<string, unknown>>({
       clone.insertBefore(bg, clone.firstChild);
 
       const computedSvg = getComputedStyle(svgEl);
+
+      // Fonte do texto exportado ficava diferente da tela: o <text> do
+      // SVG clonado e carregado isolado (via <img>/canvas), sem o
+      // `font-family` herdado do documento original - cai na fonte
+      // generica do navegador (serifada) em vez da fonte do app. Fixar
+      // no elemento raiz do clone, que cascateia (CSS herda font-family)
+      // pra todos os <text> internos que nao tem a propriedade propria.
+      const computedFontFamily = computedSvg.fontFamily;
+      if (computedFontFamily) {
+        clone.setAttribute("font-family", computedFontFamily);
+      }
 
       const resolveCssVar = (name: string) => {
         let current = name;
@@ -281,17 +352,82 @@ export function GraphView<TDatum extends Record<string, unknown>>({
       img.src = svgUrl;
       await imgLoaded;
 
+      const safeTitleText = resolvedTitle?.trim() || "";
+      const safeSubtitleText = subtitle?.trim() || "";
+      const headerHeight = safeTitleText || safeSubtitleText ? (safeSubtitleText ? 70 : 46) : 0;
+
+      // Legenda (cor + nome de cada categoria/serie) so existia na tela
+      // (HTML, fora do SVG) - no PNG exportado o grafico saia sem ela.
+      // Monta as linhas aqui (medindo largura de texto num canvas
+      // descartavel) pra poder somar a altura da legenda na altura
+      // final do canvas antes de desenhar.
+      const legendFont = `500 12px ${computedFontFamily || "sans-serif"}`;
+      const legendPadX = 16;
+      const legendGap = 16;
+      const legendSwatch = 10;
+      const legendRowHeight = 22;
+      const legendRows: Array<Array<{ color: string; label: string; x: number }>> = [];
+      if (legendItems.length >= 2) {
+        const measureCtx = document.createElement("canvas").getContext("2d");
+        if (measureCtx) {
+          measureCtx.font = legendFont;
+          let row: Array<{ color: string; label: string; x: number }> = [];
+          let x = legendPadX;
+          legendItems.forEach((item) => {
+            const entryWidth = legendSwatch + 6 + measureCtx.measureText(item.label).width;
+            if (x + entryWidth > width - legendPadX && row.length) {
+              legendRows.push(row);
+              row = [];
+              x = legendPadX;
+            }
+            row.push({ color: item.color, label: item.label, x });
+            x += entryWidth + legendGap;
+          });
+          if (row.length) legendRows.push(row);
+        }
+      }
+      const legendHeight = legendRows.length ? legendRows.length * legendRowHeight + 12 : 0;
+
       const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1));
       const canvas = document.createElement("canvas");
       canvas.width = width * dpr;
-      canvas.height = heightPx * dpr;
+      canvas.height = (heightPx + headerHeight + legendHeight) * dpr;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
       ctx.scale(dpr, dpr);
       ctx.fillStyle = backgroundColor;
-      ctx.fillRect(0, 0, width, heightPx);
-      ctx.drawImage(img, 0, 0, width, heightPx);
+      ctx.fillRect(0, 0, width, heightPx + headerHeight + legendHeight);
+
+      if (safeTitleText) {
+        ctx.fillStyle = resolveCssColorToRgb("var(--foreground)");
+        ctx.textBaseline = "top";
+        ctx.font = `600 16px ${computedFontFamily || "sans-serif"}`;
+        ctx.fillText(safeTitleText, 16, 12);
+      }
+      if (safeSubtitleText) {
+        ctx.fillStyle = resolveCssColorToRgb("var(--muted-foreground)");
+        ctx.textBaseline = "top";
+        ctx.font = `400 12px ${computedFontFamily || "sans-serif"}`;
+        ctx.fillText(safeSubtitleText, 16, safeTitleText ? 34 : 12);
+      }
+
+      ctx.drawImage(img, 0, headerHeight, width, heightPx);
+
+      if (legendRows.length) {
+        ctx.font = legendFont;
+        ctx.textBaseline = "middle";
+        const legendTop = headerHeight + heightPx + 6;
+        legendRows.forEach((row, rowIndex) => {
+          const rowY = legendTop + rowIndex * legendRowHeight + legendRowHeight / 2;
+          row.forEach((entry) => {
+            ctx.fillStyle = entry.color;
+            ctx.fillRect(entry.x, rowY - legendSwatch / 2, legendSwatch, legendSwatch);
+            ctx.fillStyle = resolveCssColorToRgb("var(--foreground)");
+            ctx.fillText(entry.label, entry.x + legendSwatch + 6, rowY + 1);
+          });
+        });
+      }
 
       const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
       if (!blob) return;
@@ -308,10 +444,18 @@ export function GraphView<TDatum extends Record<string, unknown>>({
       if (svgUrl) URL.revokeObjectURL(svgUrl);
       setDownloading(false);
     }
-  }, [downloadFileName, downloading, getChartSvgElement, resolveCssColorToRgb]);
+  }, [
+    downloadFileName,
+    downloading,
+    getChartSvgElement,
+    legendItems,
+    resolveCssColorToRgb,
+    resolvedTitle,
+    subtitle,
+  ]);
 
   const downloadCsv = React.useCallback(() => {
-    const headers = [xKey, ...series.map((s) => s.label)];
+    const headers = [resolvedXLabel, ...series.map((s) => s.label)];
     const escape = (value: unknown) => {
       const text = value === null || value === undefined ? "" : String(value);
       const needsQuotes = /[",\n;]/.test(text);
@@ -337,14 +481,18 @@ export function GraphView<TDatum extends Record<string, unknown>>({
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
-  }, [data, downloadFileName, series, xKey]);
+  }, [data, downloadFileName, resolvedXLabel, series, xKey]);
 
   const openReportWindow = React.useCallback(() => {
     const svgEl = getChartSvgElement();
     if (!svgEl) return;
 
-    const title = downloadFileName;
+    const title = resolvedTitle || downloadFileName;
     const safeTitle = title.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    const safeSubtitle = subtitle?.trim()
+      ? subtitle.replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+      : "";
+    const safeXLabel = resolvedXLabel.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const serialized = new XMLSerializer().serializeToString(svgEl);
 
     const rowsHtml = data
@@ -375,7 +523,8 @@ export function GraphView<TDatum extends Record<string, unknown>>({
   <title>${safeTitle}</title>
   <style>
     body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial; padding: 24px; color: #111827; }
-    h1 { font-size: 18px; margin: 0 0 12px; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p.subtitle { font-size: 13px; margin: 0 0 12px; color: #6b7280; }
     .chart { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 16px; }
     table { border-collapse: collapse; width: 100%; font-size: 12px; }
     th { text-align: left; color: #6b7280; font-weight: 600; }
@@ -383,11 +532,12 @@ export function GraphView<TDatum extends Record<string, unknown>>({
 </head>
 <body>
   <h1>${safeTitle}</h1>
+  ${safeSubtitle ? `<p class="subtitle">${safeSubtitle}</p>` : ""}
   <div class="chart">${serialized}</div>
   <table>
     <thead>
       <tr>
-        <th style="padding:6px 8px;border-bottom:1px solid #e5e7eb">${String(xKey)}</th>
+        <th style="padding:6px 8px;border-bottom:1px solid #e5e7eb">${safeXLabel}</th>
         ${headerCells}
       </tr>
     </thead>
@@ -403,20 +553,22 @@ export function GraphView<TDatum extends Record<string, unknown>>({
     win.document.open();
     win.document.write(html);
     win.document.close();
-  }, [data, downloadFileName, formatValue, getChartSvgElement, series, xKey]);
+  }, [
+    data,
+    downloadFileName,
+    formatValue,
+    getChartSvgElement,
+    resolvedTitle,
+    resolvedXLabel,
+    series,
+    subtitle,
+    xKey,
+  ]);
 
-  const isPie = chartType === "pie" || chartType === "donut";
   const isHorizontalBar = chartType === "bar_horizontal";
   const gridStroke = resolveCssColorToRgb("var(--border)");
   const xAxisAngle = React.useMemo(() => (data.length > 10 ? -30 : 0), [data.length]);
   const xAxisTextAnchor = React.useMemo(() => (data.length > 10 ? "end" : "middle"), [data.length]);
-  const pieColors = [
-    resolveCssColorToRgb("var(--chart-1)"),
-    resolveCssColorToRgb("var(--chart-2)"),
-    resolveCssColorToRgb("var(--chart-3)"),
-    resolveCssColorToRgb("var(--chart-4)"),
-    resolveCssColorToRgb("var(--chart-5)"),
-  ];
   const tickFill = React.useMemo(() => resolveCssColorToRgb("var(--foreground)"), [resolveCssColorToRgb]);
 
   const xTickMaxLen = React.useMemo(() => (data.length > 10 ? 12 : 18), [data.length]);
@@ -557,9 +709,13 @@ export function GraphView<TDatum extends Record<string, unknown>>({
             }))}
             formatValue={formatValue}
             tooltipLabelFormatter={tooltipLabelFormatterSafe}
+            colorByCategory={isSingleCategorySeries}
+            categoryColors={pieColors}
           />
         )}
       </ChartContainer>
+
+      <ChartLegend items={legendItems} />
     </div>
   );
 }

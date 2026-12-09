@@ -26,6 +26,7 @@ export type ApiPerson = {
   avatarUrl: string | null;
   comments?: ApiPersonComment[];
   attachments?: ApiPersonAttachment[];
+  peopleGroups?: string[];
   createdAt: string;
   updatedAt: string;
 };

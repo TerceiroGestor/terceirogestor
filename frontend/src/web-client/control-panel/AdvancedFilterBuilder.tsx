@@ -78,7 +78,7 @@ const DENSITY_STYLES: Record<
   },
 };
 
-const DEFAULT_OPERATORS_BY_TYPE: Record<
+export const DEFAULT_OPERATORS_BY_TYPE: Record<
   SearchFieldDefinition["type"],
   DomainOperator[]
 > = {
@@ -103,7 +103,7 @@ const DEFAULT_OPERATORS_BY_TYPE: Record<
   enum: ["=", "!=", "in", "not_in", "is_null", "not_null"],
 };
 
-function resolveFieldOptions(field: SearchFieldDefinition) {
+export function resolveFieldOptions(field: SearchFieldDefinition) {
   if (field.type === "boolean" && !field.options?.length) {
     return [
       { value: "true", label: "Verdadeiro" },
@@ -125,7 +125,7 @@ function stringifyListValue(values: string[]) {
   return values.join(", ");
 }
 
-function castFieldValue(field: SearchFieldDefinition, value: string) {
+export function castFieldValue(field: SearchFieldDefinition, value: string) {
   if (field.type === "number") return Number(value);
   if (field.type === "boolean") return value === "true";
   return value;

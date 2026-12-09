@@ -1131,6 +1131,7 @@ export function PantryStockModuleClientPage() {
               <GraphView
                 data={graphModel.data}
                 xKey={graphModel.xKey}
+                xLabel={graphModel.xLabel}
                 series={graphModel.series}
                 chartType={graphModel.chartType}
                 className="mt-3"

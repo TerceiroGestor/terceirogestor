@@ -5,6 +5,7 @@ import * as React from "react";
 export type EntityPickerSearchPage<T> = {
   data: T[];
   pageCount: number;
+  totalCount?: number;
 };
 
 /**
@@ -23,6 +24,7 @@ export function useEntityPickerSearch<T>({
   pageSize = 10,
   fetchPage,
   errorMessage = "Falha ao carregar registros.",
+  resetPageDeps = [],
 }: {
   open: boolean;
   pageSize?: number;
@@ -32,11 +34,18 @@ export function useEntityPickerSearch<T>({
     pageSize: number;
   }) => Promise<EntityPickerSearchPage<T>>;
   errorMessage?: string;
+  /**
+   * Dependências extras (ex.: `domain`/filtro avançado) que também devem
+   * voltar a página pra 0, igual já acontece quando `searchText` muda.
+   * Array de tamanho fixo por instância (regra de `useEffect`).
+   */
+  resetPageDeps?: React.DependencyList;
 }) {
   const [rows, setRows] = React.useState<T[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [pageCount, setPageCount] = React.useState(0);
+  const [totalCount, setTotalCount] = React.useState(0);
   const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize });
   const [searchText, setSearchText] = React.useState("");
 
@@ -52,6 +61,7 @@ export function useEntityPickerSearch<T>({
       });
       setRows(response.data);
       setPageCount(response.pageCount);
+      setTotalCount(response.totalCount ?? 0);
     } catch (err) {
       const message =
         err && typeof err === "object" && "message" in err
@@ -60,6 +70,7 @@ export function useEntityPickerSearch<T>({
       setError(message);
       setRows([]);
       setPageCount(0);
+      setTotalCount(0);
     } finally {
       setLoading(false);
     }
@@ -68,7 +79,8 @@ export function useEntityPickerSearch<T>({
   React.useEffect(() => {
     if (!open) return;
     setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }, [open, searchText]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, searchText, ...resetPageDeps]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -88,6 +100,7 @@ export function useEntityPickerSearch<T>({
     loading,
     error,
     pageCount,
+    totalCount,
     pageIndex: pagination.pageIndex,
     pageSize: pagination.pageSize,
     searchText,

@@ -886,6 +886,7 @@ export function ProjectsListModuleClientPage() {
         <GraphView
           data={graphModel.data}
           xKey={graphModel.xKey}
+          xLabel={graphModel.xLabel}
           chartType={graphModel.chartType}
           series={graphModel.series}
           height={420}

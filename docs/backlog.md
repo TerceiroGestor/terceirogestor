@@ -1265,3 +1265,67 @@ do `PaginationCompact` que aceite `pageCount`/`pageIndex` vindos do
 servidor (hoje o componente só recebe esses dois valores já prontos,
 então a adaptação é só no call site, não no componente) e trocar o
 `PaginationBar` do rodapé dessas 4 telas pelo mesmo `leftSlot`.
+
+## Padrão novo de picker de pessoa (Bloco E) só aplicado no piloto, rollout pausado (2026-12-06)
+
+Pedido do usuário em 2026-12-06, feito e testado visualmente com
+sucesso no piloto (`case-people-picker-dialog.tsx`), mas o usuário
+pediu pra pausar aqui por hora em vez de já espalhar pros outros 10
+pickers - não é bug, é trabalho real que falta. Ver
+`docs/terceiro-gestor-plano-revisao-ui-tela-por-tela.md` ("Bloco E")
+pela evidência completa do piloto.
+
+O padrão confirmado (painel de busca igual ao typeview - busca + filtro
+completo + paginação com seletor de tamanho + contagem; colunas
+foto/nome/tipo/idade/grupo; seleção por checkbox com "selecionar
+todos") só foi aplicado em 1 dos 11 `*-picker-dialog.tsx` de pessoa.
+Os outros 10 continuam no padrão antigo (`SearchBar` de texto simples,
+sem filtro, sem coluna de idade/grupo na maioria, seleção variando
+entre single-pick e multi-select já implementado em alguns).
+
+**Gatilho:** quando alguém tocar de novo em qualquer um dos outros 10
+pickers (`attendance-professional-picker-dialog.tsx`,
+`occurrence-people-picker-dialog.tsx`,
+`attendance-people-picker-dialog.tsx`,
+`project-team-picker-dialog.tsx`,
+`project-people-group-picker-dialog.tsx`,
+`action-people-participation-picker-dialog.tsx`,
+`team-member-picker-dialog.tsx`,
+`people-group-people-picker-dialog.tsx`,
+`referral-destination-picker-dialog.tsx` - entidade não-pessoa, só
+ganha paginação/busca, não o padrão de colunas -,
+`case-picker-dialog.tsx` - idem), ou quando o usuário pedir
+explicitamente pra continuar o rollout - aplicar o mesmo padrão do
+piloto, reaproveitando `PersonIdentityCell`/`useEntityPickerSearch`/
+`FilterFieldList`/`FilterFieldValueEditor` já prontos (nenhuma peça
+nova precisa ser inventada, é só repetir a receita do piloto em cada
+arquivo, com checkpoint a cada lote).
+
+## Filtro por "Grupo" não existe (achado durante o teste do novo padrão de picker, 2026-12-06)
+
+Pedido do usuário em 2026-12-06 ("seleciona o campo grupo e aparece um
+select pra selecionar o grupo") - investigado, não implementado:
+decisão explícita do usuário foi testar o resto primeiro e decidir
+depois se vale abrir esta frente agora.
+
+"Grupo" (`ApiPerson.peopleGroups`, adicionado em 2026-12-06 só como
+coluna de exibição) **não é filtrável** hoje:
+
+- Não existe em `peopleSearchView.fields` (`web-client/registry/searchViews/people.ts`).
+- O backend (`buildPeopleWhere` em `backend/src/modules/people/people.filters.ts`)
+  não tem nenhuma cláusula pra filtrar por grupo - seria um `where`
+  relacional (`peopleGroupParticipations.some({ peopleGroupId, isActive: true, deletedAt: null })`),
+  não um campo escalar como os outros filtros de `/people`.
+- As opções do Select não podem ser um enum estático (como
+  `SEX_LABELS`/`STATUS_LABELS` hoje) - precisam da lista real de
+  `PeopleGroup` do tenant, carregada dinamicamente (endpoint já existe:
+  `listPeopleGroups`).
+
+**Gatilho:** se o usuário pedir pra implementar o filtro por Grupo -
+precisa de: 1) uma cláusula nova em `buildPeopleWhere` pro campo
+"grupo" (relacional, não escalar); 2) um campo novo em
+`peopleSearchView.fields` com um jeito de alimentar `options`
+dinamicamente (hoje `SearchFieldDefinition.options` é estático,
+definido no catálogo - pode precisar de um pequeno ajuste de tipo, ou
+resolver via `valueSuggestions` se aceitável buscar só os grupos já
+vistos na página atual, com a mesma limitação aceita hoje pra tags).

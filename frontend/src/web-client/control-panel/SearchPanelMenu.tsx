@@ -18,6 +18,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { AdvancedFilterBuilder } from "@/web-client/control-panel/AdvancedFilterBuilder";
+import { FilterFieldList } from "@/web-client/control-panel/FilterFieldList";
+import { FilterFieldValueEditor } from "@/web-client/control-panel/FilterFieldValueEditor";
 import {
   loadFavorites,
   saveFavorites,
@@ -342,6 +344,8 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
   const [favorites, setFavorites] = React.useState<Array<FavoriteDefinition<TState>>>([]);
   const [saveOpen, setSaveOpen] = React.useState(false);
   const [customFilterOpen, setCustomFilterOpen] = React.useState(false);
+  const [customFilterField, setCustomFilterField] = React.useState<SearchFieldDefinition | null>(null);
+  const [customFilterAdvanced, setCustomFilterAdvanced] = React.useState(false);
   const [name, setName] = React.useState("");
   const [pendingDomain, setPendingDomain] = React.useState<Domain>(domain);
   const allowedCombinators = React.useMemo<DomainCombinator[]>(() => {
@@ -356,6 +360,8 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
   React.useEffect(() => {
     if (!customFilterOpen) return;
     setPendingDomain(domain);
+    setCustomFilterField(null);
+    setCustomFilterAdvanced(false);
   }, [customFilterOpen, domain]);
 
   const persist = React.useCallback(
@@ -651,40 +657,75 @@ export function SearchPanelMenu<TState extends Record<string, unknown>>({
       </Dialog>
 
       <Dialog open={customFilterOpen} onOpenChange={setCustomFilterOpen}>
-        <DialogContent className="w-[min(96vw,68rem)]">
+        <DialogContent className={customFilterAdvanced ? "w-[min(96vw,68rem)]" : "sm:max-w-md"}>
           <DialogHeader>
             <DialogTitle>Filtro personalizado</DialogTitle>
           </DialogHeader>
-          {hasAdvancedFilters && allowAdvancedFilters ? (
-            <AdvancedFilterBuilder
-              key={customFilterOpen ? "open" : "closed"}
-              searchView={searchView}
-              value={pendingDomain}
-              onChange={setPendingDomain}
-              density="line"
-              syncFromValue={false}
-              allowedCombinators={allowedCombinators}
+
+          {!hasAdvancedFilters || !allowAdvancedFilters ? (
+            <div className="text-sm text-muted-foreground">Nenhum filtro configurado.</div>
+          ) : customFilterAdvanced ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setCustomFilterAdvanced(false)}
+                className="text-left text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                ← Voltar pro filtro simples
+              </button>
+              <AdvancedFilterBuilder
+                key={customFilterOpen ? "open" : "closed"}
+                searchView={searchView}
+                value={pendingDomain}
+                onChange={setPendingDomain}
+                density="line"
+                syncFromValue={false}
+                allowedCombinators={allowedCombinators}
+                valueSuggestions={valueSuggestions}
+                className="max-h-[65vh] overflow-auto pr-1"
+              />
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setCustomFilterOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    onDomainChange(pendingDomain);
+                    setCustomFilterOpen(false);
+                  }}
+                >
+                  Aplicar
+                </Button>
+              </DialogFooter>
+            </>
+          ) : customFilterField ? (
+            <FilterFieldValueEditor
+              field={customFilterField}
+              domain={domain}
               valueSuggestions={valueSuggestions}
-              className="max-h-[65vh] overflow-auto pr-1"
+              onBack={() => setCustomFilterField(null)}
+              onApply={(condition) => {
+                onDomainChange(upsertAndCondition(domain, customFilterField.name, condition));
+                setCustomFilterField(null);
+              }}
             />
           ) : (
-            <div className="text-sm text-muted-foreground">Nenhum filtro configurado.</div>
+            <>
+              <FilterFieldList
+                fields={searchView.fields}
+                domain={domain}
+                onSelectField={setCustomFilterField}
+              />
+              <button
+                type="button"
+                onClick={() => setCustomFilterAdvanced(true)}
+                className="text-left text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                Filtro avançado (combinar vários campos com E/OU)
+              </button>
+            </>
           )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setCustomFilterOpen(false)}>
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                onDomainChange(pendingDomain);
-                setCustomFilterOpen(false);
-              }}
-              disabled={!hasAdvancedFilters || !allowAdvancedFilters}
-            >
-              Aplicar
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

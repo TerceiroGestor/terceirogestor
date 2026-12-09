@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, XAxis, YAxis } from "recharts";
 import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { resolveAxisLabel, truncateText, type AxisLabelByValue } from "./chartUtils";
 
@@ -159,6 +159,8 @@ export function HorizontalBarChartView({
   series,
   formatValue,
   tooltipLabelFormatter,
+  colorByCategory,
+  categoryColors,
 }: {
   width?: number;
   height?: number;
@@ -172,7 +174,10 @@ export function HorizontalBarChartView({
   series: HorizontalBarChartSeries[];
   formatValue: (value: unknown) => string;
   tooltipLabelFormatter: (value: unknown, payload: unknown[]) => string;
+  colorByCategory?: boolean;
+  categoryColors?: string[];
 }) {
+  const useCategoryColors = Boolean(colorByCategory) && series.length === 1;
   const safeWidth = toFiniteNumber(width);
   const safeHeight = toFiniteNumber(height);
   const hasSize = safeWidth > 0 && safeHeight > 0;
@@ -251,11 +256,23 @@ export function HorizontalBarChartView({
         <Bar
           key={s.key}
           dataKey={s.key}
-          fill={s.color}
+          fill={useCategoryColors ? undefined : s.color}
           radius={[0, 6, 6, 0]}
           maxBarSize={maxBarSize}
           minPointSize={2}
         >
+          {useCategoryColors
+            ? keyed.data.map((_, index) => (
+                <Cell
+                  key={`cell-${index}`}
+                  fill={
+                    categoryColors?.length
+                      ? categoryColors[index % categoryColors.length]
+                      : s.color
+                  }
+                />
+              ))
+            : null}
           {idx === 0 ? (
             <LabelList dataKey={keyed.keyField} content={<CategoryLabel labelByKey={keyed.labelByKey} fill={tickFill} />} />
           ) : null}

@@ -204,7 +204,7 @@ avançado têm a mesma altura/tipografia nos 3; redimensionar a janela
 pra forçar wide↔compact, confirmar que os 3 botões do rodapé continuam
 funcionando nos dois.
 
-### Bloco D — Novo fluxo de filtro: campo → dialog de valor → chip (o item novo desta rodada)
+### Bloco D — Novo fluxo de filtro: campo → dialog de valor → chip — 🟡 D1/D2/D3/D5 feitas em 2026-12-06, D4 ainda não (depende do Bloco E)
 
 **A ideia do usuário:** em vez de abrir um builder genérico onde o
 usuário escolhe campo+operador+valor numa linha, mostrar primeiro a
@@ -314,7 +314,69 @@ campos, clicar em "Status" → dialog com Select já populado → confirmar
 → chip aparece no painel com o rótulo certo ("Status: Ativo"); salvar
 como favorito → reabrir a tela → favorito aplica o mesmo filtro.
 
-### Bloco E — Consolidar diálogos de picker de vínculo — 🟡 E1-E3 feitas em 2026-12-04, E4 revertida (pendente teste do piloto), falta E5
+**Implementado em 2026-12-06** (motivado pelo teste visual real do
+piloto do Bloco E - usuário relatou "filtro cheio de data" e "não dava
+pra filtrar direito", exatamente o problema que este bloco já tinha
+sido desenhado pra resolver):
+
+- **Tarefa D1 ✅:** `web-client/control-panel/FilterFieldList.tsx` -
+  lista de campos (`searchView.fields`), com busca por nome quando há
+  mais de 6 campos, indicador "Ativo" nos campos já filtrados (mesmo
+  padrão visual do `renderGroupButtons` de "Agrupar por").
+- **Tarefa D2 ✅:** `web-client/control-panel/FilterFieldValueEditor.tsx`
+  - recebe 1 `SearchFieldDefinition`, renderiza o controle certo:
+  `date`→2 inputs De/Até (operador `between`, mesmo formato que
+  `QuickDateRangeFilter` já comitava, só que com confirmação explícita
+  em vez de aplicar a cada tecla); `number`→Select de operador
+  (Igual/Maior/Menor/Entre) + input(s); `select`/`enum`/`boolean`→Select
+  único com `field.options` (boolean ganha Verdadeiro/Falso sintéticos,
+  reaproveitando `resolveFieldOptions` - exportado de
+  `AdvancedFilterBuilder.tsx` pra não duplicar); `multi-select`→chips
+  clicáveis (operador `in`).
+- **Tarefa D3 ✅:** campo sem `options` estáticas (ex.: `tags`, que é
+  `multi-select` mas sem catálogo fixo) cai pra `valueSuggestions`
+  (já existia, usado pelo `AdvancedFilterBuilder` antigo) - se
+  retornar valores, vira Select/chips desses valores; campo `text`
+  sem sugestões vira Input livre (operador `contains`/primeiro
+  operador configurado).
+- **Tarefa D4:** não feita - depende do Bloco E ter um picker
+  consolidado pro tipo de entidade certo (nenhum campo de
+  `peopleSearchView` hoje é do tipo "referência a outra entidade", então
+  não bloqueou nada até agora).
+- **Tarefa D5 ✅:** o dialog "Filtro personalizado" em
+  `SearchPanelMenu.tsx` agora abre no fluxo novo por padrão (campo →
+  valor, com confirmação já aplicando a condição e voltando pra lista
+  de campos, pra dar pra adicionar vários filtros em sequência sem
+  fechar o dialog). O `AdvancedFilterBuilder` antigo não foi apagado -
+  fica atrás de um link "Filtro avançado (combinar vários campos com
+  E/OU)" na tela 1, exatamente como o plano previa.
+- **Tarefa D6/D7:** não feitas como piloto isolado - a mudança já
+  entrou direto em `SearchPanelMenu.tsx`, que é compartilhado por
+  **todas** as telas que usam "Filtro personalizado" (não só o picker
+  que motivou a mudança) - rollout e piloto colapsaram no mesmo commit
+  porque o componente já era único.
+
+  **Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+  eslint src/web-client/control-panel/FilterFieldList.tsx
+  src/web-client/control-panel/FilterFieldValueEditor.tsx
+  src/web-client/control-panel/SearchPanelMenu.tsx
+  src/web-client/control-panel/AdvancedFilterBuilder.tsx` → 4
+  problemas, todos `react-hooks/set-state-in-effect` pré-existentes
+  (confirmado por `git diff` - as linhas marcadas já disparavam o
+  aviso antes desta mudança); os 2 componentes novos, zero problema;
+  `npm run build` → sucesso.
+
+  **Achado que não foi resolvido ainda:** "Grupo" (pedido do usuário no
+  teste do Bloco E) não é um campo filtrável hoje - nem existe em
+  `peopleSearchView.fields`, nem o backend (`buildPeopleWhere`) sabe
+  filtrar por grupo (é uma relação, não um campo escalar). Adicionar
+  isso precisa de: 1) um novo campo no `peopleSearchView` com `options`
+  carregadas dinamicamente (lista de `PeopleGroup` do tenant, não um
+  enum estático) e 2) suporte no backend pra filtrar por
+  `peopleGroupParticipations.some({ peopleGroupId })`. Maior que o
+  resto deste bloco - ver pergunta ao usuário antes de prosseguir.
+
+### Bloco E — Consolidar diálogos de picker de vínculo — 🟡 piloto feito e testado em 2026-12-06, rollout pausado a pedido do usuário (ver `docs/backlog.md`)
 
 (Mesmo conteúdo do Bloco "Fase 4" do plano anterior, repetido aqui por
 ser pré-requisito direto da Tarefa D4.)
@@ -441,9 +503,85 @@ paginação/busca em 9/11.
     `people-group-people-picker-dialog.tsx`) quando a Tarefa E4 for
     refeita de verdade.
 
-  **Pendente antes de refazer:** teste visual manual real (não só
-  pergunta de sim/não) da Tarefa E3 no navegador, nos passos descritos
-  ali - só depois disso a Tarefa E4 volta a ser tentada.
+  O teste visual real da Tarefa E3 (2026-12-06) trouxe feedback do
+  usuário que **redefine o padrão de picker** - não é só um bug, é um
+  novo requisito pra todos os `*-picker-dialog.tsx` de pessoa:
+
+  **Padrão novo de "picker de pessoa" (pedido do usuário, 2026-12-06):**
+  1. Painel de busca igual ao do typeview - busca + filtro completo +
+     paginação (não só uma `SearchBar` de texto simples).
+  2. Tabela sempre com foto, nome, tipo, idade e grupo.
+  3. Filtro por todos os campos (não só texto livre).
+  4. Seleção com checkbox à esquerda + checkbox de "selecionar todos"
+     no cabeçalho (mesmo com pickers que hoje só pegam 1 pessoa por
+     vez - dá pra chamar `onPick` em loop, como `handleBulkAdd` já faz
+     em `people-group-people-picker-dialog.tsx`).
+
+  **Achado que virou mudança de backend:** o item 2 (coluna "Grupo")
+  não dava pra fazer só no frontend - `GET /people` nunca retornou os
+  grupos da pessoa (confirmado no tipo `ApiPerson` e no módulo People
+  do backend; só o módulo People-Groups sabe quem está em qual grupo,
+  pelo lado inverso). Perguntei ao usuário, que pediu pra fazer a
+  mudança de backend agora:
+  - `backend/src/modules/people/people.service.ts` - `findAll` passou
+    a incluir `peopleGroupParticipations` (filtradas por `isActive:
+    true, deletedAt: null`, mesma convenção já usada em
+    `people-groups.service.ts`) com `select` até `peopleGroup.name`
+    (sem bare `include`, respeitando a regra de nunca vazar campo
+    sensível); `mapPerson` passou a devolver `peopleGroups: string[]`
+    a partir disso. Mudança aditiva, sem migration (o relacionamento
+    já existia no schema).
+  - `frontend/src/modules/people/api/types/people.ts` - `ApiPerson`
+    ganhou `peopleGroups?: string[]`.
+
+  **Piloto redesenhado:** `case-people-picker-dialog.tsx` reescrito do
+  zero no novo padrão - `SearchBar` com `facets`/`leftSlot`
+  (`PaginationCompact`, Bloco B)/`rightSlot` (`SearchPanelMenu` +
+  `peopleSearchView`, filtro completo igual à tela de Pessoas);
+  colunas `select` (checkbox + "selecionar todos" no header),
+  `PersonIdentityCell` (foto+nome+tipo), Idade, Grupo; seleção múltipla
+  com footer "Selecionados: N" + "Adicionar (N)" (chama `onPick` em
+  loop, sem mudar o contrato da prop existente). Rodapé `PaginationBar`
+  removido - só o `PaginationCompact` do painel, igual ao padrão que
+  já fechamos no Bloco B pras telas de lista.
+
+  Reaproveitamento em vez de nova duplicação: `serializePeopleDomain`
+  (conversão de `Domain` pro formato `AdvancedFilter[]` que `/people`
+  espera) já existia duplicada 2x antes desta sessão
+  (`people-group-people-picker-dialog.tsx` e
+  `web-client/data-provider/rest/people.ts`) - em vez de duplicar uma
+  3ª vez, exportei a versão de `data-provider/rest/people.ts` (import
+  de `modules/` → `web-client/data-provider/rest/` é a direção
+  permitida pela regra do `AGENTS.md`) e o picker importa de lá.
+
+  Generalização trazida de volta pro hook da Tarefa E2:
+  `resetPageDeps` (removida no revert da Tarefa E4, precisa de novo
+  agora que este piloto filtra por `domain`) - `totalCount` não foi
+  trazida de volta, não tem uso neste piloto.
+
+  **Evidência:** `cd backend && npx tsc --noEmit -p tsconfig.build.json`
+  → 0 erros; `npx eslint src/modules/people/people.service.ts` → 20
+  problemas, todos pré-existentes (confirmado por contagem antes/depois
+  da mudança); `npm test -- people` → 4 suites, 15 testes, todos
+  passando; `npm run build` → sucesso. `cd frontend && npx tsc
+  --noEmit` → 0 erros; `npx eslint
+  src/modules/cases/features/detail/ui/case-people-picker-dialog.tsx
+  src/web-client/hooks/useEntityPickerSearch.ts
+  src/web-client/data-provider/rest/people.ts` → 1 problema, mesma
+  categoria pré-existente de sempre; `npm run build` → sucesso.
+
+  **Teste visual real confirmado pelo usuário em 2026-12-06** - 4
+  ajustes pedidos depois do primeiro teste (seletor de tamanho de
+  página, contagem total, e o novo fluxo de filtro do Bloco D inteiro,
+  motivado por este teste) já corrigidos e confirmados numa segunda
+  rodada ("Bom!"). **Decisão do usuário:** pausar aqui por hora em vez
+  de já espalhar pros outros 10 pickers - rollout registrado em
+  `docs/backlog.md` ("Padrão novo de picker de pessoa (Bloco E) só
+  aplicado no piloto, rollout pausado") com gatilho pra quando alguém
+  tocar de novo num desses arquivos ou pedir explicitamente pra
+  continuar. Filtro por "Grupo" também registrado separadamente lá
+  (precisa de mais uma mudança de backend, decisão de quando fazer
+  também adiada pelo usuário).
 - **Tarefa E5 (habilita a Tarefa D4):** depois que um picker de uma
   entidade está consolidado (ex.: pessoa), ele pode ser aberto em "modo
   filtro" (1 seleção, devolve o valor em vez de vincular) — pequeno
@@ -451,6 +589,137 @@ paginação/busca em 9/11.
   migrado, não um componente novo.
 
 ### Bloco F — `GraphView`: corrigir bugs reais + preparar pra mais módulos
+
+**✅ F1/F2/F3/F4 feitas, testadas manualmente (2 rodadas de ajuste) e
+confirmadas pelo usuário em 2026-12-06, módulo `people` ("Ficou muito
+bom!"). F5/F6 não entraram nesta rodada — ninguém pediu, ficam como
+estavam no plano (ver Parte 3, item 9).**
+
+Achados do teste real (2026-12-06), já corrigidos:
+
+- CSV e corte/"Outros" confirmados OK pelo usuário.
+- **PNG exportado com fonte diferente da tela e sem título** — causa:
+  o `<svg>` clonado pra gerar o PNG é carregado isolado (via
+  `<img>`/canvas), sem herdar o `font-family` do documento original,
+  caindo na fonte genérica (serifada) do navegador. Corrigido em
+  `GraphView.tsx` (`downloadPng`): `font-family` computado é copiado
+  pro elemento raiz do clone (cascateia via CSS pra todo `<text>`
+  interno sem a propriedade própria). Título também não existia no PNG
+  (só no relatório HTML) — `GraphView` ganhou props novas `title?` (cai
+  pra `downloadFileName` quando omitida — zero call site precisou
+  mudar) e `subtitle?` (opcional, sem efeito se omitida); `downloadPng`
+  agora desenha um cabeçalho (título + subtítulo) no canvas antes do
+  gráfico, e `openReportWindow` ganhou a mesma linha de subtítulo.
+  Módulo `people` não tinha `downloadFileName` configurado (caía no
+  literal "grafico") — corrigido pra `"Pessoas"`
+  (`people-module-contract.tsx`); `people-list-module-client-page.tsx`
+  passa `subtitle` com um resumo legível do filtro ativo (busca +
+  condições do domínio, reaproveitando `queryFacets` que o `SearchBar`
+  já calculava) — os outros 14 módulos ganham só o título automático
+  (via `downloadFileName`), sem subtítulo (não pedido, não implementado
+  pra eles).
+- **Pedido de padronização: gráfico de categoria única (1 métrica, ex.:
+  contagem por Tag) deveria ficar tão rico visualmente quanto o de
+  série-por-tempo (cada coluna com cor própria, legenda, rótulo com
+  nome da categoria + valor)** — confirmado que o motivo da diferença
+  era estrutural: `buildTimeSeriesModel` já gera 1 série por categoria
+  (cor + legenda + rótulo automáticos), mas `buildCategorySeriesModel`
+  sempre colapsava tudo numa única série "value" (1 cor só, sem
+  legenda). Corrigido tornando esse visual o padrão: `BarChartView`/
+  `HorizontalBarChartView` ganharam `colorByCategory?`/
+  `categoryColors?` — quando há 1 série só e o tipo é barra (vertical
+  ou horizontal), cada barra ganha uma cor do mesmo palette de 10 cores
+  do F4 (via `<Cell>`, mesma técnica do gráfico de pizza) em vez de
+  cor única; o rótulo acima da barra passa a mostrar o nome da
+  categoria junto do valor (antes só o valor); `GraphView.tsx` monta a
+  legenda a partir das categorias nesse caso (mesma lógica já usada pra
+  pizza). Pizza/donut e gráficos com métrica múltipla (que já tinham
+  cor+legenda por série) não mudam.
+- Checkpoint desta rodada: `tsc --noEmit` 0 erros; `eslint` nos
+  arquivos tocados → só os mesmos erros pré-existentes de baseline
+  (`resolveCssColorToRgb`, `react-hooks/set-state-in-effect`), nenhum
+  novo; `npm run build` sucesso.
+
+**2ª rodada de teste real (mesmo dia) trouxe 2 ajustes, já corrigidos:**
+
+- **Rótulo errado em cada barra ("Contagem" repetido).** Causa: pra
+  mostrar o nome da categoria acima da barra colorida (tentativa
+  inicial), o código dependia do `payload` que o `LabelList` do
+  recharts injeta no componente de `content` - na prática esse
+  `payload` não chega de forma confiável nesse ponto, então sempre
+  caía no fallback (rótulo da métrica, ex. "Contagem", repetido em
+  toda barra). Corrigido removendo essa tentativa: como o nome da
+  categoria já aparece no eixo X embaixo de cada barra, o rótulo acima
+  volta a mostrar só o valor (comportamento de antes, sem a cor por
+  categoria) - `BarChartView.tsx`, `showSeriesLabel` não força mais
+  `true` pra esse caso.
+- **PNG precisava descrever a análise/agrupamento/filtro feito e ter
+  legenda.** `GraphViewModel` ganhou `metricLabel: string` (a mesma
+  descrição "Contagem"/"Soma de Idade" etc. que já existia por dentro
+  de `graph-builder.ts`, agora exposta); `people-list-module-client-page.tsx`
+  monta o `subtitle` do `GraphView` como
+  `"Análise: <métrica> por <agrupamento> — Filtro: <resumo do filtro ou
+  "Nenhum filtro ativo">"` (reaproveita `queryFacets`, que o `SearchBar`
+  já calculava). Legenda: antes só existia como `<div>` HTML fora do
+  SVG (não entrava no PNG, que só captura o `<svg>` do gráfico);
+  `downloadPng` (`GraphView.tsx`) agora mede e desenha as mesmas
+  `legendItems` direto no `canvas` (cor + texto, quebrando linha quando
+  não cabe na largura), numa faixa abaixo do gráfico, antes de gerar o
+  PNG final - mesmas informações, 2 lugares (tela via `ChartLegend`,
+  export via `canvas`).
+- Checkpoint desta 2ª rodada: `tsc --noEmit` 0 erros (precisou mover
+  `isPie`/`isSingleCategorySeries`/`pieColors`/`legendItems` pra antes
+  de `downloadPng` no arquivo, já que o TS acusa variável usada antes
+  de declarada mesmo dentro de um `useCallback` cujo corpo só executa
+  depois); `eslint` nos arquivos tocados → só os mesmos erros
+  pré-existentes de baseline, nenhum novo; `npm run build` sucesso.
+- **Confirmado pelo usuário** ("Ficou muito bom!") — único ajuste
+  restante: faltava padding entre o cabeçalho (título/subtítulo) e o
+  gráfico no PNG exportado (gráfico encostando no texto). Corrigido
+  aumentando `headerHeight` (`GraphView.tsx`, `downloadPng`) de 34/58
+  pra 46/70px (sem subtítulo/com subtítulo) - só a constante, sem
+  mudar a lógica de desenho. `tsc --noEmit` 0 erros; mudança pontual
+  de 2 números, sem necessidade de novo `eslint`/`build` completo.
+
+**Bloco F encerrado em 2026-12-06.** F5/F6 e o rollout de `GraphView`
+pros 7 módulos que não têm hoje continuam em aberto (Parte 3, item 9 -
+"por último, maior esforço relativo por módulo"), sem pedido do
+usuário até agora.
+
+Evidência da rodada anterior (F1-F4, antes do teste real):
+
+- **F1 (corte antes de ordenar por métrica) + F2 (bucket "Outros")**:
+  `graph-builder.ts` → `buildCategorySeriesModel` agora finaliza o
+  valor de cada categoria primeiro, ordena por valor desc, corta em
+  `maxGroups` (padrão 24), e soma o que foi cortado numa entrada
+  `Outros (N)` usando um merge correto dos acumuladores brutos (não dos
+  valores já finalizados — importante pra `avg`/`min`/`max`/
+  `distinct_count`, onde somar valores finalizados daria resultado
+  errado). Função morta `compareGraphSortValues` removida.
+- **F3 (cabeçalho "x" no CSV/relatório)**: `GraphViewModel` ganhou
+  `xLabel: string` (preenchido com `groupField.label`/`timeField.label`
+  em `graph-builder.ts`); `GraphView.tsx` recebe `xLabel?` como prop
+  nova, com fallback pra "Categoria", e usa esse valor (escapado em
+  `openReportWindow`) no lugar do literal `"x"` em `downloadCsv` e no
+  relatório HTML. Prop `xLabel={graphModel.xLabel}` adicionada nos 15
+  call-sites de `<GraphView>` (confirmado via grep: exatamente 15
+  arquivos, igual o total de usos existente).
+- **F4 (paleta curta + sem legenda)**: `globals.css` ganhou
+  `--chart-6` a `--chart-10` (light + dark, hues espalhados — os 5
+  originais estavam todos entre 200-260°) + os mapeamentos
+  `--color-chart-6..10` no bloco `@theme inline`; `DEFAULT_COLOR_TOKENS`
+  (`graph-builder.ts`) e `pieColors` (`GraphView.tsx`) passam de 5 pra
+  10 cores; componente novo `ChartLegend.tsx` (não renderiza nada com
+  <2 itens) exportado em `charts/index.ts` e montado em `GraphView.tsx`
+  logo depois do `ChartContainer`.
+- Checkpoint: `tsc --noEmit` 0 erros; `eslint` nos arquivos tocados →
+  só erros pré-existentes confirmados via baseline (`resolveCssColorToRgb`
+  em `GraphView.tsx`, `react-hooks/set-state-in-effect` nos 15
+  call-sites — mesmo padrão repetido em toda tela de lista do projeto,
+  nenhum na linha nova de `xLabel`); `npm run build` sucesso.
+- **Pendente:** teste manual real no navegador, módulo `people`, com
+  mais de 10 grupos/categorias reais pra ver o corte + "Outros" + 10
+  cores + legenda ao mesmo tempo.
 
 Pesquisa confirmou que o `GraphView` é bem mais capaz do que parecia
 (suporta `count/sum/avg/min/max/distinct_count`, não só contagem; já

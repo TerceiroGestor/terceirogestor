@@ -253,6 +253,7 @@ export const peopleListModuleDefinition = defineRecordModule<PeopleListQueryStat
       icon: <BarChart3 className="size-4" />,
       params: {
         builder: {
+          downloadFileName: "Pessoas",
           fields: [
             { field: "status", label: "Status", kind: "dimension" },
             { field: "personType", label: "Tipo", kind: "dimension" },
