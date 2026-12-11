@@ -74,7 +74,7 @@ export type OccurrencesDetailLayoutContext = DetailShellAuditContext & {
   ) => void;
   onOpenPerson: (personId: string) => void;
   onAddPerson: () => void;
-  onRemovePerson: (link: ApiOccurrencePerson) => void;
+  onBulkRemovePeople: (links: ApiOccurrencePerson[]) => void;
   auditVisibleCount: number;
   onAuditVisibleCountChange: React.Dispatch<React.SetStateAction<number>>;
 };
@@ -245,7 +245,7 @@ export const occurrencesDetailLayout: DetailLayoutConfig<OccurrencesDetailLayout
       label: "Envolvidos",
       badge: ({ people }) => people.length,
       flushContent: true,
-      content: ({ mode, readOnly, canEdit, people, peopleLoading, onOpenPerson, onAddPerson, onRemovePerson }) => (
+      content: ({ mode, readOnly, canEdit, people, peopleLoading, onOpenPerson, onAddPerson, onBulkRemovePeople }) => (
         <OccurrencePeopleSection
           rows={mode === "edit" ? people : []}
           loading={peopleLoading}
@@ -253,7 +253,7 @@ export const occurrencesDetailLayout: DetailLayoutConfig<OccurrencesDetailLayout
           canAdd={!readOnly && canEdit && mode === "edit"}
           onOpenPerson={onOpenPerson}
           onAddPerson={onAddPerson}
-          onRemovePerson={onRemovePerson}
+          onBulkRemovePeople={onBulkRemovePeople}
         />
       ),
       emptyLabel: "Salve a ocorrência para vincular pessoas.",

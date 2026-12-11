@@ -6,7 +6,6 @@ import {
 } from "@/modules/core/admin/admin.constants";
 import type {
   AdminAuditRecord,
-  AdminPermissionRecord,
   AdminRoleRecord,
   AdminSettingsOverviewRecord,
   AdminTenantRecord,
@@ -25,7 +24,6 @@ import {
   listUsers,
   resetUserMfa,
   type AdminAuditLog,
-  type PermissionSummary,
   type RoleSummary,
   updateRole,
   updateUser,
@@ -114,24 +112,12 @@ function mapAdminRoleRecord(role: RoleSummary): AdminRoleRecord {
 
   return {
     ...role,
+    tags: role.tags ?? [],
     permissionKeys: role.permissions.map((permission) => permission.key),
     modules: moduleKeys.map((key) => RBAC_MODULE_LABELS[key] ?? key),
     moduleKeys,
     permissionCount: role.permissions.length,
     moduleCount: moduleKeys.length,
-  };
-}
-
-function mapPermissionRecord(permission: PermissionSummary): AdminPermissionRecord {
-  const parsed = splitPermissionKey(permission.key);
-  const moduleKey = parsed?.moduleKey ?? "outros";
-  const action = parsed?.action ?? "read";
-
-  return {
-    ...permission,
-    moduleKey,
-    moduleLabel: RBAC_MODULE_LABELS[moduleKey] ?? moduleKey,
-    action,
   };
 }
 
@@ -171,17 +157,6 @@ function searchRolesLocally(rows: AdminRoleRecord[], searchText: string) {
       ...row.moduleKeys,
       ...row.permissionKeys,
     ].some((entry) => includesFoldedText(entry, query)),
-  );
-}
-
-function searchPermissionsLocally(rows: AdminPermissionRecord[], searchText: string) {
-  const query = searchText.trim();
-  if (!query) return rows;
-
-  return rows.filter((row) =>
-    [row.key, row.description, row.moduleLabel, row.moduleKey, row.action].some((entry) =>
-      includesFoldedText(entry, query),
-    ),
   );
 }
 
@@ -233,11 +208,6 @@ function filterRoles(rows: AdminRoleRecord[], args: SearchArgs) {
     }
   });
   return searchRolesLocally(filtered, args.searchText ?? "");
-}
-
-function filterPermissions(rows: AdminPermissionRecord[], args: SearchArgs) {
-  const filtered = matchesDomainList(rows, args);
-  return searchPermissionsLocally(filtered, args.searchText ?? "");
 }
 
 function matchesDomainList<TRecord extends Record<string, unknown>>(
@@ -308,16 +278,6 @@ export async function searchAdminRoles(
   const roles = await listRoles(token);
   const mapped = roles.map(mapAdminRoleRecord);
   const filtered = filterRoles(mapped, args);
-  return paginateLocalResults(filtered, args);
-}
-
-export async function searchAdminPermissions(
-  token: string,
-  args: SearchArgs,
-): Promise<SearchResult<AdminPermissionRecord>> {
-  const permissions = await listPermissions(token);
-  const mapped = permissions.map(mapPermissionRecord);
-  const filtered = filterPermissions(mapped, args);
   return paginateLocalResults(filtered, args);
 }
 
@@ -413,6 +373,8 @@ export async function createAdminUser(
     isActive?: boolean;
     roleIds?: string[];
     avatarUrl?: string;
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   const user = await createUser(token, payload);
@@ -429,6 +391,8 @@ export async function updateAdminUser(
     isActive?: boolean;
     roleIds?: string[];
     avatarUrl?: string;
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   const user = await updateUser(token, userId, payload);
@@ -446,6 +410,8 @@ export async function createAdminRole(
     name: string;
     description?: string;
     permissionKeys?: string[];
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   const role = await createRole(token, payload);
@@ -459,6 +425,8 @@ export async function updateAdminRole(
     name?: string;
     description?: string;
     permissionKeys?: string[];
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   const role = await updateRole(token, roleId, payload);
@@ -474,6 +442,8 @@ export async function updateAdminTenant(
     cnpj?: string;
     startYear?: number;
     description?: string;
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   return updateTenantProfile(token, payload);

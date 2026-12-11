@@ -17,7 +17,6 @@ import {
   readAdminTenant,
   readAdminUser,
   searchAdminAuditLogs,
-  searchAdminPermissions,
   searchAdminRoles,
   searchAdminUsers,
   updateAdminRole,
@@ -238,8 +237,6 @@ export function createRestDataProvider({ token }: { token: string | null }): Dat
             return (await searchAdminUsers(authToken, args)) as unknown as SearchResult<T>;
           case "admin.roles":
             return (await searchAdminRoles(authToken, args)) as unknown as SearchResult<T>;
-          case "admin.permissions":
-            return (await searchAdminPermissions(authToken, args)) as unknown as SearchResult<T>;
           case "admin.audit":
             return (await searchAdminAuditLogs(authToken, args)) as unknown as SearchResult<T>;
           case "pantry.history":

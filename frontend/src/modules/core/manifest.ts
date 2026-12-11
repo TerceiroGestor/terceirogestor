@@ -4,7 +4,6 @@ import {
   Building2,
   Home,
   Settings,
-  Shield,
   ShieldCheck,
   Users,
   ScrollText,
@@ -49,14 +48,6 @@ export const coreManifest: ModuleManifest = {
       groupLabel: NAV_GROUPS.ADMINISTRACAO,
       permissionsAny: ["roles.manage"],
       order: 40,
-    },
-    {
-      title: "Permissões",
-      href: "/admin/permissions",
-      icon: Shield,
-      groupLabel: NAV_GROUPS.ADMINISTRACAO,
-      permissionsAny: ["roles.manage"],
-      order: 50,
     },
     {
       title: "Auditoria",

@@ -3,6 +3,26 @@ import { PrismaService } from '../../core/prisma/prisma.service';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 
+function normalizeTags(tags?: string[] | null) {
+  if (!tags) return null;
+  const cleaned = Array.from(
+    new Set(tags.map((tag) => tag.trim()).filter(Boolean)),
+  );
+  return cleaned.length ? JSON.stringify(cleaned) : null;
+}
+
+function parseTags(value: string | null | undefined) {
+  if (!value) return [] as string[];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.map((tag) => String(tag ?? '').trim()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 @Injectable()
 export class RolesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -22,6 +42,8 @@ export class RolesService {
       id: role.id,
       name: role.name,
       description: role.description,
+      tags: parseTags(role.tags),
+      internalNotes: role.internalNotes,
       permissions: role.permissions.map((entry) => ({
         id: entry.permission.id,
         key: entry.permission.key,
@@ -38,6 +60,8 @@ export class RolesService {
         tenantId,
         name: dto.name,
         description: dto.description ?? null,
+        tags: normalizeTags(dto.tags),
+        internalNotes: dto.internalNotes ?? null,
       },
     });
 
@@ -69,6 +93,10 @@ export class RolesService {
       data: {
         name: dto.name ?? existing.name,
         description: dto.description ?? existing.description,
+        ...(dto.tags !== undefined ? { tags: normalizeTags(dto.tags) } : {}),
+        ...(dto.internalNotes !== undefined
+          ? { internalNotes: dto.internalNotes }
+          : {}),
       },
     });
 
@@ -117,6 +145,8 @@ export class RolesService {
       id: role.id,
       name: role.name,
       description: role.description,
+      tags: parseTags(role.tags),
+      internalNotes: role.internalNotes,
       permissions: role.permissions.map((entry) => ({
         id: entry.permission.id,
         key: entry.permission.key,

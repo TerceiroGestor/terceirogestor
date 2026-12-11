@@ -51,7 +51,7 @@ export type CasesDetailLayoutContext = DetailShellAuditContext & {
   people: ApiCasePerson[];
   onOpenPerson: (personId: string) => void;
   onAddPerson: () => void;
-  onRemovePerson: (link: ApiCasePerson) => void;
+  onBulkRemovePeople: (links: ApiCasePerson[]) => void;
   report: ApiCaseReport | null;
   reportLoading: boolean;
   onOpenOccurrence: (occurrenceId: string) => void;
@@ -248,7 +248,7 @@ export const casesDetailLayout: DetailLayoutConfig<CasesDetailLayoutContext> = {
           canAdd={!context.readOnly && context.canEdit && context.mode === "edit"}
           onOpenPerson={context.onOpenPerson}
           onAddPerson={context.onAddPerson}
-          onRemovePerson={context.onRemovePerson}
+          onBulkRemovePeople={context.onBulkRemovePeople}
         />
       ),
       emptyLabel: "Salve o caso para vincular pessoas.",

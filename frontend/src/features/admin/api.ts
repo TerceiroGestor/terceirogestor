@@ -13,6 +13,8 @@ export type AdminUser = {
   avatarUrl?: string | null;
   isActive: boolean;
   mfaTotpEnabled?: boolean;
+  tags?: string[];
+  internalNotes?: string | null;
   roles: AdminUserRole[];
   createdAt: string;
   updatedAt: string;
@@ -92,6 +94,8 @@ export type RoleSummary = {
   id: string;
   name: string;
   description?: string | null;
+  tags?: string[];
+  internalNotes?: string | null;
   permissions: RolePermission[];
   createdAt: string;
   updatedAt: string;
@@ -122,6 +126,8 @@ export async function createUser(
     isActive?: boolean;
     roleIds?: string[];
     avatarUrl?: string;
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   return apiRequest<AdminUser>(
@@ -144,6 +150,8 @@ export async function updateUser(
     isActive?: boolean;
     roleIds?: string[];
     avatarUrl?: string;
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   return apiRequest<AdminUser>(
@@ -232,6 +240,8 @@ export async function createRole(
     name: string;
     description?: string;
     permissionKeys?: string[];
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   return apiRequest<RoleSummary>(
@@ -255,6 +265,8 @@ export async function updateRole(
     name?: string;
     description?: string;
     permissionKeys?: string[];
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   return apiRequest<RoleSummary>(

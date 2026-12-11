@@ -2,13 +2,19 @@
 
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { useToast } from "@/components/ui/use-toast";
+import { addTenantAttachment, deleteTenantAttachment } from "@/features/auth/api";
 import { useAuth } from "@/features/auth/auth-context";
 import { useCurrentUser } from "@/features/auth/current-user-context";
-import { uploadTenantLogo } from "@/features/uploads/api";
+import { uploadTenantAttachment, uploadTenantLogo } from "@/features/uploads/api";
 import { getTenantSlugFromPath, withTenantPath } from "@/lib/tenant-path";
 import { createRestDataProvider } from "@/web-client/data-provider";
 import { DetailShellEngine } from "@/web-client/detail/DetailShellEngine";
+import {
+  resumeDetailAutoSave,
+  suspendDetailAutoSave,
+} from "@/web-client/detail/detail-media-autosave-guard";
 import { useDetailAutoSaveController } from "@/web-client/detail/useDetailAutoSaveController";
 import {
   canUseModuleAction,
@@ -29,6 +35,8 @@ function buildTenantDraft(record: AdminTenantRecord): AdminTenantFormDraft {
     description: record.description ?? "",
     logoUrl: record.logoUrl ?? null,
     logoFile: null,
+    tags: record.tags ?? [],
+    internalNotes: record.internalNotes ?? "",
   };
 }
 
@@ -41,6 +49,8 @@ function normalizeTenantDraft(draft: AdminTenantFormDraft): AdminTenantFormDraft
     description: draft.description.trim(),
     logoUrl: draft.logoUrl?.trim() || null,
     logoFile: draft.logoFile ?? null,
+    tags: draft.tags,
+    internalNotes: draft.internalNotes,
   };
 }
 
@@ -60,8 +70,11 @@ export function AdminInstitutionDetailClientPage() {
   const [draft, setDraft] = React.useState<AdminTenantFormDraft | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [logoUploading, setLogoUploading] = React.useState(false);
+  const [attachmentUploading, setAttachmentUploading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [auditVisibleCount, setAuditVisibleCount] = React.useState(24);
+  const [attachmentPendingDeleteId, setAttachmentPendingDeleteId] = React.useState<string | null>(null);
+  const attachmentInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const persistDraft = React.useCallback(
     async (nextDraft: AdminTenantFormDraft) => {
@@ -86,6 +99,8 @@ export function AdminInstitutionDetailClientPage() {
           startYear: normalized.startYear ? Number(normalized.startYear) : undefined,
           description: normalized.description || undefined,
           logoUrl,
+          tags: normalized.tags,
+          internalNotes: normalized.internalNotes,
         },
       );
       const savedDraft = buildTenantDraft(updated);
@@ -209,6 +224,68 @@ export function AdminInstitutionDetailClientPage() {
     [canEdit, dataProvider, record, replaceSavedDraft, toast, token],
   );
 
+  const handleSelectAttachment = React.useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file || !token || !canEdit) {
+        resumeDetailAutoSave();
+        return;
+      }
+
+      setAttachmentUploading(true);
+      setError(null);
+      try {
+        const uploaded = await uploadTenantAttachment(token, file);
+        const updated = await addTenantAttachment(token, {
+          label: uploaded.originalName?.trim() || file.name.trim() || "Anexo",
+          filePath: uploaded.path,
+          mimeType: uploaded.mimeType ?? file.type ?? null,
+          fileSizeBytes: uploaded.size ?? file.size,
+        });
+        const nextDraft = buildTenantDraft(updated);
+        setRecord(updated);
+        setDraft(nextDraft);
+        replaceSavedDraft(nextDraft);
+      } catch (nextError) {
+        const message =
+          nextError && typeof nextError === "object" && "message" in nextError
+            ? String((nextError as { message?: string }).message)
+            : "Falha ao enviar anexo.";
+        toast({ variant: "destructive", title: "Falha ao enviar", description: message });
+      } finally {
+        setAttachmentUploading(false);
+        resumeDetailAutoSave();
+      }
+    },
+    [canEdit, replaceSavedDraft, toast, token],
+  );
+
+  const handleDeleteAttachment = React.useCallback(
+    async (attachmentId: string) => {
+      if (!token || !canEdit) return;
+
+      setAttachmentUploading(true);
+      setError(null);
+      try {
+        const updated = await deleteTenantAttachment(token, attachmentId);
+        const nextDraft = buildTenantDraft(updated);
+        setRecord(updated);
+        setDraft(nextDraft);
+        replaceSavedDraft(nextDraft);
+      } catch (nextError) {
+        const message =
+          nextError && typeof nextError === "object" && "message" in nextError
+            ? String((nextError as { message?: string }).message)
+            : "Falha ao excluir anexo.";
+        toast({ variant: "destructive", title: "Falha ao excluir", description: message });
+      } finally {
+        setAttachmentUploading(false);
+      }
+    },
+    [canEdit, replaceSavedDraft, toast, token],
+  );
+
   if (!canRead) {
     return <div className="px-4 py-6 text-sm text-muted-foreground">Voce nao tem permissao para acessar esta area.</div>;
   }
@@ -231,15 +308,44 @@ export function AdminInstitutionDetailClientPage() {
     canEdit,
     canAudit,
     logoUploading,
+    attachmentUploading,
     auditVisibleCount,
     onAuditVisibleCountChange: setAuditVisibleCount,
     onDraftChange: handleDraftChange,
     onCommitField: commitField,
     onLogoFileChange: (file) => handleLogoUpdate(file),
+    onUploadAttachment: () => {
+      suspendDetailAutoSave();
+      attachmentInputRef.current?.click();
+    },
+    onDeleteAttachment: (attachmentId) => setAttachmentPendingDeleteId(attachmentId),
   };
 
   return (
     <>
+      <input
+        ref={attachmentInputRef}
+        type="file"
+        className="hidden"
+        onChange={handleSelectAttachment}
+      />
+
+      <ConfirmActionDialog
+        open={Boolean(attachmentPendingDeleteId)}
+        onOpenChange={(open) => {
+          if (!open) setAttachmentPendingDeleteId(null);
+        }}
+        title="Excluir anexo"
+        description="Tem certeza que deseja excluir este anexo? Essa ação não pode ser desfeita."
+        confirmLabel="Excluir"
+        onConfirm={async () => {
+          if (attachmentPendingDeleteId) {
+            await handleDeleteAttachment(attachmentPendingDeleteId);
+          }
+          setAttachmentPendingDeleteId(null);
+        }}
+      />
+
       {error ? <div className="px-4 pt-4 text-sm text-destructive">{error}</div> : null}
 
       <DetailShellEngine<AdminTenantLayoutContext>
@@ -249,7 +355,7 @@ export function AdminInstitutionDetailClientPage() {
         auditEnabled={canAudit}
         mode="edit"
         headerTitle={record.name}
-        saving={saving || logoUploading}
+        saving={saving || logoUploading || attachmentUploading}
         readOnly={!canEdit}
         onClose={() => router.push(withTenantPath(ADMIN_ROUTES.overview, tenantSlug))}
         breadcrumbTitle="Instituicao"

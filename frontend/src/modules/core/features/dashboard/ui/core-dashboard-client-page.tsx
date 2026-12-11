@@ -33,6 +33,8 @@ import {
   getDashboardOverview,
   type DashboardOverviewResponse,
 } from "@/modules/core/api/dashboard";
+import { resolveAuditEntityLabel } from "@/web-client/detail/audit-entity-labels";
+import { resolveAuditActionLabel } from "@/web-client/detail/audit-feed-utils";
 import { Bar, BarChart, CartesianGrid, Pie, PieChart, XAxis, YAxis } from "recharts";
 
 // Paleta institucional (terrosa/verde), usada só nesta tela — não altera o
@@ -119,25 +121,6 @@ function formatDateTime(value: string) {
 function formatNumber(value?: number | null) {
   return new Intl.NumberFormat("pt-BR").format(value ?? 0);
 }
-
-function describeAuditAction(action: "CREATE" | "UPDATE" | "DELETE") {
-  if (action === "CREATE") return "Criou";
-  if (action === "UPDATE") return "Atualizou";
-  return "Excluiu";
-}
-
-const ENTITY_LABELS: Record<string, string> = {
-  Person: "Pessoa",
-  Household: "Residência",
-  Project: "Projeto",
-  Program: "Programa",
-  ProjectAction: "Ação",
-  ProjectEnrollment: "Matrícula",
-  PantryEntry: "Entrada (Despensa)",
-  PantryExit: "Saída (Despensa)",
-  PantryItem: "Item (Despensa)",
-  User: "Usuário",
-};
 
 async function downloadChartPng(params: {
   container: HTMLDivElement | null;
@@ -717,14 +700,14 @@ export function CoreDashboardClientPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {(overview?.recentActivities ?? []).map((item, index, all) => {
-              const entityLabel = ENTITY_LABELS[item.entity] ?? item.entity;
+              const entityLabel = resolveAuditEntityLabel(item.entity);
               const who = item.user?.name?.trim() || item.user?.email || "Sistema";
               return (
                 <div key={item.id}>
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="text-sm font-semibold">
-                        {describeAuditAction(item.action)} {entityLabel}
+                        {entityLabel} • {resolveAuditActionLabel(item.action)}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {formatDateTime(item.createdAt)} · {who}

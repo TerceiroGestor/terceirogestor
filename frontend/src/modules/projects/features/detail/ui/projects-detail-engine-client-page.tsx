@@ -585,28 +585,39 @@ export function ProjectsDetailEngineClientPage() {
     [peopleGroupRows],
   );
 
-  const handleEndEnrollment = React.useCallback(
-    async (enrollment: ApiProjectEnrollment) => {
-      if (!token || !id || !canDeleteEnrollments) return;
+  const handleBulkEndEnrollment = React.useCallback(
+    async (enrollments: ApiProjectEnrollment[]) => {
+      if (!token || !id || !canDeleteEnrollments || enrollments.length === 0) return;
       const confirmed = await confirm({
-        title: "Encerrar matr\u00edcula",
-        description: `Encerrar a matr\u00edcula de "${enrollment.person.fullName}" preservando o hist\u00f3rico?`,
+        title: "Encerrar matr\u00edculas",
+        description:
+          enrollments.length === 1
+            ? `Encerrar a matr\u00edcula de "${enrollments[0]?.person.fullName}" preservando o hist\u00f3rico?`
+            : `Encerrar ${enrollments.length} matr\u00edcula(s) selecionada(s) preservando o hist\u00f3rico?`,
         confirmLabel: "Encerrar",
         cancelLabel: "Cancelar",
         confirmVariant: "destructive",
       });
       if (!confirmed) return;
-      try {
-        await deleteProjectEnrollment(token, id, enrollment.id);
-        toast({ title: "Matr\u00edcula encerrada" });
-        await loadRelations();
-      } catch (error) {
-        const message =
-          error && typeof error === "object" && "message" in error
-            ? String((error as { message?: string }).message)
-            : "Falha ao encerrar matr\u00edcula.";
-        toast({ variant: "destructive", title: "Falha ao encerrar", description: message });
+
+      let ended = 0;
+      let failed = 0;
+      for (const enrollment of enrollments) {
+        try {
+          await deleteProjectEnrollment(token, id, enrollment.id);
+          ended += 1;
+        } catch {
+          failed += 1;
+        }
       }
+      toast({
+        title: "Matr\u00edculas atualizadas",
+        description: [ended ? `Encerradas: ${ended}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" \u2014 "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
+      await loadRelations();
     },
     [canDeleteEnrollments, confirm, id, loadRelations, toast, token],
   );
@@ -711,7 +722,7 @@ export function ProjectsDetailEngineClientPage() {
       onOpenEnrollment: (enrollmentId) =>
         router.push(buildProjectDetailHref({ enrollmentId })),
       onCreateEnrollment: handleCreateEnrollment,
-      onEndEnrollment: handleEndEnrollment,
+      onBulkEndEnrollment: handleBulkEndEnrollment,
       onOpenAction: (actionId) =>
         router.push(
           withTenantPath(
@@ -762,7 +773,7 @@ export function ProjectsDetailEngineClientPage() {
       handleCreateEnrollment,
       handleCreatePublicPeopleGroup,
       buildProjectDetailHref,
-      handleEndEnrollment,
+      handleBulkEndEnrollment,
       handleSyncPeopleGroup,
       handleSubmitComment,
       mentionableUsers,

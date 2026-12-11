@@ -209,28 +209,39 @@ export function OccurrencesDetailEngineClientPage() {
     [id, toast, token, setOccurrence],
   );
 
-  const handleRemovePerson = React.useCallback(
-    async (link: ApiOccurrencePerson) => {
-      if (!token || !id || !canEdit) return;
+  const handleBulkRemovePeople = React.useCallback(
+    async (links: ApiOccurrencePerson[]) => {
+      if (!token || !id || !canEdit || links.length === 0) return;
       const confirmed = await confirm({
-        title: "Remover pessoa",
-        description: `Remover "${link.person.fullName}" desta ocorrência?`,
+        title: "Remover pessoas",
+        description:
+          links.length === 1
+            ? `Remover "${links[0]?.person.fullName}" desta ocorrência?`
+            : `Remover ${links.length} pessoa(s) selecionada(s) desta ocorrência?`,
         confirmLabel: "Remover",
         cancelLabel: "Cancelar",
         confirmVariant: "destructive",
       });
       if (!confirmed) return;
-      try {
-        const updated = await removeOccurrencePerson(token, id, link.id);
-        setOccurrence(updated);
-        toast({ title: "Pessoa removida" });
-      } catch (error) {
-        const message =
-          error && typeof error === "object" && "message" in error
-            ? String((error as { message?: string }).message)
-            : "Falha ao remover pessoa.";
-        toast({ variant: "destructive", title: "Falha ao remover", description: message });
+
+      let removed = 0;
+      let failed = 0;
+      for (const link of links) {
+        try {
+          const updated = await removeOccurrencePerson(token, id, link.id);
+          setOccurrence(updated);
+          removed += 1;
+        } catch {
+          failed += 1;
+        }
       }
+      toast({
+        title: "Pessoas atualizadas",
+        description: [removed ? `Removidas: ${removed}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" — "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
     },
     [canEdit, confirm, id, toast, token, setOccurrence],
   );
@@ -250,7 +261,7 @@ export function OccurrencesDetailEngineClientPage() {
       onCommitField: (field, nextValue) => void commitField(field, nextValue),
       onOpenPerson: (personId) => router.push(withTenantPath(`/people/${personId}`, tenantSlug)),
       onAddPerson: handleAddPerson,
-      onRemovePerson: (link) => void handleRemovePerson(link),
+      onBulkRemovePeople: (links) => void handleBulkRemovePeople(links),
       auditVisibleCount,
       onAuditVisibleCountChange: setAuditVisibleCount,
     }),
@@ -262,7 +273,7 @@ export function OccurrencesDetailEngineClientPage() {
       commitField,
       draft,
       handleAddPerson,
-      handleRemovePerson,
+      handleBulkRemovePeople,
       mode,
       occurrence,
       router,

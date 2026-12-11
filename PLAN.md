@@ -4,6 +4,373 @@ Só o que está em andamento. Plano completo: `docs/Terceiro Gestor — Plano de
 Revisão e Produção.md`. Regras do projeto: `AGENTS.md`. Auditoria de riscos
 (Parte 3 detalhada, tarefa por tarefa): `docs/auditoria-riscos.md`.
 
+## Itens retomados do backlog depois do plano de relations - ✅ concluído em 2026-12-11
+
+Depois de fechar o plano de padronização de relations abaixo, o
+usuário revisou a lista de pendências restantes (ver `docs/backlog.md`)
+e pediu pra implementar 2 delas agora:
+
+- [x] **Abas "já padronizadas" com o mesmo gap antigo** (achado em
+  2026-12-11, ver backlog) - `people-group-participants-section.tsx`
+  (Grupos → Participantes) e `occurrence-people-section.tsx`
+  (Ocorrências → Envolvidos) migradas pro mesmo padrão de checkbox+
+  lote/colunas separadas/filtros completos do P6. Grupos ganhou 5
+  colunas (Pessoa, Tipo, Status da pessoa, Situação, Período, antes
+  3 com aglomeração); Ocorrências só precisou do checkbox+lote (já
+  tinha colunas e filtro OK). Em ambos, o handler de remoção precisou
+  virar bulk (`handleEndParticipation`/`handleRemovePerson` →
+  `handleBulkEndParticipations`/`handleBulkRemovePeople`), mesmo
+  motivo de sempre (loop sobre o handler de 1 item perderia remoções).
+- [x] **Tradução de ação/entidade de auditoria duplicada em 3 lugares**
+  (achado em 2026-12-11, ver backlog) - `core-dashboard-client-page.tsx`
+  parou de ter `ENTITY_LABELS`/`describeAuditAction` próprios (a
+  entrada morta `ProjectAction: "Ação"` foi embora de quebra) e passou
+  a usar `resolveAuditEntityLabel`/`resolveAuditActionLabel`, iguais
+  às telas de Auditoria da Administração. A frase mudou de "Criou
+  Pessoa" (verbo ativo) pra "Pessoa • Atualizado" (entidade + ação no
+  passivo) porque o padrão novo não tem concordância de gênero/número
+  - "Criado Pessoa" seria errado; o formato com `•` já é o mesmo usado
+  no cabeçalho da Auditoria da Administração.
+
+**Decisões de fechamento de backlog, sem código** (mesma sessão,
+2026-12-11): Bloco D/Tarefa D4 e a migração das relations de Tarefas
+(Checklist/Subtarefas/Dependências) ficam pausados, revisar só na
+próxima versão do produto; anexos em Usuário/Perfil - decisão final,
+não vai ter, não é mais um "adiado com gatilho".
+
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+eslint` nos 7 arquivos tocados → todos os problemas confirmados
+pré-existentes (mesmo padrão `react-hooks/set-state-in-effect` de
+sempre, fora do diff desta mudança); `npm run build` → sucesso.
+
+## Padronizar as abas de relação restantes no padrão `RelationListHost`/`DetailRelationTablePanel` — ✅ concluído e confirmado pelo usuário em 2026-12-11 (P1-P6, A1-A2, C1, T1, O1)
+
+Pedido do usuário: notou que a aba "Equipe" do Detail de Projetos não
+tem o painel de busca padrão (ListView + busca + Colunas + Filtros +
+botão "Novo" azul) que toda outra aba de relação do app já tem, e
+pediu pra fechar isso em todo o app usando o **componente
+compartilhado que já existe** (`web-client/relation/RelationListHost.tsx`,
+geralmente usado via `web-client/detail/DetailRelationTablePanel.tsx`)
+em vez de criar um novo. Isso é a continuação da Fase 3 do plano de
+padronização de módulos (`PLAN.md`, entrada "Plano: padronizar todos
+os módulos no padrão de Atividades", 2026-11-21) e do gap registrado
+em `docs/backlog.md` ("Relations ainda no `DetailRelationsRenderer`") —
+a maior parte do app já migrou desde então (People, People-Groups,
+Programs, Actions/Oficinas, Occurrences, Attendances, Pantry, Deposit
+estão 100% no padrão); o que falta é a cauda.
+
+**Auditoria completa feita em 2026-12-11** (leitura direta de todo
+`*-detail-layout-contract.tsx` e de cada componente de aba de relação
+do app) confirmou o que já estava no backlog (Projetos: Equipe, Metas,
+Financiamento) e achou 3 casos novos não documentados ainda: Projetos
+Etapas, Trilhas/Nível Requisitos, Oficinas/Encontro Responsáveis.
+Também achou 2 abas já no mecanismo **antigo**
+(`DetailRelationConfig`/`DetailRelationsRenderer`, com busca simples e
+sem Colunas/Agrupar) que nunca entraram na Fase 3: Tarefas
+(Checklist/Subtarefas/Dependências) e Admin (Perfis do Usuário,
+Permissões do Perfil). E 2 abas que já usam o componente certo mas
+estão incompletas (sem `filterFields`, logo sem Filtros/Agrupar):
+Projetos Grupos e Casos Pessoas.
+
+**Decisão do usuário (2026-12-11):** migrar tudo, mas tarefa por
+tarefa - uma aba por vez, testando antes de seguir pra próxima (não
+tudo de uma vez num commit só). Incluir os 2 casos parciais (adicionar
+`filterFields`). **Deixar de fora, por não serem relação criável:**
+Participantes do Encontro (grade de presença/chamada, não tem "Novo")
+e Ocupação de Sala (visão derivada só leitura, sem registro próprio
+pra criar).
+
+**Padrão de 3 partes, obrigatório em toda tarefa abaixo (revisado pelo
+usuário em 2026-12-11, 2 rodadas depois da 1ª versão do P1 - esta é a
+versão corrigida/final do padrão a aplicar a partir de agora):**
+
+1. **SearchPainel** — `RelationListHost` com busca real + **todo
+   campo exibido na tabela também entra em `filterFields`** (Filtros/
+   Agrupar), não só os que têm catálogo fechado: campo com opções
+   conhecidas (enum/seleção/entidade relacionada, ex. Papel, Grupo) usa
+   `type: "select"` com `options`; campo de texto livre sem catálogo
+   (ex. `person.status`, que é `String?` no schema, não enum) usa
+   `type: "text"` (operador `contains` por padrão, mesmo mecanismo de
+   busca por substring - precedente já existente em
+   `people-financial-relations-panel.tsx`, campo "status"). **Nenhum
+   campo que aparece como coluna fica de fora do filtro** - essa foi a
+   correção pedida na 2ª rodada do P1 (a 1ª versão só tinha Papel/Grupo
+   nos `filterFields`, Pessoa/Status ficavam só na busca livre, sem
+   aparecer no menu de Filtros).
+2. **Ações = checkbox multisseleção + barra acima da tabela**, não
+   coluna de "Ações" por linha — regra que já existe em
+   `docs/canonical-web-client-standard.md` ("Sem coluna de Ações por
+   linha quando a mesma operação já existe de outro jeito") mas não
+   tinha sido aplicada em todas as abas antigas: `enableRowSelection` +
+   `onSelectionChange` + `bulkActions` no `ListView` (mesmo mecanismo
+   de `action-occurrences-section.tsx`, "Excluir selecionados") no
+   lugar de um botão por linha tipo "Encerrar"/"Remover". Só mantém
+   botão por linha quando a ação é uma edição que não tem outro
+   caminho (ex. o Select de Papel inline, que não é uma linha
+   clicável pra abrir Detail).
+3. **Colunas separadas e pesquisáveis**, não uma célula só com várias
+   informações juntas (ex. "Nome - Status - Grupo" tudo no mesmo
+   `<div>`) — cada informação (Nome, Status, Grupo, Papel, etc.) numa
+   coluna própria, cada uma contribuindo pra `buildSearchRecord`
+   (busca textual) e, quando for um valor fechado, pra `filterFields`
+   também.
+
+**Achado à parte, não neste pacote de tarefas:** abas já consideradas
+"padronizadas" antes desta revisão (`ProjectParticipantsSection`,
+`people-group-participants-section.tsx`, `occurrence-people-section.tsx`,
+entre outras) também têm célula aglomerada e/ou botão de ação por
+linha em vez de checkbox+lote - não entram nesta rodada (o pedido foi
+nas abas da lista abaixo), mas valem uma revisão futura com o mesmo
+padrão de 3 partes. Ver `docs/backlog.md`.
+
+Ordem sugerida (maior visibilidade/risco primeiro, mecanismo antigo
+depois, parciais e casos pequenos por último - mas cada tarefa é
+independente, pode pular a ordem se o usuário preferir):
+
+### Projetos (4 abas sem padrão nenhum + 1 parcial)
+
+- [x] **P1. Equipe** — ✅ implementado e **confirmado pelo usuário em
+  2026-12-11** (3 rodadas, já com o padrão de 3 partes acima, completo).
+  (`modules/projects/features/detail/ui/project-team-section.tsx`,
+  `ProjectTeamSection`) — migrado pra `RelationListHost` (mesmo padrão
+  de `ActionTeamSection`, a aba Equipe de Oficina, já padronizada):
+  busca real (nome/status/papel/grupos); coluna "Pessoa" que antes
+  tinha nome+status+grupos aglomerados numa célula virou 4 colunas
+  separadas (Pessoa, Status, Grupos, Papel); **`filterFields` cobre
+  as 4** - Pessoa (`type: "text"`, nome), Status (`type: "text"`,
+  campo livre), Grupo (`type: "select"`, dinâmico a partir dos Grupos
+  do tenant) e Papel (`type: "select"`, enum) - nenhuma coluna ficou
+  de fora do menu de Filtros/Agrupar; ação "Encerrar" por linha virou
+  checkbox de seleção + botão "Encerrar selecionados" acima da tabela
+  (mesmo mecanismo de `action-occurrences-section.tsx`); botão "Novo"
+  padrão (mesmo diálogo `ProjectTeamPickerDialog` de antes, só o
+  rótulo mudou de "Adicionar pessoa" pra "Novo"). Select inline de
+  Papel por linha não mudou (é edição sem outro caminho, não uma ação
+  de remoção).
+  **Evidência (3ª rodada):** `cd frontend && npx tsc --noEmit` → 0
+  erros; `npx eslint src/modules/projects/features/detail/ui/project-team-section.tsx`
+  → 1 problema, `react-hooks/set-state-in-effect` pré-existente
+  (confirmado via `git diff` - a linha não foi tocada nesta mudança);
+  `npm run build` → sucesso.
+- [x] **P2. Metas** — ✅ implementado em 2026-12-11, aguardando teste
+  visual do usuário. (`project-goals-section.tsx`, `ProjectGoalsSection`)
+  — a `<ul>`/cards própria virou `RelationListHost` com 2 colunas
+  (Título, Descrição - `TruncatedTextCell`, mesmo componente que
+  Encontros já usa pra texto longo), ambas em `filterFields`
+  (`type: "text"`, sem catálogo fechado) e busca real; botão de
+  excluir por linha (ícone lixeira) virou checkbox de seleção + "Excluir
+  selecionados" acima da tabela; botão "Nova meta" preservado (mesmo
+  diálogo de criação). **Evidência:** `cd frontend && npx tsc --noEmit`
+  → 0 erros; `npx eslint src/modules/projects/features/detail/ui/project-goals-section.tsx`
+  → 1 problema, `react-hooks/set-state-in-effect` pré-existente (mesmo
+  padrão de `void load()` já visto em P1/outras sections autocontidas);
+  `npm run build` → sucesso.
+- [x] **P3. Etapas** — ✅ implementado em 2026-12-11, aguardando teste
+  visual do usuário. (`project-etapas-section.tsx`,
+  `ProjectEtapasSection`) — mesmo tratamento de P2: `<ul>`/cards virou
+  `RelationListHost` com 3 colunas (Nome, Início, Término - datas
+  formatadas via `formatDateOnlyPtBR`, substituindo o helper local
+  `formatDateOnly` duplicado), todas em `filterFields` (Nome
+  `type: "text"`, Início/Término `type: "date"` - usa o seletor De/Até
+  já existente no próprio `FilterFieldValueEditor`, sem componente
+  novo) e busca real; botão de excluir por linha virou checkbox +
+  "Excluir selecionados"; diálogo "Nova etapa" preservado.
+  **Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+  eslint src/modules/projects/features/detail/ui/project-etapas-section.tsx`
+  → 1 problema, `react-hooks/set-state-in-effect` pré-existente (mesmo
+  padrão de `void load()` de P1/P2); `npm run build` → sucesso.
+- [x] **P4. Financiamento** — ✅ implementado em 2026-12-11, aguardando
+  teste visual do usuário. (`project-funding-sources-section.tsx`,
+  `ProjectFundingSourcesSection`) — mesmo tratamento de P2/P3:
+  `<ul>`/cards virou `RelationListHost` com 3 colunas (Fonte - Badge,
+  Nome, Observações - `TruncatedTextCell`), todas em `filterFields`
+  (Fonte `type: "select"` com o enum `FundingSourceType`
+  Municipal/Estadual/Federal/Terceiro, Nome e Observações
+  `type: "text"`) e busca real; botão de remover por linha virou
+  checkbox + "Remover selecionados"; diálogo "Nova fonte de
+  financiamento" preservado. **Evidência:** `cd frontend && npx tsc
+  --noEmit` → 0 erros; `npx eslint src/modules/projects/features/detail/ui/project-funding-sources-section.tsx`
+  → 1 problema, `react-hooks/set-state-in-effect` pré-existente (mesmo
+  padrão de `void load()` de P1-P3); `npm run build` → sucesso.
+- [x] **P5. Grupos (parcial)** — ✅ implementado em 2026-12-11,
+  confirmado pelo usuário em 2026-12-11. (`project-people-groups-section.tsx`,
+  `ProjectPeopleGroupsSection`) — **bug real achado e corrigido**: o
+  `domain` (estado de filtro) já existia e já era passado pro
+  `RelationListHost`, mas nunca era de fato aplicado aos dados -
+  `filteredRows` só rodava a busca textual, então o menu de Filtros
+  abria mas filtrar por qualquer campo não tinha efeito nenhum.
+  Corrigido com `matchesDomainRecord`/`buildSearchRecord`, igual todo
+  outro `RelationListHost` do app. Coluna "Grupos" (nome+descrição
+  aglomerados) virou 2 colunas (Grupo, Descrição); `filterFields`
+  cobre as 4 colunas - Grupo e Descrição (`type: "text"`), Categoria
+  (`type: "select"`, reaproveitando `PEOPLE_GROUP_CATEGORY_OPTIONS` já
+  existente em `people-groups.constants.ts` - catálogo fechado real,
+  não um enum do Prisma, mas constante de app conhecida), Faixa etária
+  (`type: "text"` sobre o texto formatado, ex. "10 a 15"/"Livre" - é
+  um intervalo numérico composto, não um valor único, então ficou
+  como busca textual em vez de filtro numérico dedicado). **Ações:
+  revisado e decidido manter como está** - o único botão por linha
+  ("Matricular/revisar membros") não tem outro caminho (clicar na
+  linha já faz uma coisa diferente: abre o Detail do Grupo) e esta
+  relation não tem nenhuma ação de exclusão/remoção hoje (nenhum
+  `onRemove` é passado pelo contract) - não há o que converter pra
+  checkbox+lote.
+  **Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+  eslint src/modules/projects/features/detail/ui/project-people-groups-section.tsx`
+  → 0 problemas; `npm run build` → sucesso.
+- [x] **P6. Participantes** — não estava na lista original (já usava
+  `RelationListHost`, por isso tinha sido deixado de fora na auditoria
+  de 2026-12-11); **pedido retomado pelo usuário em 2026-12-11** depois
+  de ver o resultado em Equipe/Metas/Etapas/Financiamento/Grupos -
+  mesmo achado já registrado em `docs/backlog.md` ("Abas já
+  'padronizadas' também têm célula aglomerada..."), agora corrigido de
+  fato. ✅ implementado, confirmado pelo usuário em 2026-12-11.
+  (`project-participants-section.tsx`, `ProjectParticipantsSection`) —
+  coluna "Pessoa" (nome+status aglomerados) virou 2 colunas (Pessoa,
+  Status); coluna "Status" (situação da matrícula + período
+  aglomerados) virou 3 colunas (Situação, Início, Término).
+  `filterFields` passou de 2 (Papel, Situação) pra 6 - Papel e Situação
+  (`type: "select"`, já existiam), Status da pessoa (`type: "text"`,
+  campo livre), Grupos (`type: "select"`, opções calculadas a partir
+  dos Grupos que já aparecem nas linhas carregadas - esta section não
+  busca dados por conta própria, recebe `rows` do componente pai, então
+  não há uma lista separada de "todos os Grupos do projeto" pra
+  carregar à parte), Início/Término (`type: "date"`, mesmo padrão De/Até
+  de P3). Botão "Encerrar matrícula" por linha virou checkbox de seleção
+  e botão "Encerrar matrículas selecionadas" acima da tabela (só agem
+  sobre as selecionadas que ainda estão "Ativa" - matrícula já encerrada
+  selecionada junto é ignorada, não conta como falha). **Mudança de
+  arquitetura necessária:** como este componente não busca os próprios
+  dados (recebe `rows`/callbacks do pai, diferente de P1-P5 que são
+  autocontidos), o handler de encerrar matrícula - que vivia no pai,
+  `projects-detail-engine-client-page.tsx`, com confirmação +
+  `deleteProjectEnrollment` por item - foi reescrito de
+  `handleEndEnrollment(enrollment)` (1 confirmação por clique) pra
+  `handleBulkEndEnrollment(enrollments[])` (1 confirmação pro lote
+  inteiro, loop com contagem de sucesso/falha, 1 toast resumo) e o prop
+  correspondente no contrato (`projects-detail-layout-contract.tsx`)
+  renomeado de `onEndEnrollment` pra `onBulkEndEnrollment` - sem deixar
+  a versão antiga como código morto, já que não tinha nenhum outro
+  consumidor (confirmado por grep antes de remover).
+  **Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+  eslint` nos 3 arquivos tocados
+  (`project-participants-section.tsx`,
+  `projects-detail-engine-client-page.tsx`,
+  `projects-detail-layout-contract.tsx`) → 6 problemas, todos em
+  `projects-detail-engine-client-page.tsx`, pré-existentes e fora do
+  diff desta mudança (confirmado via `git diff` - nenhuma linha
+  marcada pertence ao `handleBulkEndEnrollment`/sua fiação); os 2
+  outros arquivos, 0 problemas; `npm run build` → sucesso.
+
+### Admin — mecanismo antigo (`DetailRelationConfig`/`DetailRelationsRenderer`)
+
+**K1/K2/K3 (Tarefas → Checklist/Subtarefas/Dependências) adiadas em
+2026-12-11** — Tasks é módulo desativado (não é módulo de negócio real,
+ver `docs/backlog.md`/entrada "Tasks desativado"); não vale migrar
+agora. Movidas pro backlog com gatilho.
+
+- [x] **A1. Admin → Perfis do Usuário** — ✅ implementado em 2026-12-11,
+  confirmado pelo usuário em 2026-12-11. Novo componente
+  `modules/core/admin/ui/admin-user-roles-section.tsx`
+  (`AdminUserRolesSection`), substituindo a entrada `relations:` de
+  `admin-detail-layouts.tsx` (removida, junto com
+  `userRoleRelationColumns` - código morto depois da troca). Colunas
+  Perfil/Descrição, ambas em `filterFields` (`type: "text"`); botão
+  "Remover" por linha virou checkbox + "Remover selecionados"; clicar
+  na linha ainda abre o Detail do Perfil (`onOpenRoleDetail`, sem
+  mudança); "Vincular perfil" preservado (abre o mesmo picker).
+  **Mudança de assinatura necessária** (mesmo motivo do P6 -
+  `handleRemoveRoleId(id)` fazia `setDraft`/`commitDraft` direto do
+  `draft` capturado no closure, não por updater funcional; chamar em
+  loop pra um lote teria cada chamada sobrescrevendo o resultado da
+  anterior): virou `handleBulkRemoveRoleIds(ids[])`, um único filter
+  pra todos de uma vez. Renomeado nos 2 lugares que usavam esse
+  handler - `admin-user-detail-engine-client-page.tsx` (edição) e
+  `admin-user-create-page.tsx` (criação, já usava updater funcional,
+  então só precisou aceitar array) - e no tipo
+  `AdminUserDetailLayoutContext` (`onRemoveRoleId` → `onBulkRemoveRoleIds`).
+- [x] **A2. Admin → Permissões do Perfil** — ✅ implementado em
+  2026-12-11, confirmado pelo usuário em 2026-12-11. Novo componente
+  `modules/core/admin/ui/admin-role-permissions-section.tsx`
+  (`AdminRolePermissionsSection`), mesmo tratamento de A1
+  (`rolePermissionRelationColumns` removida). Colunas Módulo/Ação/
+  Descrição; `filterFields` cobre as 3 - Módulo (`type: "select"`,
+  opções calculadas a partir dos módulos que já aparecem nas
+  permissões vinculadas), Ação (`type: "select"`, `RBAC_ACTION_ORDER`/
+  `RBAC_ACTION_LABELS` já existentes), Descrição (`type: "text"`).
+  Botão "Remover" por linha virou checkbox + "Remover selecionados".
+  "Novo" preservado (abre o mesmo picker de permissão). Mesma mudança
+  de assinatura de A1: `handleRemovePermissionKey(key)` →
+  `handleBulkRemovePermissionKeys(keys[])`, renomeado em
+  `admin-role-detail-engine-client-page.tsx` e
+  `admin-role-create-page.tsx`, e no tipo
+  `AdminRoleDetailLayoutContext`.
+  **Evidência (A1+A2):** `cd frontend && npx tsc --noEmit` → 0 erros;
+  `npx eslint` nos 7 arquivos tocados → 4 problemas, todos
+  `react-hooks/set-state-in-effect` pré-existentes (mesmo padrão
+  `setLoading(true)` dentro do efeito de auth, replicado em todo
+  client page do app) + 1 warning de import não usado
+  (`ColumnDef`, removido); `npm run build` → sucesso.
+
+### Casos, Trilhas, Oficinas/Encontro (casos pequenos/parciais)
+
+- [x] **C1. Casos → Pessoas (parcial)** — ✅ implementado em 2026-12-11,
+  confirmado pelo usuário em 2026-12-11. (`case-people-section.tsx`,
+  `CasePeopleSection`) — único campo real é o nome da pessoa (`ApiCasePerson`
+  não tem mais nada pra mostrar), então o 3º ponto do padrão (colunas
+  separadas) já estava ok; o que faltava: `filterFields`
+  (`name`/`type: "text"`) e **corrigir um bug real** - o `domain`
+  (estado de filtro) já existia e já era passado pro `RelationListHost`,
+  mas nunca era aplicado (igual achado no P5) - filtrar não tinha
+  efeito nenhum. Botão "Remover" por linha virou checkbox + "Remover
+  selecionados". **Mudança de assinatura** (mesmo motivo do P6/A1/A2):
+  `handleRemovePerson(link)` (confirmação + chamada de API por item)
+  virou `handleBulkRemovePeople(links[])` (1 confirmação, loop com
+  contagem de sucesso/falha, 1 toast) em
+  `cases-detail-engine-client-page.tsx`; prop correspondente no
+  contrato (`cases-detail-layout-contract.tsx`) renomeada de
+  `onRemovePerson` pra `onBulkRemovePeople`.
+- [x] **T1. Trilhas/Nível → Requisitos** — ✅ implementado em
+  2026-12-11, confirmado pelo usuário em 2026-12-11.
+  (`nivel-requisitos-section.tsx`, `NivelRequisitosSection`) - migrado
+  pra `RelationListHost`: colunas Percurso/Nota mínima, ambas em
+  `filterFields` (Percurso `type: "text"`, Nota mínima `type: "number"`
+  - primeiro uso desse tipo de filtro numa relation deste plano,
+  usa o seletor de operador =/>/</entre já existente em
+  `FilterFieldValueEditor`, sem componente novo); botão "Remover" por
+  linha virou checkbox + "Remover selecionados". Diálogo "Adicionar
+  Requisito" preservado sem mudança (é autocontido, chama a API e
+  recarrega - não precisou da mudança de assinatura que P6/A1/A2/C1
+  exigiram).
+- [x] **O1. Oficinas/Encontro → Responsáveis** — ✅ implementado em
+  2026-12-11, confirmado pelo usuário em 2026-12-11.
+  (`meeting-responsibles-section.tsx`, `MeetingResponsiblesSection`) -
+  migrado pra `RelationListHost`: coluna "Responsável" ganhou uma
+  coluna "Status" separada (campo que existia no tipo
+  `ApiMeetingTeamParticipation.person.status` mas não aparecia em
+  lugar nenhum da UI antes); `filterFields` cobre Status (`type: "text"`)
+  e Papel (`type: "select"`); botão "Remover" por linha virou checkbox
+  e botão "Remover selecionados". **Trade-off aceito:** o contador visível
+  "X de 10 responsável(is)" (limite `MEETING_TEAM_MAX`) não tem mais
+  onde aparecer no layout padrão do `RelationListHost` (a barra de
+  toolbar não tem slot de texto livre, só busca/filtros/botão) - o
+  limite continua reforçado (botão "Novo" desaparece ao atingir
+  10, em vez de aparecer desabilitado), só a contagem numérica visível
+  foi removida. Diálogo "Adicionar responsável" preservado.
+  **Evidência (C1+T1+O1):** `cd frontend && npx tsc --noEmit` → 0
+  erros; `npx eslint` nos 5 arquivos tocados → 6 problemas, todos
+  `react-hooks/set-state-in-effect` pré-existentes (confirmado via
+  `git diff` em cada arquivo - nenhuma linha marcada pertence a esta
+  mudança); `npm run build` → sucesso.
+
+**Critério de teste por tarefa (igual às Fases anteriores):** `tsc
+--noEmit` + `eslint` no(s) arquivo(s) tocado(s) + `npm run build`
+(usuário testa direto via `npm run start`, sem servidor de dev
+simultâneo), e depois teste visual real do usuário na aba migrada
+(busca/Filtros/Agrupar funcionam, seleção em lote funciona, "Novo"
+continua abrindo o diálogo certo, nenhuma funcionalidade antiga se
+perdeu) antes de marcar a tarefa como feita e seguir pra próxima.
+
 ## Navegação — agrupar módulos por fluxo de negócio (sidebar + switcher no header) (2026-12-04)
 
 Pedido do usuário: com o produto cobrindo bem mais módulos do que o

@@ -23,7 +23,11 @@ import {
   type ApiNivel,
   type ApiRequisito,
 } from "@/modules/trilhas/api";
+import { RelationListHost } from "@/web-client/relation/RelationListHost";
 import { ListView } from "@/web-client/views/ListView";
+import { matchesDomainRecord } from "@/web-client/domain/evaluate";
+import type { Domain } from "@/web-client/domain/types";
+import type { SearchFieldDefinition } from "@/web-client/search/types";
 
 /**
  * Fase 14 (plano Oficinas/Percursos, Trilha): Requisito e sub-recurso
@@ -166,6 +170,10 @@ export function NivelRequisitosSection({
   const [rows, setRows] = React.useState<ApiRequisito[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [addOpen, setAddOpen] = React.useState(false);
+  const [searchText, setSearchText] = React.useState("");
+  const [domain, setDomain] = React.useState<Domain>(null);
+  const [selectedRows, setSelectedRows] = React.useState<ApiRequisito[]>([]);
+  const [bulkRemoving, setBulkRemoving] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -183,29 +191,6 @@ export function NivelRequisitosSection({
     void load();
   }, [load]);
 
-  const handleRemove = React.useCallback(
-    async (requisito: ApiRequisito) => {
-      const confirmed = await confirm({
-        title: "Remover Requisito",
-        description: `Remover o Requisito "${requisito.percurso?.name ?? "Percurso"}" deste Nível?`,
-        confirmLabel: "Remover",
-        confirmVariant: "destructive",
-      });
-      if (!confirmed) return;
-      try {
-        await removeRequisito(token, nivel.id, requisito.id);
-        await load();
-      } catch (err) {
-        toast({
-          variant: "destructive",
-          title: "Erro",
-          description: resolveErrorMessage(err, "Falha ao remover requisito."),
-        });
-      }
-    },
-    [confirm, token, nivel.id, toast, load],
-  );
-
   const columns = React.useMemo<ColumnDef<ApiRequisito>[]>(
     () => [
       {
@@ -219,57 +204,128 @@ export function NivelRequisitosSection({
         header: "Nota mínima",
         accessorFn: (row) => row.minAverageScore,
       },
-      {
-        id: "actions",
-        header: "",
-        cell: ({ row }) =>
-          canUpdate ? (
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-8 rounded-none border-b border-border/60 px-1"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void handleRemove(row.original);
-                }}
-              >
-                Remover
-              </Button>
-            </div>
-          ) : null,
-      },
     ],
-    [canUpdate, handleRemove],
+    [],
   );
 
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">
-          {rows.length} requisito(s) - a nota média é calculada a partir das avaliações por Percurso.
-        </span>
-        {canUpdate ? (
-          <Button type="button" size="sm" className="shrink-0" onClick={() => setAddOpen(true)}>
-            Adicionar Requisito
-          </Button>
-        ) : null}
-      </div>
+  const filterFields = React.useMemo<SearchFieldDefinition[]>(
+    () => [
+      { name: "percurso", label: "Percurso", type: "text" },
+      { name: "minAverageScore", label: "Nota mínima", type: "number" },
+    ],
+    [],
+  );
 
+  const buildSearchRecord = React.useCallback(
+    (row: ApiRequisito) => ({ percurso: row.percurso?.name ?? "", minAverageScore: row.minAverageScore }),
+    [],
+  );
+
+  const filteredRows = React.useMemo(() => {
+    const matchedByDomain = rows.filter((row) =>
+      matchesDomainRecord(buildSearchRecord(row), domain, (record, field) => record[field as keyof typeof record]),
+    );
+    const normalized = searchText.trim().toLocaleLowerCase("pt-BR");
+    if (!normalized) return matchedByDomain;
+    return matchedByDomain.filter((row) => (row.percurso?.name ?? "").toLocaleLowerCase("pt-BR").includes(normalized));
+  }, [rows, searchText, domain, buildSearchRecord]);
+
+  // ListView recalcula a selecao (novo array, mesmo conteudo) a cada
+  // render e notifica via efeito - updater funcional evita loop infinito
+  // (mesma lógica de `action-occurrences-section.tsx`).
+  const handleSelectionChange = React.useCallback((nextRows: ApiRequisito[]) => {
+    setSelectedRows((previous) => {
+      if (
+        previous.length === nextRows.length &&
+        previous.every((row, index) => row.id === nextRows[index]?.id)
+      ) {
+        return previous;
+      }
+      return nextRows;
+    });
+  }, []);
+
+  const handleBulkRemove = React.useCallback(async () => {
+    if (selectedRows.length === 0) return;
+    const confirmed = await confirm({
+      title: "Remover Requisitos",
+      description: `Remover ${selectedRows.length} Requisito(s) deste Nível?`,
+      confirmLabel: "Remover",
+      confirmVariant: "destructive",
+    });
+    if (!confirmed) return;
+
+    setBulkRemoving(true);
+    let removed = 0;
+    let failed = 0;
+    try {
+      for (const requisito of selectedRows) {
+        try {
+          await removeRequisito(token, nivel.id, requisito.id);
+          removed += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      toast({
+        title: "Requisitos atualizados",
+        description: [removed ? `Removidos: ${removed}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" — "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
+      setSelectedRows([]);
+      await load();
+    } finally {
+      setBulkRemoving(false);
+    }
+  }, [confirm, selectedRows, token, nivel.id, toast, load]);
+
+  return (
+    <RelationListHost<ApiRequisito>
+      flushToolbar
+      data={filteredRows}
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      domain={domain}
+      onDomainChange={setDomain}
+      searchPlaceholder="Pesquisar Requisitos"
+      filteredCount={filteredRows.length}
+      filterFields={filterFields}
+      buildSearchRecord={buildSearchRecord}
+      searchActionId="trilhas.nivel.requisitos"
+      columns={columns}
+      onAdd={canUpdate ? () => setAddOpen(true) : undefined}
+    >
       {loading ? (
-        <p className="text-xs text-muted-foreground">Carregando...</p>
-      ) : rows.length === 0 ? (
-        <p className="px-1 py-6 text-sm text-muted-foreground">
-          Nenhum Requisito - este Nível é alcançado só pela faixa etária (se houver).
+        <p className="px-4 py-6 text-sm text-muted-foreground">Carregando Requisitos...</p>
+      ) : filteredRows.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-muted-foreground">
+          {rows.length === 0
+            ? "Nenhum Requisito - este Nível é alcançado só pela faixa etária (se houver)."
+            : "Nenhum resultado para a busca/filtro atual."}
         </p>
       ) : (
         <ListView<ApiRequisito>
-          data={rows}
+          data={filteredRows}
           columns={columns}
           getRowId={(row) => row.id}
+          enableRowSelection={canUpdate}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={() => (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={bulkRemoving}
+              onClick={() => void handleBulkRemove()}
+            >
+              {bulkRemoving ? "Removendo..." : "Remover selecionados"}
+            </Button>
+          )}
           showColumnVisibilityButton={false}
           bordered={false}
+          stickyHeaderOffsetPx={117}
         />
       )}
 
@@ -281,6 +337,6 @@ export function NivelRequisitosSection({
         excludePercursoIds={rows.map((row) => row.percursoId)}
         onCompleted={() => void load()}
       />
-    </div>
+    </RelationListHost>
   );
 }

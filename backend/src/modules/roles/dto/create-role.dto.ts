@@ -13,4 +13,13 @@ export class CreateRoleDto {
   @IsArray()
   @IsString({ each: true })
   permissionKeys?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @IsOptional()
+  @IsString()
+  internalNotes?: string;
 }

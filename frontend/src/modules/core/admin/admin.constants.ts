@@ -7,7 +7,6 @@ export const ADMIN_ROUTES = {
   usersNew: "/admin/users/new",
   roles: "/admin/roles",
   rolesNew: "/admin/roles/new",
-  permissions: "/admin/permissions",
   audit: "/admin/audit-logs",
   auditDetail: "/admin/audit-logs",
 } as const;
@@ -21,7 +20,6 @@ export const ADMIN_ACTION_IDS = {
   rolesList: "admin.roles.list",
   rolesDetail: "admin.roles.detail",
   rolesCreate: "admin.roles.create",
-  permissionsList: "admin.permissions.list",
   auditList: "admin.audit.list",
   auditDetail: "admin.audit.detail",
 } as const;

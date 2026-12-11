@@ -13,7 +13,7 @@ import {
   PROJECT_PARTICIPATION_ROLE_LABELS,
   PROJECT_PARTICIPATION_ROLE_OPTIONS,
 } from "@/modules/projects/shared/domain/projects.constants";
-import { formatPeriod } from "@/modules/projects/config/projects-detail-layout-contract";
+import { formatDateOnlyPtBR } from "@/lib/date";
 import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
 
 const ENROLLMENT_STATUS_OPTIONS = [
@@ -31,7 +31,8 @@ function filterEnrollmentRows(rows: ApiProjectEnrollment[], query: string) {
       PROJECT_PARTICIPATION_ROLE_LABELS[row.role] ?? row.role,
       row.peopleGroups.map((peopleGroup) => peopleGroup.name).join(" "),
       row.status === "ACTIVE" ? "Ativa" : "Encerrada",
-      formatPeriod(row.startsAt, row.endsAt),
+      formatDateOnlyPtBR(row.startsAt),
+      formatDateOnlyPtBR(row.endsAt),
     ]
       .join(" ")
       .toLocaleLowerCase("pt-BR");
@@ -39,15 +40,7 @@ function filterEnrollmentRows(rows: ApiProjectEnrollment[], query: string) {
   });
 }
 
-function enrollmentColumns({
-  canDeleteEnrollments,
-  tenantSlug,
-  onEndEnrollment,
-}: {
-  canDeleteEnrollments: boolean;
-  tenantSlug: string;
-  onEndEnrollment: (enrollment: ApiProjectEnrollment) => void;
-}): ColumnDef<ApiProjectEnrollment, unknown>[] {
+function enrollmentColumns({ tenantSlug }: { tenantSlug: string }): ColumnDef<ApiProjectEnrollment, unknown>[] {
   return [
     {
       accessorKey: "person.fullName",
@@ -63,14 +56,15 @@ function enrollmentColumns({
             hasHealthCondition={row.original.person.hasHealthCondition}
             hasMedication={row.original.person.hasMedication}
           />
-          <div className="space-y-0.5">
-            <div className="font-medium text-foreground">{row.original.person.fullName}</div>
-            <div className="text-xs text-muted-foreground">
-              {row.original.person.status?.trim() || "Sem status"}
-            </div>
-          </div>
+          <span className="font-medium text-foreground">{row.original.person.fullName}</span>
         </div>
       ),
+    },
+    {
+      id: "personStatus",
+      header: "Status",
+      accessorFn: (row) => row.person.status ?? "",
+      cell: ({ row }) => <span className="text-sm text-foreground">{row.original.person.status?.trim() || "-"}</span>,
     },
     {
       accessorKey: "role",
@@ -89,39 +83,22 @@ function enrollmentColumns({
     },
     {
       accessorKey: "status",
-      header: "Status",
+      header: "Situação",
       cell: ({ row }) => (
-        <div className="space-y-0.5">
-          <div className="text-foreground">
-            {row.original.status === "ACTIVE" ? "Ativa" : "Encerrada"}
-          </div>
-          <div className="text-xs text-muted-foreground">
-            {formatPeriod(row.original.startsAt, row.original.endsAt)}
-          </div>
-        </div>
+        <span className="text-foreground">{row.original.status === "ACTIVE" ? "Ativa" : "Encerrada"}</span>
       ),
     },
     {
-      id: "actions",
-      header: "",
-      enableSorting: false,
-      cell: ({ row }) =>
-        canDeleteEnrollments && row.original.status !== "ENDED" ? (
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 rounded-none border-b border-border/60 px-1"
-              onClick={(event) => {
-                event.stopPropagation();
-                onEndEnrollment(row.original);
-              }}
-            >
-              Encerrar matrícula
-            </Button>
-          </div>
-        ) : null,
+      id: "startsAt",
+      header: "Início",
+      accessorFn: (row) => row.startsAt ?? "",
+      cell: ({ row }) => <span className="text-sm text-foreground">{formatDateOnlyPtBR(row.original.startsAt)}</span>,
+    },
+    {
+      id: "endsAt",
+      header: "Término",
+      accessorFn: (row) => row.endsAt ?? "",
+      cell: ({ row }) => <span className="text-sm text-foreground">{formatDateOnlyPtBR(row.original.endsAt)}</span>,
     },
   ];
 }
@@ -134,7 +111,7 @@ export function ProjectParticipantsSection({
   tenantSlug,
   onOpenEnrollment,
   onAddEnrollment,
-  onEndEnrollment,
+  onBulkEndEnrollment,
 }: {
   rows: ApiProjectEnrollment[];
   loading: boolean;
@@ -143,26 +120,45 @@ export function ProjectParticipantsSection({
   tenantSlug: string;
   onOpenEnrollment: (enrollmentId: string) => void;
   onAddEnrollment: () => void;
-  onEndEnrollment: (enrollment: ApiProjectEnrollment) => void;
+  onBulkEndEnrollment: (enrollments: ApiProjectEnrollment[]) => void;
 }) {
   const [searchText, setSearchText] = React.useState("");
   const [domain, setDomain] = React.useState<Domain>(null);
+  const [selectedRows, setSelectedRows] = React.useState<ApiProjectEnrollment[]>([]);
 
-  const columns = React.useMemo(
-    () => enrollmentColumns({ canDeleteEnrollments, tenantSlug, onEndEnrollment }),
-    [canDeleteEnrollments, tenantSlug, onEndEnrollment],
-  );
+  const columns = React.useMemo(() => enrollmentColumns({ tenantSlug }), [tenantSlug]);
+
+  const groupOptions = React.useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const row of rows) {
+      for (const group of row.peopleGroups) {
+        seen.set(group.id, group.name);
+      }
+    }
+    return Array.from(seen, ([value, label]) => ({ value, label }));
+  }, [rows]);
 
   const filterFields = React.useMemo<SearchFieldDefinition[]>(
     () => [
       { name: "role", label: "Papel", type: "select", options: PROJECT_PARTICIPATION_ROLE_OPTIONS },
-      { name: "status", label: "Status", type: "select", options: ENROLLMENT_STATUS_OPTIONS },
+      { name: "personStatus", label: "Status", type: "text" },
+      { name: "groupId", label: "Grupos", type: "select", options: groupOptions },
+      { name: "status", label: "Situação", type: "select", options: ENROLLMENT_STATUS_OPTIONS },
+      { name: "startsAt", label: "Início", type: "date" },
+      { name: "endsAt", label: "Término", type: "date" },
     ],
-    [],
+    [groupOptions],
   );
 
   const buildSearchRecord = React.useCallback(
-    (row: ApiProjectEnrollment) => ({ role: row.role, status: row.status }),
+    (row: ApiProjectEnrollment) => ({
+      role: row.role,
+      personStatus: row.person.status ?? null,
+      groupId: row.peopleGroups.map((group) => group.id),
+      status: row.status,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+    }),
     [],
   );
 
@@ -172,6 +168,27 @@ export function ProjectParticipantsSection({
     );
     return filterEnrollmentRows(matchedByDomain, searchText);
   }, [rows, searchText, domain, buildSearchRecord]);
+
+  // ListView recalcula a selecao (novo array, mesmo conteudo) a cada
+  // render e notifica via efeito - updater funcional evita loop infinito
+  // (mesma lógica de `action-occurrences-section.tsx`).
+  const handleSelectionChange = React.useCallback((nextRows: ApiProjectEnrollment[]) => {
+    setSelectedRows((previous) => {
+      if (
+        previous.length === nextRows.length &&
+        previous.every((row, index) => row.id === nextRows[index]?.id)
+      ) {
+        return previous;
+      }
+      return nextRows;
+    });
+  }, []);
+
+  const handleBulkEnd = React.useCallback(() => {
+    const activeSelected = selectedRows.filter((row) => row.status !== "ENDED");
+    if (activeSelected.length === 0) return;
+    onBulkEndEnrollment(activeSelected);
+  }, [selectedRows, onBulkEndEnrollment]);
 
   return (
     <RelationListHost<ApiProjectEnrollment>
@@ -199,6 +216,13 @@ export function ProjectParticipantsSection({
           columns={columns}
           getRowId={(row) => row.id}
           onRowClick={(row) => onOpenEnrollment(row.id)}
+          enableRowSelection={canDeleteEnrollments}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={() => (
+            <Button type="button" size="sm" variant="destructive" onClick={handleBulkEnd}>
+              Encerrar matrículas selecionadas
+            </Button>
+          )}
           showColumnVisibilityButton={false}
           bordered={false}
           stickyHeaderOffsetPx={117}

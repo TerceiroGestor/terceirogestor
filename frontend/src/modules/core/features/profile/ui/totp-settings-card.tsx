@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import { confirmTotp, disableTotp, setupTotp, type TotpSetupResponse } from "@/modules/core/api/mfa";
+import { ModuleSectionHeader, ModuleSurface } from "@/web-client/ui/ModulePrimitives";
 import { useQrCodeDataUrl } from "../hooks/use-qr-code-data-url";
 
 type TotpSettingsCardProps = {
@@ -107,14 +108,13 @@ export function TotpSettingsCard({
   };
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="mb-3">
-        <p className="text-sm font-semibold">Segurança (2FA)</p>
-        <p className="text-xs text-muted-foreground">
-          Use um app autenticador para proteger sua conta.
-        </p>
-      </div>
+    <ModuleSurface className="p-4">
+      <ModuleSectionHeader
+        title="Segurança (2FA)"
+        description="Use um app autenticador para proteger sua conta."
+      />
 
+      <div className="mt-3">
       {enabled ? (
         <div className="space-y-3">
           <p className="text-sm text-foreground">
@@ -247,6 +247,7 @@ export function TotpSettingsCard({
           ) : null}
         </div>
       )}
-    </div>
+      </div>
+    </ModuleSurface>
   );
 }

@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { updateMyProfile, type CurrentUserProfile } from "@/features/auth/api";
 import { uploadAvatar } from "@/features/uploads/api";
 import { stripApiUrl } from "@/lib/api";
+import { ModuleSectionHeader, ModuleSurface } from "@/web-client/ui/ModulePrimitives";
 
 type ProfileValues = {
   name: string;
@@ -87,41 +88,41 @@ export function ProfileSettingsCard({
   };
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="mb-3 space-y-1">
-        <p className="text-sm font-semibold">Perfil</p>
-        <p className="text-xs text-muted-foreground">
-          Atualize seus dados pessoais e foto.
-        </p>
-      </div>
-
-      {user?.roles?.length ? (
-        <div className="mb-4 rounded-lg border border-border/60 bg-muted/20 px-3 py-3">
-          <p className="text-xs font-semibold text-foreground">
-            Perfis de acesso
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1">
-            {user.roles.map((role) => (
-              <span
-                key={role.id}
-                className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] text-muted-foreground"
-              >
-                {role.name}
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      <RecordForm<ProfileValues>
-        fields={fields}
-        initialValues={initialValues}
-        onSubmit={handleSubmit}
-        disabled={isSubmitting}
-        actions={{
-          submit: { label: isSubmitting ? "Salvando..." : "Salvar", variant: "primary" },
-        }}
+    <ModuleSurface className="p-4">
+      <ModuleSectionHeader
+        title="Perfil"
+        description="Atualize seus dados pessoais e foto."
       />
-    </div>
+
+      <div className="mt-3 space-y-4">
+        {user?.roles?.length ? (
+          <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-3">
+            <p className="text-xs font-semibold text-foreground">
+              Perfis de acesso
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {user.roles.map((role) => (
+                <span
+                  key={role.id}
+                  className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] text-muted-foreground"
+                >
+                  {role.name}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <RecordForm<ProfileValues>
+          fields={fields}
+          initialValues={initialValues}
+          onSubmit={handleSubmit}
+          disabled={isSubmitting}
+          actions={{
+            submit: { label: isSubmitting ? "Salvando..." : "Salvar", variant: "primary" },
+          }}
+        />
+      </div>
+    </ModuleSurface>
   );
 }

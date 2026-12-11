@@ -19,6 +19,7 @@ export const UPLOAD_CATEGORY_DIRS: Record<string, string> = {
   tasks: join(UPLOAD_ROOT, 'tasks'),
   'people-groups': join(UPLOAD_ROOT, 'people-groups'),
   'referral-attachments': join(UPLOAD_ROOT, 'referral-attachments'),
+  'tenant-attachments': join(UPLOAD_ROOT, 'tenant-attachments'),
 };
 
 // Tenant logos are shown on the public login/branding page before the user

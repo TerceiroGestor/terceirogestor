@@ -14,4 +14,13 @@ export class UpdateRoleDto {
   @IsArray()
   @IsString({ each: true })
   permissionKeys?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @IsOptional()
+  @IsString()
+  internalNotes?: string;
 }

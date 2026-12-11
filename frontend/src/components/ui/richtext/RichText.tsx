@@ -31,6 +31,10 @@ export function RichText({ value, disabled, onChange, onBlur, mentionUsers }: Pr
       Text,
 
       StarterKit.configure({
+        document: false,
+        paragraph: false,
+        text: false,
+        listItem: false,
         heading: false,
         bulletList: false,
         orderedList: false,

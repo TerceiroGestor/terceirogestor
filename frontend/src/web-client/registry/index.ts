@@ -57,7 +57,6 @@ import {
   adminAuditListAction,
   adminInstitutionAction,
   adminOverviewAction,
-  adminPermissionsListAction,
   adminRolesCreateAction,
   adminRolesDetailAction,
   adminRolesListAction,
@@ -191,7 +190,6 @@ import {
 import { tasksSearchView } from "@/web-client/registry/searchViews/tasks";
 import {
   adminAuditSearchView,
-  adminPermissionsSearchView,
   adminRolesSearchView,
   adminSingletonSearchView,
   adminUsersSearchView,
@@ -242,7 +240,6 @@ const WINDOW_ACTIONS: WindowAction[] = [
   adminRolesListAction,
   adminRolesDetailAction,
   adminRolesCreateAction,
-  adminPermissionsListAction,
   adminAuditListAction,
   adminAuditDetailAction,
   pantryStockAction,
@@ -309,7 +306,6 @@ const SEARCH_VIEWS: SearchViewDefinition[] = [
   adminSingletonSearchView,
   adminUsersSearchView,
   adminRolesSearchView,
-  adminPermissionsSearchView,
   adminAuditSearchView,
   pantryDonorsSearchView,
   pantryEntriesSearchView,

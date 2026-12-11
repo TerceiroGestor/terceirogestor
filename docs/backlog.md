@@ -753,18 +753,12 @@ em 2026-11-21, as 4 abas (Encontros/Participantes/Qualidade/Equipe)
 estão hoje todas no mecanismo novo, nenhuma usa mais
 `DetailRelationsRenderer`/`DetailRelationConfig`.
 
-**Gap real hoje (achado em 2026-11-21, durante a revisão de convenção
-do Atendimento):** Occurrences ("Envolvidos") e Attendances
-("Pessoas") continuam no mecanismo antigo (`DetailRelationConfig` via
-`tabTemplates[].relations`); Attendances ("Evoluções"/"Benefícios") nem
-isso — são uma lista `<ul>` manual, sem `ListView` nenhum. Nenhum dos
-dois tem `SearchPanelMenu` (Colunas/Filtros/Agrupar).
-**Gatilho:** sessão de revisão de módulos pra nova convenção (ver
-entrada "Plano de revisão do Atendimento" abaixo) — trocar
-`DetailRelationConfig`/`<ul>` por `RelationListHost` (ou
-`DetailRelationTablePanel`, se a relation não precisar de visualização
-alternativa tipo calendário) nas duas abas de Occurrences/Attendances,
-seguindo a seção do padrão canônico passo a passo.
+**Gap real em 2026-11-21 (resolvido):** Occurrences ("Envolvidos") e
+Attendances ("Pessoas"/"Evoluções"/"Benefícios") estavam no mecanismo
+antigo. Confirmado por leitura direta do código em 2026-12-11 (nova
+auditoria completa) que **ambos já migraram pra `RelationListHost`/
+`DetailRelationTablePanel`** em sessões posteriores - nenhum resquício
+do mecanismo antigo nesses 2 módulos hoje.
 
 **Escopo maior confirmado em 2026-11-21 (plano de padronização de
 módulos, Fase 3):** o mesmo mecanismo antigo também está em Projects,
@@ -793,21 +787,28 @@ rápida, mesmo padrão de Programs/Projects - correção pedida pelo usuário
 depois de testar, que também achou um bug real de SQL cru pra Postgres
 escrito com sintaxe de MySQL no endpoint de Histórico dos 2 módulos,
 corrigido na mesma rodada).
-**Gatilho:** continuar o plano de padronização pelos módulos restantes
-(Tasks → Occurrences, ordem sugerida por volume de relations).
+**Tasks e Admin (Perfis do Usuário/Permissões do Perfil) continuam no
+mecanismo antigo** - não migraram ainda.
 
-**Gap remanescente em Projects (achado em 2026-11-22, durante a
-migração acima):** as abas "Equipe" (`ProjectTeamSection`), "Metas"
-(`ProjectGoalsSection`) e "Financiamento" (`ProjectFundingSourcesSection`)
-já usam `content:` (não o mecanismo antigo), mas renderizam uma lista
-simples própria (`<ul>`/cards, diálogo próprio de criação) em vez de
-`RelationListHost` - sem busca, Colunas ou Filtros. Usuário confirmou
-("Recomendado") deixar como está por agora, focando a migração nas 3
-relations que ainda usavam o mecanismo antigo de verdade.
-**Gatilho:** sessão de padronização visual das abas de conteúdo livre
-(`content:`) que ainda não passaram por `RelationListHost` - revisitar
-junto com qualquer outro módulo que tenha o mesmo padrão (ex.: Projects
-Metas/Financiamento/Equipe, e módulos equivalentes em outros domínios).
+**Gap remanescente em Projects (achado em 2026-11-22):** as abas
+"Equipe" (`ProjectTeamSection`), "Metas" (`ProjectGoalsSection`) e
+"Financiamento" (`ProjectFundingSourcesSection`) já usam `content:`
+(não o mecanismo antigo), mas renderizam uma lista simples própria
+(`<ul>`/cards, diálogo próprio de criação) em vez de `RelationListHost`,
+sem busca, Colunas ou Filtros. Usuário confirmou ("Recomendado")
+deixar como está em 2026-11-22; **pedido retomado em 2026-12-11** (ver
+abaixo).
+
+**Gatilho puxado em 2026-12-11:** usuário pediu pra fechar essa
+migração em todo o app, de uma vez, mas tarefa por tarefa (uma aba por
+vez, testando antes de seguir). Nova auditoria completa feita nesta
+data achou mais 3 casos não documentados (Projects "Etapas",
+Trilhas/Nível "Requisitos", Oficinas/Encontro "Responsáveis") e 2 casos
+parciais (Projects "Grupos", Cases "Pessoas" - já usam
+`RelationListHost` mas sem `filterFields`). **Plano detalhado, tarefa
+por tarefa, está em `PLAN.md`** ("Padronizar as abas de relação
+restantes..." 2026-12-11) - esta entrada do backlog fica só como
+histórico; o trabalho em andamento vive no `PLAN.md` a partir de agora.
 
 **Fora do escopo desta migração, mas candidato futuro:** o List Principal
 (`RecordListHost`) ainda renderiza `ListView` com borda (`bordered` não
@@ -815,6 +816,46 @@ informado, fica no padrão `true`) — se o usuário quiser a mesma ausência
 de borda nas telas de lista principal, não só nas relations, é só passar
 `bordered={false}` lá também; não assumido agora porque não foi pedido
 para essa parte do sistema.
+
+## Abas de relação já "padronizadas" também têm célula aglomerada e/ou ação por linha em vez de checkbox+lote (achado em 2026-12-11)
+
+Durante a revisão do P1 (ver `PLAN.md`), o usuário pediu 2 refinamentos
+ao padrão de relation que não eram cobrados antes: (1) ações como
+excluir/encerrar devem ser checkbox de seleção + botão em lote acima
+da tabela, não um botão por linha numa coluna de Ações (isso já era a
+regra documentada em `docs/canonical-web-client-standard.md`, "Sem
+coluna de Ações por linha...", mas nunca foi auditada contra as abas
+já migradas); (2) cada informação da linha (nome, status, grupo, etc.)
+numa coluna própria, pesquisável/filtrável, em vez de aglomerada numa
+célula só (ex. "Fulano - Ativo - Grupo X" tudo junto embaixo do nome).
+
+Comparando contra o padrão corrigido, estas abas **já consideradas
+"padronizadas"** (usam `RelationListHost`) ainda tinham o mesmo
+problema - **as 3 corrigidas em 2026-12-11** (pedido retomado pelo
+usuário na mesma data, depois do plano P1-P6/A1-A2/C1/T1/O1):
+
+- ✅ `project-participants-section.tsx` (Projetos → Participantes) -
+  como P6 do plano em `PLAN.md`. Coluna "Pessoa" virou Pessoa+Status;
+  coluna "Status" virou Situação+Início+Término; "Encerrar matrícula"
+  por linha virou checkbox+lote.
+- ✅ `people-group-participants-section.tsx` (Grupos → Participantes) -
+  coluna "Pessoa" (nome+Tipo+Status aglomerados) virou Pessoa/Tipo/
+  Status da pessoa/Situação/Período, 5 colunas separadas, cada uma em
+  `filterFields`; "Encerrar vínculo" por linha virou checkbox+lote.
+  Mesma mudança de assinatura de P6/A1/A2/C1 em
+  `people-groups-detail-engine-client-page.tsx`
+  (`handleEndParticipation` → `handleBulkEndParticipations`).
+- ✅ `occurrence-people-section.tsx` (Ocorrências → Envolvidos) - já
+  tinha colunas separadas (Pessoa/Papel) e `filterFields`; só faltava
+  o botão "Remover" por linha, que virou checkbox+lote. Mesma mudança
+  de assinatura em `occurrences-detail-engine-client-page.tsx`
+  (`handleRemovePerson` → `handleBulkRemovePeople`).
+
+**Gatilho:** sessão dedicada de revisão das abas "já padronizadas"
+contra o padrão de 3 partes atualizado (ver `PLAN.md`,
+"Padronizar as abas de relação restantes...") - ou, mais simples,
+aproveitar a próxima vez que qualquer uma dessas telas específicas for
+tocada por outro motivo.
 
 ## People usa um sistema de abas próprio, não `mainTab`/`tabTemplates` (achado em 2026-11-21)
 
@@ -1342,3 +1383,154 @@ frontend (confirmado por grep, 2026-12-09).
 (`web-client/search/types.ts`) e dos 18 arquivos de `searchViews/` que
 o declaram, quando alguém for tocar nesses arquivos de novo por outro
 motivo (não vale abrir os 18 só por isso agora).
+
+## Anexos (attachments) em Usuário/Perfil - decisão: não implementar (2026-12-10, fechado em 2026-12-11)
+
+Ao corrigir o Bloco G (admin) pra seguir o mesmo padrão de metadata dos
+outros módulos (`StandardDetailMetadataSide` com tags/notas/anexos/
+auditoria), implementei **tags + notas** pras 3 entidades (`Tenant`,
+`User`, `Role` - migration aditiva `tags String? @db.Text` +
+`internalNotes String? @db.Text`, mesmo formato que `Program`/
+`Project`/etc. já usam) em 2026-12-09, e **anexos pro Tenant** em
+2026-12-10 (pedido real do usuário - ONGs precisam manter documentos
+como Estatuto, Balancete e Prestações de Contas atualizados): modelo
+`TenantAttachment` (migration aditiva, mesmo formato de
+`ProgramAttachment`/etc.), categoria de upload própria
+`tenant-attachments` (`core/files`, **não** pública - diferente da
+categoria `tenants` já existente, usada só pro logo, que é pública de
+propósito), endpoints `POST`/`DELETE /tenants/me/attachments[...]` e a
+aba Anexos no painel lateral, na mesma ordem dos outros módulos
+(tags, notas, anexos, auditoria).
+
+**Anexos em Usuário e Perfil continuam de fora** - não há pedido real
+pra eles ainda, e diferente de Tenant (uma entrega única, óbvia:
+documentos institucionais), não está claro qual seria o conteúdo real
+de um anexo por Usuário ou por Perfil.
+
+**Decisão do usuário em 2026-12-11:** não precisa ter anexo pra
+Usuário/Perfil - fechado, não é mais um "adiado com gatilho", é uma
+decisão de produto. Só revisitar se o próprio usuário trouxer o
+assunto de novo no futuro (sem gatilho automático).
+
+## Tradução de ação/entidade de auditoria duplicada em 3 lugares, cada um do seu jeito (achado em 2026-12-11, resolvido em 2026-12-11)
+
+Ao repaginar as telas de Administração > Auditoria pra pt-BR (Bloco G,
+8ª correção), criei `web-client/detail/audit-entity-labels.ts`
+(`resolveAuditEntityLabel`/`resolveAuditFieldLabel`) e reaproveitei
+`resolveAuditActionLabel`/`resolveAuditTone` de
+`web-client/detail/audit-feed-utils.ts` (que já existiam, usados só
+pela aba "Auditoria" do metadata de cada registro). Durante a pesquisa
+achei que **esse já é o 3º lugar** que traduz ação/entidade de
+auditoria, cada um com um padrão diferente:
+
+1. `audit-feed-utils.ts` (aba Auditoria do metadata por registro) -
+   verbos no passivo ("Criado"/"Atualizado"/"Removido").
+2. `admin-detail-layouts.tsx`/`admin-audit-list-module-client-page.tsx`
+   (telas de Administração > Auditoria, novo nesta correção) - reusa
+   o padrão acima.
+3. `core-dashboard-client-page.tsx` (`ENTITY_LABELS` +
+   `describeAuditAction`) - **mapa de entidade próprio, menor** (~10
+   entradas) **e verbos no ativo** ("Criou"/"Atualizou"/"Excluiu"),
+   diferente do padrão 1/2. Tem uma entrada errada:
+   `ProjectAction: "Ação"` - não existe model `ProjectAction` no
+   Prisma, o model real que gera essas linhas de auditoria é
+   `Activity`. Também diverge em `ProjectEnrollment` → "Matrícula",
+   enquanto o padrão novo usa "Participante" (bate com o nome real da
+   aba na tela de Projetos).
+
+Não toquei no dashboard na correção original porque o pedido do
+usuário tinha sido só nas telas de Auditoria da Administração.
+
+**Resolvido em 2026-12-11** (usuário pediu explicitamente, no mesmo
+dia): `core-dashboard-client-page.tsx` - removidos `ENTITY_LABELS`
+(junto com a entrada morta `ProjectAction: "Ação"`, model que não
+existe) e `describeAuditAction` locais; "Atividades recentes" agora
+usa `resolveAuditEntityLabel`/`resolveAuditActionLabel`, igual os
+outros 2 lugares. **Mudança de frase, não só de palavra:** o texto
+era "Criou Pessoa" (verbo ativo + entidade); `resolveAuditActionLabel`
+é no passivo invariável ("Criado"/"Atualizado"/"Removido", sem
+concordância de gênero/número com a entidade - "Criado Pessoa" seria
+gramaticalmente errado), então a frase virou "Pessoa • Atualizado"
+(entidade + separador + ação), o mesmo formato já usado no cabeçalho
+da tela de Auditoria da Administração - evita o problema de
+concordância e fica visualmente consistente com o resto do app.
+`ProjectEnrollment` agora mostra "Participante" (era "Matrícula").
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+eslint src/modules/core/features/dashboard/ui/core-dashboard-client-page.tsx`
+→ 2 problemas, `react-hooks/set-state-in-effect` pré-existentes, sem
+relação com esta mudança; `npm run build` → sucesso.
+
+## Bloco D, Tarefa D4 — filtro por campo de referência/`uuid` via picker do Bloco E (adiado em 2026-12-11)
+
+`FilterFieldList.tsx`/`FilterFieldValueEditor.tsx` (Bloco D) cobrem
+hoje `text`/`number`/`date`/`boolean`/`select`/`enum`/`multi-select`
+e campo sem `options` estáticas (via `valueSuggestions`). O único tipo
+que falta é "referência a outra entidade" (ex.: filtrar Ocorrência por
+"Pessoa envolvida", hoje texto livre com `contains`) - a ideia (ver
+Bloco D no plano) é abrir o mesmo picker consolidado do Bloco E em
+modo "selecionar 1 valor de filtro".
+
+Não foi implementado porque **nenhum campo de nenhum `SearchViewDefinition`
+hoje é declarado como tipo referência/`uuid`** - não tem onde testar
+isso de verdade ainda. Revisado com o usuário em 2026-12-11
+(`FilterFieldList.tsx`) - decisão: deixar como está, não implementar
+D4 adiantado sem um caso real.
+
+**Gatilho:** quando um módulo precisar filtrar por um campo que é de
+fato uma referência a outra entidade (ex. Ocorrência por Pessoa,
+Encaminhamento por Rede de destino) - nesse momento, declarar o campo
+como tipo referência no `SearchViewDefinition` correspondente e
+implementar D4 usando o picker do Bloco E já pronto pra aquele tipo de
+entidade.
+
+**Confirmado em 2026-12-11:** pausado, revisar só na próxima versão
+(release) do produto - sem prioridade até lá.
+
+## Bloco F, itens F5/F6 + rollout de `GraphView` pros 7 módulos sem gráfico (adiado em 2026-12-11)
+
+Bloco F encerrado com F1-F4 (bugs reais, confirmados pelo usuário em
+2026-12-06). Dois itens de melhoria de usabilidade (não bugs) e o
+rollout de `GraphView` pros módulos que ainda não têm (`eixos`,
+`percursos`, `salas`, `trilhas`, `occurrences`, `cases`, `pendencias` -
+ver matriz da Parte 2 do plano) ficaram de fora dessa rodada por não
+terem sido pedidos.
+
+- **F5:** unificar o caminho duplo de campo de data no agrupamento
+  (`groupBy` direto em bucket fixo "dia" vs. `timeField` com seletor
+  de granularidade Dia/Semana/Mês/Trimestre/Ano) - mostrar o seletor
+  de granularidade também quando o campo de `groupBy` for tipo `date`.
+- **F6:** altura do gráfico adaptar ao volume de dados pra todos os
+  tipos (hoje só `bar_horizontal` cresce com a quantidade de
+  categorias; bar/line/area vertical ficam fixos em 520px).
+- **Rollout:** configurar `GraphBuilderConfig` + campos pros 7 módulos
+  que não têm `GraphView` hoje.
+
+**Decisão do usuário em 2026-12-11:** adiar os 3 pra outro momento.
+Quando entrar, o rollout de `GraphView` **não é em lote nos 7 módulos
+de uma vez** - só módulo por módulo, nas telas em que efetivamente
+fizer sentido ter gráfico (não é automático só porque a tela existe).
+
+**Gatilho:** pedido real do usuário por gráfico numa tela específica
+dessas 7, ou por qualquer um dos 2 ajustes de usabilidade (F5/F6).
+
+## Tarefas (Checklist/Subtarefas/Dependências) continuam no mecanismo antigo de relation (adiado em 2026-12-11)
+
+No plano de padronização das abas de relação pro padrão
+`RelationListHost`/`DetailRelationTablePanel` (ver `PLAN.md`), as 3
+abas de relação do módulo Tasks (`tasks-detail-layout-contract.tsx`,
+entrada `relations:`) ainda usam o mecanismo antigo
+(`DetailRelationConfig`/`DetailRelationsRenderer` - busca simples, sem
+Colunas/Agrupar).
+
+**Decisão do usuário em 2026-12-11:** não migrar agora - Tasks é
+módulo desativado (ver entrada "Tasks desativado (não é módulo de
+negócio)" neste mesmo backlog), não vale o esforço de padronizar uma
+tela que não está em uso.
+
+**Gatilho:** se o Tasks for reativado como módulo de negócio de
+verdade (gatilho já descrito na entrada "Tasks desativado") - migrar
+junto com qualquer outra revisão de convenção que essa reativação
+exigir.
+
+**Confirmado em 2026-12-11:** pausado, revisar só na próxima versão
+(release) do produto - sem prioridade até lá.

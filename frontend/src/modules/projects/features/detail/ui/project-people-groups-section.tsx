@@ -5,7 +5,10 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { RelationListHost } from "@/web-client/relation/RelationListHost";
 import { ListView } from "@/web-client/views/ListView";
+import { matchesDomainRecord } from "@/web-client/domain/evaluate";
 import type { Domain } from "@/web-client/domain/types";
+import type { SearchFieldDefinition } from "@/web-client/search/types";
+import { PEOPLE_GROUP_CATEGORY_OPTIONS } from "@/modules/people-groups/shared/domain/people-groups.constants";
 
 export type ProjectPeopleGroupRow = {
   id: string;
@@ -52,16 +55,14 @@ function peopleGroupColumns({
   return [
     {
       accessorKey: "peopleGroup.name",
-      header: "Grupos",
+      header: "Grupo",
+      cell: ({ row }) => <span className="font-medium text-foreground">{row.original.peopleGroup.name}</span>,
+    },
+    {
+      id: "description",
+      header: "Descrição",
       cell: ({ row }) => (
-        <div className="space-y-0.5">
-          <div className="font-medium text-foreground">{row.original.peopleGroup.name}</div>
-          <div className="text-xs text-muted-foreground">
-            {row.original.peopleGroup.description?.trim() ||
-              row.original.peopleGroup.category?.trim() ||
-              "Grupos institucional"}
-          </div>
-        </div>
+        <span className="text-sm text-foreground">{row.original.peopleGroup.description?.trim() || "-"}</span>
       ),
     },
     {
@@ -71,7 +72,7 @@ function peopleGroupColumns({
     },
     {
       id: "ageRange",
-      header: "Faixa etaria",
+      header: "Faixa etária",
       cell: ({ row }) =>
         formatAgeRange(row.original.peopleGroup.ageMin, row.original.peopleGroup.ageMax),
     },
@@ -125,10 +126,32 @@ export function ProjectPeopleGroupsSection({
     [canManageEnrollments, onSyncPeopleGroup],
   );
 
-  const filteredRows = React.useMemo(
-    () => filterPeopleGroupRows(rows, searchText),
-    [rows, searchText],
+  const filterFields = React.useMemo<SearchFieldDefinition[]>(
+    () => [
+      { name: "name", label: "Grupo", type: "text" },
+      { name: "description", label: "Descrição", type: "text" },
+      { name: "category", label: "Categoria", type: "select", options: PEOPLE_GROUP_CATEGORY_OPTIONS },
+      { name: "ageRange", label: "Faixa etária", type: "text" },
+    ],
+    [],
   );
+
+  const buildSearchRecord = React.useCallback(
+    (row: ProjectPeopleGroupRow) => ({
+      name: row.peopleGroup.name,
+      description: row.peopleGroup.description ?? null,
+      category: row.peopleGroup.category ?? null,
+      ageRange: formatAgeRange(row.peopleGroup.ageMin, row.peopleGroup.ageMax),
+    }),
+    [],
+  );
+
+  const filteredRows = React.useMemo(() => {
+    const matchedByDomain = rows.filter((row) =>
+      matchesDomainRecord(buildSearchRecord(row), domain, (record, field) => record[field as keyof typeof record]),
+    );
+    return filterPeopleGroupRows(matchedByDomain, searchText);
+  }, [rows, searchText, domain, buildSearchRecord]);
 
   return (
     <RelationListHost<ProjectPeopleGroupRow>
@@ -140,6 +163,9 @@ export function ProjectPeopleGroupsSection({
       onDomainChange={setDomain}
       searchPlaceholder="Pesquisar Grupos"
       filteredCount={filteredRows.length}
+      filterFields={filterFields}
+      buildSearchRecord={buildSearchRecord}
+      searchActionId="project.peopleGroups"
       columns={columns}
       onAdd={canAdd ? onAddPeopleGroup : undefined}
     >

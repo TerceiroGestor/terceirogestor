@@ -16,6 +16,8 @@ import {
 } from "@/modules/core/admin/config/admin-module-contract";
 import type { AdminAuditDetailLayoutContext } from "@/modules/core/admin/config/admin-detail-layouts";
 import type { AdminAuditRecord } from "@/modules/core/admin/admin.types";
+import { resolveAuditEntityLabel } from "@/web-client/detail/audit-entity-labels";
+import { resolveAuditActionLabel } from "@/web-client/detail/audit-feed-utils";
 
 export function AdminAuditDetailEngineClientPage() {
   const params = useParams<{ id?: string }>();
@@ -91,6 +93,7 @@ export function AdminAuditDetailEngineClientPage() {
   }
 
   const context: AdminAuditDetailLayoutContext = { record };
+  const auditTitle = `${resolveAuditEntityLabel(record.entity)} • ${resolveAuditActionLabel(record.action)}`;
 
   return (
     <DetailShellEngine<AdminAuditDetailLayoutContext>
@@ -99,15 +102,15 @@ export function AdminAuditDetailEngineClientPage() {
       dataProvider={dataProvider}
       auditEnabled={false}
       mode="view"
-      headerTitle={`${record.entity} • ${record.action}`}
+      headerTitle={auditTitle}
       saving={false}
       readOnly
       onClose={() => router.push(withTenantPath(ADMIN_ROUTES.audit, tenantSlug))}
-      breadcrumbTitle={`${record.entity} • ${record.action}`}
+      breadcrumbTitle={auditTitle}
       breadcrumbItems={[
         { label: "Geral", href: ADMIN_ROUTES.overview },
         { label: "Auditoria", href: ADMIN_ROUTES.audit },
-        { label: `${record.entity} • ${record.action}` },
+        { label: auditTitle },
       ]}
     />
   );

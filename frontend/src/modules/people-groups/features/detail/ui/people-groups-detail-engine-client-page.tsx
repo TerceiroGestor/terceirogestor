@@ -325,28 +325,39 @@ export function PeopleGroupsDetailEngineClientPage() {
     [id, loadParticipations, toast, token],
   );
 
-  const handleEndParticipation = React.useCallback(
-    async (participation: ApiPeopleGroupParticipation) => {
-      if (!token || !id || !canManageParticipations) return;
+  const handleBulkEndParticipations = React.useCallback(
+    async (participations: ApiPeopleGroupParticipation[]) => {
+      if (!token || !id || !canManageParticipations || participations.length === 0) return;
       const confirmed = await confirm({
-        title: "Encerrar vínculo",
-        description: `Encerrar o vínculo de "${participation.person.fullName}" com este Grupos preservando o histórico?`,
+        title: "Encerrar vínculos",
+        description:
+          participations.length === 1
+            ? `Encerrar o vínculo de "${participations[0]?.person.fullName}" com este Grupos preservando o histórico?`
+            : `Encerrar ${participations.length} vínculo(s) selecionado(s) com este Grupos preservando o histórico?`,
         confirmLabel: "Encerrar",
         cancelLabel: "Cancelar",
         confirmVariant: "destructive",
       });
       if (!confirmed) return;
-      try {
-        await endPeopleGroupParticipation(token, id, participation.id);
-        toast({ title: "Vínculo encerrado" });
-        await loadParticipations();
-      } catch (error) {
-        const message =
-          error && typeof error === "object" && "message" in error
-            ? String((error as { message?: string }).message)
-            : "Falha ao encerrar vínculo.";
-        toast({ variant: "destructive", title: "Falha ao encerrar", description: message });
+
+      let ended = 0;
+      let failed = 0;
+      for (const participation of participations) {
+        try {
+          await endPeopleGroupParticipation(token, id, participation.id);
+          ended += 1;
+        } catch {
+          failed += 1;
+        }
       }
+      toast({
+        title: "Vínculos atualizados",
+        description: [ended ? `Encerrados: ${ended}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" — "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
+      await loadParticipations();
     },
     [canManageParticipations, confirm, id, loadParticipations, toast, token],
   );
@@ -430,7 +441,7 @@ export function PeopleGroupsDetailEngineClientPage() {
       onNotesBlur: () => void commitField("internalNotes"),
       onOpenPerson: (personId) => router.push(withTenantPath(`/people/${personId}`, tenantSlug)),
       onCreateParticipation: handleCreateParticipation,
-      onEndParticipation: handleEndParticipation,
+      onBulkEndParticipations: handleBulkEndParticipations,
       attachmentUploading,
       onUploadAttachment: () => {
         if (!canEdit || mode !== "edit") return;
@@ -452,7 +463,7 @@ export function PeopleGroupsDetailEngineClientPage() {
       draft,
       handleCreateParticipation,
       handleDeleteAttachment,
-      handleEndParticipation,
+      handleBulkEndParticipations,
       participations,
       historyParticipations,
       participationsLoading,

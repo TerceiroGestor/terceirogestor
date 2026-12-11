@@ -34,6 +34,8 @@ export type AdminUserRecord = AdminUser & {
   phone?: string | null;
   bio?: string | null;
   mfaTotpEnabled?: boolean;
+  tags: string[];
+  internalNotes?: string | null;
   roleIds: string[];
   roleNames: string[];
 };
@@ -44,6 +46,8 @@ export type AdminRoleRecord = RoleSummary & {
   moduleKeys: string[];
   permissionCount: number;
   moduleCount: number;
+  tags: string[];
+  internalNotes?: string | null;
 };
 
 export type AdminPermissionRecord = PermissionSummary & {
@@ -64,12 +68,16 @@ export type AdminUserFormDraft = {
   isActive: boolean;
   roleIds: string[];
   avatarUrl: string | File | null;
+  tags: string[];
+  internalNotes: string;
 };
 
 export type AdminRoleFormDraft = {
   name: string;
   description: string;
   permissionKeys: string[];
+  tags: string[];
+  internalNotes: string;
 };
 
 export type AdminTenantFormDraft = {
@@ -80,6 +88,8 @@ export type AdminTenantFormDraft = {
   description: string;
   logoUrl: string | null;
   logoFile?: File | null;
+  tags: string[];
+  internalNotes: string;
 };
 
 export type AdminUserRoleOption = AdminUserRole;

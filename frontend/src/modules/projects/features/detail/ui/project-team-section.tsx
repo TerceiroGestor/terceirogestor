@@ -29,19 +29,40 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ListView } from "@/web-client/views/ListView";
+import { RelationListHost } from "@/web-client/relation/RelationListHost";
+import { matchesDomainRecord } from "@/web-client/domain/evaluate";
+import type { Domain } from "@/web-client/domain/types";
+import type { SearchFieldDefinition } from "@/web-client/search/types";
 import { ProjectTeamPickerDialog } from "./project-team-picker-dialog";
 
 /**
  * Equipe individual do Projeto (revisão da hierarquia de equipe,
- * 2026-11-21) - mesmo padrão autocontido de ProjectGoalsSection/
- * ProjectFundingSourcesSection (fetch próprio via useAuth, sem acoplar ao
- * engine de abas). Convive com "Grupos de Equipe" (ProjectPeopleGroup),
- * que continua sendo um mecanismo paralelo de cadastro em lote.
+ * 2026-11-21; padronizada em `RelationListHost` em 2026-12-11, mesmo
+ * padrão de `ActionTeamSection`) - fetch próprio via useAuth, sem
+ * acoplar ao engine de abas. Convive com "Grupos de Equipe"
+ * (ProjectPeopleGroup), que continua sendo um mecanismo paralelo de
+ * cadastro em lote.
  */
+function filterTeamRows(rows: ApiProjectTeamParticipation[], query: string) {
+  const normalized = query.trim().toLocaleLowerCase("pt-BR");
+  if (!normalized) return rows;
+  return rows.filter((row) => {
+    const values = [
+      row.person.fullName,
+      row.person.status,
+      ACTION_PEOPLE_PARTICIPATION_ROLE_LABELS[row.role],
+      ...(row.person.peopleGroupParticipations?.map(
+        (participation) => participation.peopleGroup.name,
+      ) ?? []),
+    ]
+      .filter(Boolean)
+      .map((value) => String(value).toLocaleLowerCase("pt-BR"));
+    return values.some((value) => value.includes(normalized));
+  });
+}
 function buildColumns(params: {
   tenantSlug: string | null;
   readOnly: boolean;
-  onEnd: (participationId: string) => void;
   onRoleChange: (participationId: string, role: ApiProjectTeamParticipation["role"]) => void;
 }): ColumnDef<ApiProjectTeamParticipation>[] {
   return [
@@ -57,19 +78,27 @@ function buildColumns(params: {
             fullName={row.original.person.fullName}
             avatarUrl={row.original.person.avatarUrl}
           />
-          <div className="space-y-0.5">
-            <div className="font-medium text-foreground">{row.original.person.fullName}</div>
-            <div className="text-xs text-muted-foreground">
-              {row.original.person.status ?? "-"}
-              {row.original.person.peopleGroupParticipations?.length
-                ? ` - ${row.original.person.peopleGroupParticipations
-                  .map((participation) => participation.peopleGroup.name)
-                  .join(", ")}`
-                : ""}
-            </div>
-          </div>
+          <span className="font-medium text-foreground">{row.original.person.fullName}</span>
         </div>
       ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessorFn: (row) => row.person.status ?? "",
+      cell: ({ row }) => <span className="text-sm text-foreground">{row.original.person.status ?? "-"}</span>,
+    },
+    {
+      id: "groups",
+      header: "Grupos",
+      accessorFn: (row) =>
+        row.person.peopleGroupParticipations?.map((participation) => participation.peopleGroup.name).join(", ") ?? "",
+      cell: ({ row }) => {
+        const label = row.original.person.peopleGroupParticipations
+          ?.map((participation) => participation.peopleGroup.name)
+          .join(", ");
+        return <span className="text-sm text-foreground">{label || "Sem Grupos"}</span>;
+      },
     },
     {
       id: "role",
@@ -103,27 +132,6 @@ function buildColumns(params: {
           </Select>
         ),
     },
-    {
-      id: "actions",
-      header: "",
-      cell: ({ row }) =>
-        !params.readOnly ? (
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 rounded-none border-b border-border/60 px-1"
-              onClick={(event) => {
-                event.stopPropagation();
-                params.onEnd(row.original.id);
-              }}
-            >
-              Encerrar
-            </Button>
-          </div>
-        ) : null,
-    },
   ];
 }
 
@@ -146,7 +154,10 @@ export function ProjectTeamSection({
   const [loading, setLoading] = React.useState(true);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [groups, setGroups] = React.useState<ApiPeopleGroup[]>([]);
-  const [groupFilter, setGroupFilter] = React.useState<string>("all");
+  const [searchText, setSearchText] = React.useState("");
+  const [domain, setDomain] = React.useState<Domain>(null);
+  const [selectedRows, setSelectedRows] = React.useState<ApiProjectTeamParticipation[]>([]);
+  const [bulkEnding, setBulkEnding] = React.useState(false);
 
   const load = React.useCallback(async () => {
     if (!token) return;
@@ -176,14 +187,37 @@ export function ProjectTeamSection({
     onCountChange?.(rows.length);
   }, [rows, onCountChange]);
 
+  const filterFields = React.useMemo<SearchFieldDefinition[]>(
+    () => [
+      { name: "name", label: "Pessoa", type: "text" },
+      { name: "status", label: "Status", type: "text" },
+      {
+        name: "groupId",
+        label: "Grupo",
+        type: "select",
+        options: groups.map((group) => ({ label: group.name, value: group.id })),
+      },
+      { name: "role", label: "Papel", type: "select", options: ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS },
+    ],
+    [groups],
+  );
+
+  const buildSearchRecord = React.useCallback(
+    (row: ApiProjectTeamParticipation) => ({
+      name: row.person.fullName,
+      status: row.person.status ?? null,
+      role: row.role,
+      groupId: row.person.peopleGroupParticipations?.map((participation) => participation.peopleGroup.id) ?? [],
+    }),
+    [],
+  );
+
   const filteredRows = React.useMemo(() => {
-    if (groupFilter === "all") return rows;
-    return rows.filter((row) =>
-      row.person.peopleGroupParticipations?.some(
-        (participation) => participation.peopleGroup.id === groupFilter,
-      ),
+    const matchedByDomain = rows.filter((row) =>
+      matchesDomainRecord(buildSearchRecord(row), domain, (record, field) => record[field as keyof typeof record]),
     );
-  }, [rows, groupFilter]);
+    return filterTeamRows(matchedByDomain, searchText);
+  }, [rows, searchText, domain, buildSearchRecord]);
 
   const handleConfirmAdd = React.useCallback(
     async (personIds: string[], role: Parameters<typeof createProjectTeamParticipation>[2]["role"]) => {
@@ -207,29 +241,56 @@ export function ProjectTeamSection({
     [token, projectId, toast, load],
   );
 
-  const handleEnd = React.useCallback(
-    async (participationId: string) => {
-      if (!token) return;
-      const confirmed = await confirm({
-        title: "Encerrar participação na equipe",
-        description: "Encerrar a participação desta pessoa na equipe do projeto?",
-        confirmLabel: "Encerrar",
-        confirmVariant: "destructive",
-      });
-      if (!confirmed) return;
-      try {
-        await endProjectTeamParticipation(token, projectId, participationId);
-        await load();
-      } catch (err) {
-        const message =
-          err && typeof err === "object" && "message" in err
-            ? String((err as { message?: string }).message)
-            : "Falha ao encerrar participação.";
-        toast({ variant: "destructive", title: "Erro", description: message });
+  // ListView recalcula a selecao (novo array, mesmo conteudo) a cada
+  // render e notifica via efeito - updater funcional evita loop infinito
+  // (mesma lógica de `action-occurrences-section.tsx`).
+  const handleSelectionChange = React.useCallback((nextRows: ApiProjectTeamParticipation[]) => {
+    setSelectedRows((previous) => {
+      if (
+        previous.length === nextRows.length &&
+        previous.every((row, index) => row.id === nextRows[index]?.id)
+      ) {
+        return previous;
       }
-    },
-    [confirm, token, projectId, toast, load],
-  );
+      return nextRows;
+    });
+  }, []);
+
+  const handleBulkEnd = React.useCallback(async () => {
+    if (readOnly || selectedRows.length === 0 || !token) return;
+    const confirmed = await confirm({
+      title: "Encerrar participação na equipe",
+      description: `Encerrar a participação de ${selectedRows.length} pessoa(s) selecionada(s) na equipe do projeto?`,
+      confirmLabel: "Encerrar",
+      confirmVariant: "destructive",
+    });
+    if (!confirmed) return;
+
+    setBulkEnding(true);
+    let ended = 0;
+    let failed = 0;
+    try {
+      for (const participation of selectedRows) {
+        try {
+          await endProjectTeamParticipation(token, projectId, participation.id);
+          ended += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      toast({
+        title: "Participação na equipe atualizada",
+        description: [ended ? `Encerradas: ${ended}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" — "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
+      setSelectedRows([]);
+      await load();
+    } finally {
+      setBulkEnding(false);
+    }
+  }, [confirm, readOnly, selectedRows, token, projectId, toast, load]);
 
   const handleRoleChange = React.useCallback(
     async (participationId: string, role: ApiProjectTeamParticipation["role"]) => {
@@ -253,57 +314,56 @@ export function ProjectTeamSection({
       buildColumns({
         tenantSlug,
         readOnly,
-        onEnd: (id) => void handleEnd(id),
         onRoleChange: (id, role) => void handleRoleChange(id, role),
       }),
-    [tenantSlug, readOnly, handleEnd, handleRoleChange],
+    [tenantSlug, readOnly, handleRoleChange],
   );
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Equipe deste projeto. Também ganha gente automaticamente quando
-          alguém é marcado como responsável numa Oficina ou Encontro.
-        </p>
-        {!readOnly ? (
-          <Button size="sm" onClick={() => setPickerOpen(true)} className="shrink-0">
-            Adicionar pessoa
-          </Button>
-        ) : null}
-      </div>
-
-      <div className="max-w-[260px]">
-        <Select value={groupFilter} onValueChange={setGroupFilter}>
-          <SelectTrigger className="h-9">
-            <SelectValue placeholder="Filtrar por Grupo" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os Grupos</SelectItem>
-            {groups.map((group) => (
-              <SelectItem key={group.id} value={group.id}>
-                {group.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
+    <RelationListHost<ApiProjectTeamParticipation>
+      flushToolbar
+      data={filteredRows}
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      domain={domain}
+      onDomainChange={setDomain}
+      searchPlaceholder="Pesquisar equipe"
+      filteredCount={filteredRows.length}
+      filterFields={filterFields}
+      buildSearchRecord={buildSearchRecord}
+      searchActionId="project.team"
+      columns={columns}
+      onAdd={!readOnly ? () => setPickerOpen(true) : undefined}
+    >
       {loading ? (
-        <p className="text-sm text-muted-foreground">Carregando...</p>
+        <p className="px-4 py-6 text-sm text-muted-foreground">Carregando equipe...</p>
       ) : filteredRows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="px-4 py-6 text-sm text-muted-foreground">
           {rows.length === 0
-            ? "Nenhuma pessoa na equipe deste projeto ainda."
-            : "Nenhuma pessoa da equipe está nesse Grupo."}
+            ? "Nenhuma pessoa na equipe deste projeto ainda. Também ganha gente automaticamente quando alguém é marcado como responsável numa Oficina ou Encontro."
+            : "Nenhum resultado para a busca/filtro atual."}
         </p>
       ) : (
         <ListView<ApiProjectTeamParticipation>
           data={filteredRows}
           columns={columns}
           getRowId={(row) => row.id}
+          enableRowSelection={!readOnly}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={() => (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={bulkEnding}
+              onClick={() => void handleBulkEnd()}
+            >
+              {bulkEnding ? "Encerrando..." : "Encerrar selecionados"}
+            </Button>
+          )}
           showColumnVisibilityButton={false}
           bordered={false}
+          stickyHeaderOffsetPx={117}
         />
       )}
 
@@ -312,6 +372,6 @@ export function ProjectTeamSection({
         onOpenChange={setPickerOpen}
         onConfirm={handleConfirmAdd}
       />
-    </div>
+    </RelationListHost>
   );
 }

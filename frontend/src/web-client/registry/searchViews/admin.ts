@@ -4,17 +4,7 @@ import {
   ADMIN_AUDIT_ACTION_OPTIONS,
   ADMIN_USER_STATUS_OPTIONS,
 } from "@/modules/core/admin/admin.constants";
-import { RBAC_ACTION_LABELS, RBAC_ACTION_ORDER, RBAC_MODULE_LABELS } from "@/features/admin/config/rbac.constants";
 import type { SearchViewDefinition } from "@/web-client/search/types";
-
-const permissionModuleOptions = Object.entries(RBAC_MODULE_LABELS)
-  .map(([value, label]) => ({ value, label }))
-  .sort((left, right) => left.label.localeCompare(right.label));
-
-const permissionActionOptions = RBAC_ACTION_ORDER.map((value) => ({
-  value,
-  label: RBAC_ACTION_LABELS[value],
-}));
 
 export const adminSingletonSearchView: SearchViewDefinition = {
   id: "admin.singleton.search",
@@ -98,41 +88,6 @@ export const adminRolesSearchView: SearchViewDefinition = {
   groupBy: [
     { field: "modules", label: "Modulos" },
     { field: "moduleCount", label: "Qtd. modulos" },
-  ],
-};
-
-export const adminPermissionsSearchView: SearchViewDefinition = {
-  id: "admin.permissions.search",
-  model: "admin.permissions",
-  searchPlaceholder: "Pesquisar permissoes por chave, modulo ou acao",
-  features: {
-    favorites: true,
-    presets: false,
-    advancedFilters: true,
-    groupBy: true,
-    clearAll: true,
-  },
-  fields: [
-    { name: "key", label: "Chave", type: "text", operators: ["ilike", "contains", "="] },
-    { name: "description", label: "Descricao", type: "text", operators: ["ilike", "contains", "="] },
-    {
-      name: "moduleKey",
-      label: "Modulo",
-      type: "select",
-      operators: ["="],
-      options: permissionModuleOptions,
-    },
-    {
-      name: "action",
-      label: "Acao",
-      type: "select",
-      operators: ["="],
-      options: permissionActionOptions,
-    },
-  ],
-  groupBy: [
-    { field: "moduleKey", label: "Modulo" },
-    { field: "action", label: "Acao" },
   ],
 };
 

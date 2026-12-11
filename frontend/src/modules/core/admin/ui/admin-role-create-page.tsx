@@ -33,6 +33,8 @@ function buildDraftRoleRecord(draft: AdminRoleFormDraft): AdminRoleRecord {
     moduleKeys: [],
     permissionCount: draft.permissionKeys.length,
     moduleCount: 0,
+    tags: draft.tags,
+    internalNotes: draft.internalNotes,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -66,6 +68,8 @@ export function AdminRoleCreatePage() {
     name: "",
     description: "",
     permissionKeys: [],
+    tags: [],
+    internalNotes: "",
   });
   const [permissionOptions, setPermissionOptions] = React.useState<AdminRoleDetailLayoutContext["permissionOptions"]>([]);
   const [permissionRecords, setPermissionRecords] = React.useState<AdminPermissionRecord[]>([]);
@@ -152,10 +156,11 @@ export function AdminRoleCreatePage() {
     setPermissionPickerOpen(false);
   }, [permissionPickerSelection]);
 
-  const handleRemovePermissionKey = React.useCallback((permissionKey: string) => {
+  const handleBulkRemovePermissionKeys = React.useCallback((permissionKeys: string[]) => {
+    const toRemove = new Set(permissionKeys);
     setDraft((previous) => ({
       ...previous,
-      permissionKeys: previous.permissionKeys.filter((entry) => entry !== permissionKey),
+      permissionKeys: previous.permissionKeys.filter((entry) => !toRemove.has(entry)),
     }));
   }, []);
 
@@ -176,6 +181,8 @@ export function AdminRoleCreatePage() {
           name: draft.name.trim(),
           description: draft.description.trim() || undefined,
           permissionKeys: draft.permissionKeys,
+          tags: draft.tags,
+          internalNotes: draft.internalNotes,
         },
       );
       toast({ title: "Perfil criado" });
@@ -212,7 +219,7 @@ export function AdminRoleCreatePage() {
     onAuditVisibleCountChange: () => undefined,
     onDraftChange: setDraft,
     onOpenPermissionPicker: handleOpenPermissionPicker,
-    onRemovePermissionKey: handleRemovePermissionKey,
+    onBulkRemovePermissionKeys: handleBulkRemovePermissionKeys,
   };
 
   return (

@@ -34,6 +34,8 @@ function buildDraftUserRecord(draft: AdminUserFormDraft): AdminUserRecord {
     mfaTotpEnabled: false,
     phone: null,
     bio: null,
+    tags: draft.tags,
+    internalNotes: draft.internalNotes,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -64,6 +66,8 @@ export function AdminUserCreatePage() {
     isActive: true,
     roleIds: [],
     avatarUrl: null,
+    tags: [],
+    internalNotes: "",
   });
   const [roleOptions, setRoleOptions] = React.useState<AdminUserRoleOption[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -156,10 +160,11 @@ export function AdminUserCreatePage() {
     setRolePickerOpen(false);
   }, [rolePickerSelection]);
 
-  const handleRemoveRoleId = React.useCallback((roleId: string) => {
+  const handleBulkRemoveRoleIds = React.useCallback((roleIds: string[]) => {
+    const toRemove = new Set(roleIds);
     setDraft((previous) => ({
       ...previous,
-      roleIds: previous.roleIds.filter((entry) => entry !== roleId),
+      roleIds: previous.roleIds.filter((entry) => !toRemove.has(entry)),
     }));
   }, []);
 
@@ -204,6 +209,8 @@ export function AdminUserCreatePage() {
           isActive: draft.isActive,
           roleIds: draft.roleIds,
           ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+          tags: draft.tags,
+          internalNotes: draft.internalNotes,
         },
       );
       toast({ title: "Usuário criado" });
@@ -242,7 +249,7 @@ export function AdminUserCreatePage() {
     onAvatarFileSelect: (file) =>
       setDraft((previous) => ({ ...previous, avatarUrl: file })),
     onOpenRolePicker: handleOpenRolePicker,
-    onRemoveRoleId: handleRemoveRoleId,
+    onBulkRemoveRoleIds: handleBulkRemoveRoleIds,
     onOpenRoleDetail: handleOpenRoleDetail,
   };
 

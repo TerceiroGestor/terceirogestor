@@ -10,6 +10,26 @@ import type { AccessLogAction } from '../../generated/prisma';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
+function normalizeTags(tags?: string[] | null) {
+  if (!tags) return null;
+  const cleaned = Array.from(
+    new Set(tags.map((tag) => tag.trim()).filter(Boolean)),
+  );
+  return cleaned.length ? JSON.stringify(cleaned) : null;
+}
+
+function parseTags(value: string | null | undefined) {
+  if (!value) return [] as string[];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.map((tag) => String(tag ?? '').trim()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
@@ -110,6 +130,8 @@ export class UsersService {
       email: user.email,
       phone: user.phone,
       bio: user.bio,
+      tags: parseTags(user.tags),
+      internalNotes: user.internalNotes,
       avatarUrl: user.avatarUrl,
       isActive: user.isActive,
       mfaTotpEnabled: user.mfaTotpEnabled,
@@ -146,6 +168,8 @@ export class UsersService {
       email: user.email,
       phone: user.phone,
       bio: user.bio,
+      tags: parseTags(user.tags),
+      internalNotes: user.internalNotes,
       avatarUrl: user.avatarUrl,
       isActive: user.isActive,
       mfaTotpEnabled: user.mfaTotpEnabled,
@@ -293,6 +317,10 @@ export class UsersService {
           ? { avatarUrl: dto.avatarUrl.trim() ? dto.avatarUrl : null }
           : {}),
         isActive: dto.isActive ?? true,
+        ...(dto.tags !== undefined ? { tags: normalizeTags(dto.tags) } : {}),
+        ...(dto.internalNotes !== undefined
+          ? { internalNotes: dto.internalNotes }
+          : {}),
       },
     });
 
@@ -325,6 +353,8 @@ export class UsersService {
       passwordHash?: string;
       isActive?: boolean;
       avatarUrl?: string | null;
+      tags?: string | null;
+      internalNotes?: string;
     } = {};
 
     if (dto.name !== undefined) updateData.name = dto.name;
@@ -333,6 +363,9 @@ export class UsersService {
     if (dto.avatarUrl !== undefined) {
       updateData.avatarUrl = dto.avatarUrl.trim() ? dto.avatarUrl : null;
     }
+    if (dto.tags !== undefined) updateData.tags = normalizeTags(dto.tags);
+    if (dto.internalNotes !== undefined)
+      updateData.internalNotes = dto.internalNotes;
     if (dto.password) {
       updateData.passwordHash = await bcrypt.hash(dto.password, 10);
     }

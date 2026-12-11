@@ -239,7 +239,7 @@ export type ProjectsDetailLayoutContext = DetailShellAuditContext & {
   onSyncPeopleGroup: (row: { peopleGroupId: string; peopleGroup: { name: string } }) => void;
   onOpenEnrollment: (enrollmentId: string) => void;
   onCreateEnrollment: () => void;
-  onEndEnrollment: (enrollment: ApiProjectEnrollment) => void;
+  onBulkEndEnrollment: (enrollments: ApiProjectEnrollment[]) => void;
   onOpenAction: (actionId: string) => void;
   onCreateAction: () => void;
   onTeamCountChange: (count: number) => void;
@@ -646,7 +646,7 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
         tenantSlug,
         onOpenEnrollment,
         onCreateEnrollment,
-        onEndEnrollment,
+        onBulkEndEnrollment,
       }) => (
         <ProjectParticipantsSection
           rows={mode === "edit" ? enrollmentRows : []}
@@ -656,7 +656,7 @@ export const projectsDetailLayout: DetailLayoutConfig<ProjectsDetailLayoutContex
           tenantSlug={tenantSlug}
           onOpenEnrollment={onOpenEnrollment}
           onAddEnrollment={onCreateEnrollment}
-          onEndEnrollment={onEndEnrollment}
+          onBulkEndEnrollment={onBulkEndEnrollment}
         />
       ),
       flushContent: true,

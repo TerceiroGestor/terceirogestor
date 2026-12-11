@@ -112,7 +112,7 @@ export type PeopleGroupsDetailLayoutContext = DetailShellAuditContext & {
   onNotesBlur: () => void;
   onOpenPerson: (personId: string) => void;
   onCreateParticipation: () => void;
-  onEndParticipation: (participation: ApiPeopleGroupParticipation) => void;
+  onBulkEndParticipations: (participations: ApiPeopleGroupParticipation[]) => void;
   attachmentUploading: boolean;
   onUploadAttachment: () => void;
   onDeleteAttachment: (attachmentId: string) => void;
@@ -367,7 +367,7 @@ export const peopleGroupsDetailLayout: DetailLayoutConfig<PeopleGroupsDetailLayo
         tenantSlug,
         onOpenPerson,
         onCreateParticipation,
-        onEndParticipation,
+        onBulkEndParticipations,
       }) => (
         <PeopleGroupParticipantsSection
           rows={mode === "edit" ? participations : []}
@@ -377,7 +377,7 @@ export const peopleGroupsDetailLayout: DetailLayoutConfig<PeopleGroupsDetailLayo
           tenantSlug={tenantSlug}
           onOpenPerson={onOpenPerson}
           onCreateParticipation={onCreateParticipation}
-          onEndParticipation={onEndParticipation}
+          onBulkEndParticipations={onBulkEndParticipations}
           emptyLabel={
             mode === "create"
               ? "Salve o Grupos para gerenciar participantes."

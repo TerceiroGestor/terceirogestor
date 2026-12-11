@@ -5,6 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { formatDateOnlyPtBR } from "@/lib/date";
 import type { ApiPeopleGroupParticipation } from "@/modules/people-groups/api";
+import { PERSON_TYPE_LABELS, PERSON_TYPE_OPTIONS } from "@/modules/people/shared/domain/people.constants";
 import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
 import { RelationListHost } from "@/web-client/relation/RelationListHost";
 import { ListView } from "@/web-client/views/ListView";
@@ -16,6 +17,11 @@ import {
   type RecordBrowserViewOption,
 } from "@/components/record-browser/RecordBrowserViewSwitcher";
 import { getStandardViewIcon } from "@/web-client/registry/view-icons";
+
+const PERSON_TYPE_FILTER_OPTIONS = PERSON_TYPE_OPTIONS.map((value) => ({
+  value,
+  label: PERSON_TYPE_LABELS[value],
+}));
 
 function formatParticipationStatus(row: ApiPeopleGroupParticipation) {
   return row.isActive && !row.deletedAt ? "Ativo" : "Encerrado";
@@ -44,15 +50,7 @@ function filterParticipationRows(rows: ApiPeopleGroupParticipation[], query: str
   });
 }
 
-function participationColumns({
-  canManageParticipations,
-  onEndParticipation,
-  tenantSlug,
-}: {
-  canManageParticipations: boolean;
-  onEndParticipation: (participation: ApiPeopleGroupParticipation) => void;
-  tenantSlug: string;
-}): ColumnDef<ApiPeopleGroupParticipation, unknown>[] {
+function participationColumns({ tenantSlug }: { tenantSlug: string }): ColumnDef<ApiPeopleGroupParticipation, unknown>[] {
   return [
     {
       accessorKey: "person.fullName",
@@ -69,53 +67,32 @@ function participationColumns({
             hasHealthCondition={row.original.person.hasHealthCondition ?? false}
             hasMedication={row.original.person.hasMedication ?? false}
           />
-          <div className="space-y-0.5">
-            <div className="font-medium">{row.original.person.fullName}</div>
-            <div className="text-xs text-muted-foreground">
-              {row.original.person.personType ?? "-"} - {row.original.person.status ?? "-"}
-            </div>
-          </div>
+          <span className="font-medium">{row.original.person.fullName}</span>
         </div>
       ),
     },
     {
       accessorKey: "person.personType",
       header: "Tipo",
-      cell: ({ row }) => row.original.person.personType ?? "-",
+      cell: ({ row }) => row.original.person.personType ? PERSON_TYPE_LABELS[row.original.person.personType as keyof typeof PERSON_TYPE_LABELS] ?? row.original.person.personType : "-",
+    },
+    {
+      id: "personStatus",
+      header: "Status da pessoa",
+      accessorFn: (row) => row.person.status ?? "",
+      cell: ({ row }) => <span className="text-sm text-foreground">{row.original.person.status?.trim() || "-"}</span>,
     },
     {
       accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => (
-        <div className="space-y-0.5">
-          <div>{formatParticipationStatus(row.original)}</div>
-          <div className="text-xs text-muted-foreground">
-            {formatPeriod(row.original.startsAt, row.original.endsAt)}
-          </div>
-        </div>
-      ),
+      header: "Situação",
+      cell: ({ row }) => <span className="text-foreground">{formatParticipationStatus(row.original)}</span>,
     },
     {
-      id: "actions",
-      header: "",
-      enableSorting: false,
-      cell: ({ row }) =>
-        canManageParticipations && row.original.isActive ? (
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 rounded-none border-b border-border/60 px-1"
-              onClick={(event) => {
-                event.stopPropagation();
-                onEndParticipation(row.original);
-              }}
-            >
-              Encerrar vínculo
-            </Button>
-          </div>
-        ) : null,
+      id: "period",
+      header: "Período",
+      cell: ({ row }) => (
+        <span className="text-sm text-foreground">{formatPeriod(row.original.startsAt, row.original.endsAt)}</span>
+      ),
     },
   ];
 }
@@ -136,7 +113,7 @@ export function PeopleGroupParticipantsSection({
   tenantSlug,
   onOpenPerson,
   onCreateParticipation,
-  onEndParticipation,
+  onBulkEndParticipations,
   canAdd,
   emptyLabel = "Nenhuma pessoa vinculada.",
 }: {
@@ -146,26 +123,32 @@ export function PeopleGroupParticipantsSection({
   tenantSlug: string;
   onOpenPerson: (personId: string) => void;
   onCreateParticipation: () => void;
-  onEndParticipation: (participation: ApiPeopleGroupParticipation) => void;
-  /** Controla só o botão "Novo" - separado de `canManageParticipations` (que também libera "Encerrar vínculo" por linha) porque a regra de quando pode adicionar é mais restrita (soma `readOnly`/`mode`). */
+  onBulkEndParticipations: (participations: ApiPeopleGroupParticipation[]) => void;
+  /** Controla só o botão "Novo" - separado de `canManageParticipations` (que também libera a seleção em lote) porque a regra de quando pode adicionar é mais restrita (soma `readOnly`/`mode`). */
   canAdd: boolean;
   emptyLabel?: string;
 }) {
   const [searchText, setSearchText] = React.useState("");
   const [domain, setDomain] = React.useState<Domain>(null);
+  const [selectedRows, setSelectedRows] = React.useState<ApiPeopleGroupParticipation[]>([]);
 
-  const columns = React.useMemo(
-    () => participationColumns({ canManageParticipations, onEndParticipation, tenantSlug }),
-    [canManageParticipations, onEndParticipation, tenantSlug],
-  );
+  const columns = React.useMemo(() => participationColumns({ tenantSlug }), [tenantSlug]);
 
   const filterFields = React.useMemo<SearchFieldDefinition[]>(
-    () => [{ name: "status", label: "Status", type: "select", options: STATUS_FILTER_OPTIONS }],
+    () => [
+      { name: "personType", label: "Tipo", type: "select", options: PERSON_TYPE_FILTER_OPTIONS },
+      { name: "personStatus", label: "Status da pessoa", type: "text" },
+      { name: "status", label: "Situação", type: "select", options: STATUS_FILTER_OPTIONS },
+    ],
     [],
   );
 
   const buildSearchRecord = React.useCallback(
-    (row: ApiPeopleGroupParticipation) => ({ status: formatParticipationStatus(row) }),
+    (row: ApiPeopleGroupParticipation) => ({
+      personType: row.person.personType ?? null,
+      personStatus: row.person.status ?? null,
+      status: formatParticipationStatus(row),
+    }),
     [],
   );
 
@@ -175,6 +158,27 @@ export function PeopleGroupParticipantsSection({
     );
     return filterParticipationRows(matchedByDomain, searchText);
   }, [rows, searchText, domain, buildSearchRecord]);
+
+  // ListView recalcula a selecao (novo array, mesmo conteudo) a cada
+  // render e notifica via efeito - updater funcional evita loop infinito
+  // (mesma lógica de `action-occurrences-section.tsx`).
+  const handleSelectionChange = React.useCallback((nextRows: ApiPeopleGroupParticipation[]) => {
+    setSelectedRows((previous) => {
+      if (
+        previous.length === nextRows.length &&
+        previous.every((row, index) => row.id === nextRows[index]?.id)
+      ) {
+        return previous;
+      }
+      return nextRows;
+    });
+  }, []);
+
+  const handleBulkEnd = React.useCallback(() => {
+    const activeSelected = selectedRows.filter((row) => row.isActive);
+    if (activeSelected.length === 0) return;
+    onBulkEndParticipations(activeSelected);
+  }, [selectedRows, onBulkEndParticipations]);
 
   return (
     <RelationListHost<ApiPeopleGroupParticipation>
@@ -205,6 +209,13 @@ export function PeopleGroupParticipantsSection({
           columns={columns}
           getRowId={(row) => row.id}
           onRowClick={(row) => onOpenPerson(row.person.id)}
+          enableRowSelection={canManageParticipations}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={() => (
+            <Button type="button" size="sm" variant="destructive" onClick={handleBulkEnd}>
+              Encerrar vínculos selecionados
+            </Button>
+          )}
           showColumnVisibilityButton={false}
           bordered={false}
           stickyHeaderOffsetPx={117}

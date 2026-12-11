@@ -55,4 +55,13 @@ export class UpdateUserDto {
     return trimmed === '' ? undefined : trimmed;
   })
   avatarUrl?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @IsOptional()
+  @IsString()
+  internalNotes?: string;
 }

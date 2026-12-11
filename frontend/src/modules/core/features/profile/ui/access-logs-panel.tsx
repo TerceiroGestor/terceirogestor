@@ -1,10 +1,11 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { getAccessLogs, type AccessLog, type AccessLogAction } from "@/features/auth/api";
+import { SearchBar } from "@/web-client/control-panel/SearchBar";
+import { ModuleSectionHeader, ModuleSurface } from "@/web-client/ui/ModulePrimitives";
+import { PaginationBar } from "@/web-client/ui/PaginationBar";
 import { ListView } from "@/web-client/views/ListView";
 
 type AccessLogRow = AccessLog & {
@@ -112,85 +113,46 @@ export function AccessLogsPanel({ token }: { token: string }) {
   }, [search]);
 
   return (
-    <section className="space-y-4">
-      {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {error}
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[240px] flex-1 space-y-2">
-          <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-            Busca
-          </div>
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Pesquisar acessos"
-          />
-        </div>
-        <div className="min-w-[180px] space-y-2 text-right">
-          <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-            Resumo
-          </div>
-          <div className="text-sm text-muted-foreground">
-            Total: <span className="font-semibold text-foreground">{totalCount}</span>
-          </div>
-        </div>
-      </div>
-
-      <ListView<AccessLogRow>
-        data={rows}
-        columns={columns}
-        className="min-h-[320px]"
-        showColumnVisibilityButton={false}
+    <ModuleSurface className="p-4">
+      <ModuleSectionHeader
+        title="Acessos"
+        description="Histórico de login, refresh e logout."
+        meta={totalCount}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
-        <div className="text-xs text-muted-foreground">
-          Pagina {Math.min(pagination.pageIndex + 1, Math.max(pageCount, 1))} de{" "}
-          {Math.max(pageCount, 1)}
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setPagination((previous) => ({
-                ...previous,
-                pageIndex: Math.max(previous.pageIndex - 1, 0),
-              }))
-            }
-            disabled={loading || pagination.pageIndex === 0}
-          >
-            Anterior
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setPagination((previous) => ({
-                ...previous,
-                pageIndex:
-                  previous.pageIndex + 1 >= pageCount
-                    ? previous.pageIndex
-                    : previous.pageIndex + 1,
-              }))
-            }
-            disabled={loading || pageCount <= 1 || pagination.pageIndex + 1 >= pageCount}
-          >
-            Proxima
-          </Button>
-        </div>
-      </div>
+      <div className="mt-3 space-y-4">
+        {error ? (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
+          </div>
+        ) : null}
 
-      {loading ? (
-        <p className="text-xs text-muted-foreground">Carregando acessos...</p>
-      ) : null}
-    </section>
+        <SearchBar value={search} onChange={setSearch} placeholder="Pesquisar acessos" />
+
+        <ListView<AccessLogRow>
+          data={rows}
+          columns={columns}
+          className="min-h-[320px]"
+          showColumnVisibilityButton={false}
+        />
+
+        <PaginationBar
+          pageIndex={pagination.pageIndex}
+          pageSize={pagination.pageSize}
+          pageCount={pageCount}
+          onPageIndexChange={(pageIndex) =>
+            setPagination((previous) => ({ ...previous, pageIndex }))
+          }
+          onPageSizeChange={(pageSize) =>
+            setPagination({ pageIndex: 0, pageSize })
+          }
+          disabled={loading}
+        />
+
+        {loading ? (
+          <p className="text-xs text-muted-foreground">Carregando acessos...</p>
+        ) : null}
+      </div>
+    </ModuleSurface>
   );
 }
-

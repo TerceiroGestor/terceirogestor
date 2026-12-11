@@ -28,19 +28,13 @@ function filterPeopleRows(rows: ApiOccurrencePerson[], query: string) {
   });
 }
 
-function peopleColumns({
-  canEdit,
-  onRemovePerson,
-}: {
-  canEdit: boolean;
-  onRemovePerson: (link: ApiOccurrencePerson) => void;
-}): ColumnDef<ApiOccurrencePerson>[] {
+function peopleColumns(): ColumnDef<ApiOccurrencePerson>[] {
   return [
     {
       id: "person",
       header: "Pessoa",
       accessorKey: "person.fullName",
-      cell: ({ row }) => <div className="font-medium text-foreground">{row.original.person.fullName}</div>,
+      cell: ({ row }) => <span className="font-medium text-foreground">{row.original.person.fullName}</span>,
     },
     {
       id: "role",
@@ -49,28 +43,6 @@ function peopleColumns({
       cell: ({ row }) => (
         <Badge variant="outline">{OCCURRENCE_PERSON_ROLE_LABELS[row.original.role] ?? row.original.role}</Badge>
       ),
-    },
-    {
-      id: "actions",
-      header: "",
-      enableSorting: false,
-      cell: ({ row }) =>
-        canEdit ? (
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 rounded-none border-b border-border/60 px-1"
-              onClick={(event) => {
-                event.stopPropagation();
-                onRemovePerson(row.original);
-              }}
-            >
-              Remover
-            </Button>
-          </div>
-        ) : null,
     },
   ];
 }
@@ -82,7 +54,7 @@ export function OccurrencePeopleSection({
   canAdd,
   onOpenPerson,
   onAddPerson,
-  onRemovePerson,
+  onBulkRemovePeople,
 }: {
   rows: ApiOccurrencePerson[];
   loading: boolean;
@@ -90,12 +62,13 @@ export function OccurrencePeopleSection({
   canAdd: boolean;
   onOpenPerson: (personId: string) => void;
   onAddPerson: () => void;
-  onRemovePerson: (link: ApiOccurrencePerson) => void;
+  onBulkRemovePeople: (links: ApiOccurrencePerson[]) => void;
 }) {
   const [searchText, setSearchText] = React.useState("");
   const [domain, setDomain] = React.useState<Domain>(null);
+  const [selectedRows, setSelectedRows] = React.useState<ApiOccurrencePerson[]>([]);
 
-  const columns = React.useMemo(() => peopleColumns({ canEdit, onRemovePerson }), [canEdit, onRemovePerson]);
+  const columns = React.useMemo(() => peopleColumns(), []);
 
   const filterFields = React.useMemo<SearchFieldDefinition[]>(
     () => [{ name: "role", label: "Papel", type: "select", options: ROLE_FILTER_OPTIONS }],
@@ -113,6 +86,27 @@ export function OccurrencePeopleSection({
     );
     return filterPeopleRows(matchedByDomain, searchText);
   }, [rows, searchText, domain, buildSearchRecord]);
+
+  // ListView recalcula a selecao (novo array, mesmo conteudo) a cada
+  // render e notifica via efeito - updater funcional evita loop infinito
+  // (mesma lógica de `action-occurrences-section.tsx`).
+  const handleSelectionChange = React.useCallback((nextRows: ApiOccurrencePerson[]) => {
+    setSelectedRows((previous) => {
+      if (
+        previous.length === nextRows.length &&
+        previous.every((row, index) => row.id === nextRows[index]?.id)
+      ) {
+        return previous;
+      }
+      return nextRows;
+    });
+  }, []);
+
+  const handleBulkRemove = React.useCallback(() => {
+    if (selectedRows.length === 0) return;
+    onBulkRemovePeople(selectedRows);
+    setSelectedRows([]);
+  }, [selectedRows, onBulkRemovePeople]);
 
   return (
     <RelationListHost<ApiOccurrencePerson>
@@ -140,6 +134,13 @@ export function OccurrencePeopleSection({
           columns={columns}
           getRowId={(row) => row.id}
           onRowClick={(row) => onOpenPerson(row.person.id)}
+          enableRowSelection={canEdit}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={() => (
+            <Button type="button" size="sm" variant="destructive" onClick={handleBulkRemove}>
+              Remover selecionados
+            </Button>
+          )}
           showColumnVisibilityButton={false}
           bordered={false}
           stickyHeaderOffsetPx={117}

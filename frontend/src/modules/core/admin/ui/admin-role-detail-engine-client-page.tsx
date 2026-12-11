@@ -33,6 +33,8 @@ function buildRoleDraft(record: AdminRoleRecord): AdminRoleFormDraft {
     name: record.name,
     description: record.description ?? "",
     permissionKeys: record.permissionKeys ?? [],
+    tags: record.tags ?? [],
+    internalNotes: record.internalNotes ?? "",
   };
 }
 
@@ -43,6 +45,8 @@ function normalizeRoleDraft(draft: AdminRoleFormDraft): AdminRoleFormDraft {
     permissionKeys: Array.from(
       new Set(draft.permissionKeys.map((entry) => entry.trim()).filter(Boolean)),
     ),
+    tags: draft.tags,
+    internalNotes: draft.internalNotes,
   };
 }
 
@@ -129,6 +133,8 @@ export function AdminRoleDetailEngineClientPage() {
           name: normalized.name,
           description: normalized.description || undefined,
           permissionKeys: normalized.permissionKeys,
+          tags: normalized.tags,
+          internalNotes: normalized.internalNotes,
         },
       );
       const savedDraft = buildRoleDraft(updated);
@@ -268,12 +274,13 @@ export function AdminRoleDetailEngineClientPage() {
     setPermissionPickerOpen(false);
   }, [commitDraft, draft, permissionPickerSelection]);
 
-  const handleRemovePermissionKey = React.useCallback(
-    (permissionKey: string) => {
+  const handleBulkRemovePermissionKeys = React.useCallback(
+    (permissionKeys: string[]) => {
       if (!draft) return;
+      const toRemove = new Set(permissionKeys);
       const nextDraft = {
         ...draft,
-        permissionKeys: draft.permissionKeys.filter((entry) => entry !== permissionKey),
+        permissionKeys: draft.permissionKeys.filter((entry) => !toRemove.has(entry)),
       };
       setDraft(nextDraft);
       commitDraft(nextDraft);
@@ -308,7 +315,7 @@ export function AdminRoleDetailEngineClientPage() {
     onAuditVisibleCountChange: setAuditVisibleCount,
     onDraftChange: handleDraftChange,
     onOpenPermissionPicker: handleOpenPermissionPicker,
-    onRemovePermissionKey: handleRemovePermissionKey,
+    onBulkRemovePermissionKeys: handleBulkRemovePermissionKeys,
     onCommitField: commitField,
     onCommitDraft: commitDraft,
   };

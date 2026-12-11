@@ -32,6 +32,8 @@ import { buildQueryFacets } from "@/web-client/control-panel/queryFacets";
 import { removeConditionAtIndex } from "@/web-client/domain/conditions";
 import { parseDomain, serializeDomain } from "@/web-client/domain/serialize";
 import { EntityModuleShell } from "@/web-client/record/RecordListHost";
+import { resolveAuditEntityLabel } from "@/web-client/detail/audit-entity-labels";
+import { resolveAuditActionLabel, resolveAuditTone } from "@/web-client/detail/audit-feed-utils";
 import {
   getModuleGraphBuilderConfig,
   hasModulePermission,
@@ -44,11 +46,21 @@ import { GraphView } from "@/web-client/views/GraphView";
 import { ListView } from "@/web-client/views/ListView";
 import { TimelineView } from "@/web-client/views/TimelineView";
 
+function AuditActionBadge({ action }: { action: AdminAuditRecord["action"] }) {
+  const tone = resolveAuditTone(action);
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${tone.badgeClass}`}>
+      {resolveAuditActionLabel(action)}
+    </span>
+  );
+}
+
 function AuditCalendarItem({ log }: { log: AdminAuditRecord }) {
   return (
     <div className="rounded-lg border border-border/60 bg-background px-3 py-3">
-      <div className="truncate text-sm font-medium text-foreground">
-        {log.entity} • {log.action}
+      <div className="flex items-center gap-2">
+        <AuditActionBadge action={log.action} />
+        <div className="truncate text-sm font-medium text-foreground">{resolveAuditEntityLabel(log.entity)}</div>
       </div>
       <div className="mt-2 grid gap-1 text-[12px]">
         <div className="flex items-center justify-between gap-3">
@@ -74,10 +86,11 @@ function AuditTimelineTitle({
   return (
     <button
       type="button"
-      className="truncate text-left text-sm font-medium text-foreground hover:text-primary"
+      className="flex items-center gap-2 text-left text-sm font-medium text-foreground hover:text-primary"
       onClick={() => onOpen(log)}
     >
-      {log.entity} • {log.action}
+      <AuditActionBadge action={log.action} />
+      <span className="truncate">{resolveAuditEntityLabel(log.entity)}</span>
     </button>
   );
 }
@@ -119,12 +132,12 @@ function auditColumns(): ColumnDef<AdminAuditRecord>[] {
     {
       accessorKey: "action",
       header: "Acao",
-      cell: ({ row }) => <span className="text-foreground">{row.original.action}</span>,
+      cell: ({ row }) => <AuditActionBadge action={row.original.action} />,
     },
     {
       accessorKey: "entity",
       header: "Entidade",
-      cell: ({ row }) => <span className="text-foreground">{row.original.entity}</span>,
+      cell: ({ row }) => <span className="text-foreground">{resolveAuditEntityLabel(row.original.entity)}</span>,
     },
     {
       accessorKey: "entityId",

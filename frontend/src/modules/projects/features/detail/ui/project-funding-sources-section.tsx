@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Landmark, Plus, Trash2 } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +30,12 @@ import {
   type ApiProjectFundingSource,
   type FundingSourceType,
 } from "@/modules/projects/api";
+import { RelationListHost } from "@/web-client/relation/RelationListHost";
+import { ListView } from "@/web-client/views/ListView";
+import { TruncatedTextCell } from "@/web-client/ui/TruncatedTextCell";
+import { matchesDomainRecord } from "@/web-client/domain/evaluate";
+import type { Domain } from "@/web-client/domain/types";
+import type { SearchFieldDefinition } from "@/web-client/search/types";
 
 const FUNDING_SOURCE_LABELS: Record<FundingSourceType, string> = {
   MUNICIPAL: "Municipal",
@@ -48,6 +54,40 @@ type ProjectFundingSourcesSectionProps = {
   onCountChange?: (count: number) => void;
 };
 
+function filterFundingRows(rows: ApiProjectFundingSource[], query: string) {
+  const normalized = query.trim().toLocaleLowerCase("pt-BR");
+  if (!normalized) return rows;
+  return rows.filter((row) => {
+    const values = [FUNDING_SOURCE_LABELS[row.source], row.name ?? "", row.notes ?? ""]
+      .join(" ")
+      .toLocaleLowerCase("pt-BR");
+    return values.includes(normalized);
+  });
+}
+
+function buildColumns(): ColumnDef<ApiProjectFundingSource>[] {
+  return [
+    {
+      id: "source",
+      header: "Fonte",
+      accessorFn: (row) => FUNDING_SOURCE_LABELS[row.source],
+      cell: ({ row }) => <Badge variant="secondary">{FUNDING_SOURCE_LABELS[row.original.source]}</Badge>,
+    },
+    {
+      id: "name",
+      header: "Nome",
+      accessorFn: (row) => row.name ?? "",
+      cell: ({ row }) => <span className="text-sm text-foreground">{row.original.name || "-"}</span>,
+    },
+    {
+      id: "notes",
+      header: "Observações",
+      accessorFn: (row) => row.notes ?? "",
+      cell: ({ row }) => <TruncatedTextCell text={row.original.notes} />,
+    },
+  ];
+}
+
 export function ProjectFundingSourcesSection({
   projectId,
   readOnly = false,
@@ -64,6 +104,10 @@ export function ProjectFundingSourcesSection({
   const [source, setSource] = React.useState<FundingSourceType>("MUNICIPAL");
   const [name, setName] = React.useState("");
   const [notes, setNotes] = React.useState("");
+  const [searchText, setSearchText] = React.useState("");
+  const [domain, setDomain] = React.useState<Domain>(null);
+  const [selectedRows, setSelectedRows] = React.useState<ApiProjectFundingSource[]>([]);
+  const [bulkDeleting, setBulkDeleting] = React.useState(false);
 
   const load = React.useCallback(async () => {
     if (!token) return;
@@ -85,6 +129,29 @@ export function ProjectFundingSourcesSection({
   React.useEffect(() => {
     onCountChange?.(rows.length);
   }, [rows, onCountChange]);
+
+  const columns = React.useMemo(() => buildColumns(), []);
+
+  const filterFields = React.useMemo<SearchFieldDefinition[]>(
+    () => [
+      { name: "source", label: "Fonte", type: "select", options: FUNDING_SOURCE_OPTIONS },
+      { name: "name", label: "Nome", type: "text" },
+      { name: "notes", label: "Observações", type: "text" },
+    ],
+    [],
+  );
+
+  const buildSearchRecord = React.useCallback(
+    (row: ApiProjectFundingSource) => ({ source: row.source, name: row.name ?? null, notes: row.notes ?? null }),
+    [],
+  );
+
+  const filteredRows = React.useMemo(() => {
+    const matchedByDomain = rows.filter((row) =>
+      matchesDomainRecord(buildSearchRecord(row), domain, (record, field) => record[field as keyof typeof record]),
+    );
+    return filterFundingRows(matchedByDomain, searchText);
+  }, [rows, searchText, domain, buildSearchRecord]);
 
   const handleCreate = async () => {
     if (!token) return;
@@ -112,79 +179,103 @@ export function ProjectFundingSourcesSection({
     }
   };
 
-  const handleDelete = async (row: ApiProjectFundingSource) => {
-    if (!token) return;
+  // ListView recalcula a selecao (novo array, mesmo conteudo) a cada
+  // render e notifica via efeito - updater funcional evita loop infinito
+  // (mesma lógica de `action-occurrences-section.tsx`).
+  const handleSelectionChange = React.useCallback((nextRows: ApiProjectFundingSource[]) => {
+    setSelectedRows((previous) => {
+      if (
+        previous.length === nextRows.length &&
+        previous.every((row, index) => row.id === nextRows[index]?.id)
+      ) {
+        return previous;
+      }
+      return nextRows;
+    });
+  }, []);
+
+  const handleBulkDelete = React.useCallback(async () => {
+    if (readOnly || selectedRows.length === 0 || !token) return;
     const confirmed = await confirm({
-      title: "Remover fonte de financiamento",
-      description: `Remover "${row.name ?? FUNDING_SOURCE_LABELS[row.source]}"? Essa acao nao pode ser desfeita.`,
+      title: "Remover fontes de financiamento selecionadas",
+      description: `Remover ${selectedRows.length} fonte(s) de financiamento selecionada(s)? Essa ação não pode ser desfeita.`,
       confirmLabel: "Remover",
       confirmVariant: "destructive",
     });
     if (!confirmed) return;
+
+    setBulkDeleting(true);
+    let removed = 0;
+    let failed = 0;
     try {
-      await deleteProjectFundingSource(token, projectId, row.id);
-      toast({ title: "Fonte de financiamento removida" });
+      for (const row of selectedRows) {
+        try {
+          await deleteProjectFundingSource(token, projectId, row.id);
+          removed += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      toast({
+        title: "Remoção concluída",
+        description: [removed ? `Removidas: ${removed}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" — "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
+      setSelectedRows([]);
       await load();
-    } catch (error) {
-      const message =
-        error && typeof error === "object" && "message" in error
-          ? String((error as { message?: string }).message)
-          : "Nao foi possivel remover.";
-      toast({ title: "Falha ao remover", description: message, variant: "destructive" });
+    } finally {
+      setBulkDeleting(false);
     }
-  };
+  }, [confirm, readOnly, selectedRows, token, projectId, toast, load]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          Fontes de financiamento deste projeto. Um projeto pode ter
-          financiamento misto (municipal, estadual, federal e/ou de
-          terceiros) ao mesmo tempo.
-        </p>
-        {!readOnly ? (
-          <Button size="sm" onClick={() => setDialogOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Nova fonte
-          </Button>
-        ) : null}
-      </div>
-
+    <RelationListHost<ApiProjectFundingSource>
+      flushToolbar
+      data={filteredRows}
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      domain={domain}
+      onDomainChange={setDomain}
+      searchPlaceholder="Pesquisar fontes de financiamento"
+      filteredCount={filteredRows.length}
+      filterFields={filterFields}
+      buildSearchRecord={buildSearchRecord}
+      searchActionId="project.fundingSources"
+      columns={columns}
+      onAdd={!readOnly ? () => setDialogOpen(true) : undefined}
+    >
       {loading ? (
-        <p className="text-sm text-muted-foreground">Carregando...</p>
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Nenhuma fonte de financiamento cadastrada.
+        <p className="px-4 py-6 text-sm text-muted-foreground">Carregando fontes de financiamento...</p>
+      ) : filteredRows.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-muted-foreground">
+          {rows.length === 0
+            ? "Nenhuma fonte de financiamento cadastrada. Um projeto pode ter financiamento misto (municipal, estadual, federal e/ou de terceiros) ao mesmo tempo."
+            : "Nenhum resultado para a busca/filtro atual."}
         </p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-md border border-border/60">
-          {rows.map((row) => (
-            <li key={row.id} className="flex items-start justify-between gap-3 p-3">
-              <div className="flex items-start gap-2">
-                <Landmark className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="secondary">{FUNDING_SOURCE_LABELS[row.source]}</Badge>
-                    {row.name ? <p className="text-sm font-medium">{row.name}</p> : null}
-                  </div>
-                  {row.notes ? (
-                    <p className="text-sm text-muted-foreground">{row.notes}</p>
-                  ) : null}
-                </div>
-              </div>
-              {!readOnly ? (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => void handleDelete(row)}
-                  aria-label="Remover fonte de financiamento"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <ListView<ApiProjectFundingSource>
+          data={filteredRows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          enableRowSelection={!readOnly}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={() => (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={bulkDeleting}
+              onClick={() => void handleBulkDelete()}
+            >
+              {bulkDeleting ? "Removendo..." : "Remover selecionados"}
+            </Button>
+          )}
+          showColumnVisibilityButton={false}
+          bordered={false}
+          stickyHeaderOffsetPx={117}
+        />
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -244,6 +335,6 @@ export function ProjectFundingSourcesSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </RelationListHost>
   );
 }

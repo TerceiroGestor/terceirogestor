@@ -205,28 +205,39 @@ export function CasesDetailEngineClientPage() {
     [id, toast, token],
   );
 
-  const handleRemovePerson = React.useCallback(
-    async (link: ApiCasePerson) => {
-      if (!token || !id || !canEdit) return;
+  const handleBulkRemovePeople = React.useCallback(
+    async (links: ApiCasePerson[]) => {
+      if (!token || !id || !canEdit || links.length === 0) return;
       const confirmed = await confirm({
-        title: "Remover pessoa",
-        description: `Remover "${link.person.fullName}" deste caso?`,
+        title: "Remover pessoas",
+        description:
+          links.length === 1
+            ? `Remover "${links[0]?.person.fullName}" deste caso?`
+            : `Remover ${links.length} pessoa(s) selecionada(s) deste caso?`,
         confirmLabel: "Remover",
         cancelLabel: "Cancelar",
         confirmVariant: "destructive",
       });
       if (!confirmed) return;
-      try {
-        const updated = await removeCasePerson(token, id, link.id);
-        setCaseItem(updated);
-        toast({ title: "Pessoa removida" });
-      } catch (error) {
-        const message =
-          error && typeof error === "object" && "message" in error
-            ? String((error as { message?: string }).message)
-            : "Falha ao remover pessoa.";
-        toast({ variant: "destructive", title: "Falha ao remover", description: message });
+
+      let removed = 0;
+      let failed = 0;
+      for (const link of links) {
+        try {
+          const updated = await removeCasePerson(token, id, link.id);
+          setCaseItem(updated);
+          removed += 1;
+        } catch {
+          failed += 1;
+        }
       }
+      toast({
+        title: "Pessoas atualizadas",
+        description: [removed ? `Removidas: ${removed}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" — "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
     },
     [canEdit, confirm, id, toast, token],
   );
@@ -245,7 +256,7 @@ export function CasesDetailEngineClientPage() {
       people: caseItem?.people ?? [],
       onOpenPerson: (personId) => router.push(withTenantPath(`/people/${personId}`, tenantSlug)),
       onAddPerson: () => setPickerOpen(true),
-      onRemovePerson: (link) => void handleRemovePerson(link),
+      onBulkRemovePeople: (links) => void handleBulkRemovePeople(links),
       report,
       reportLoading,
       onOpenOccurrence: (occurrenceId) => router.push(withTenantPath(`/occurrences/${occurrenceId}`, tenantSlug)),
@@ -261,7 +272,7 @@ export function CasesDetailEngineClientPage() {
       caseItem,
       commitField,
       draft,
-      handleRemovePerson,
+      handleBulkRemovePeople,
       mode,
       report,
       reportLoading,

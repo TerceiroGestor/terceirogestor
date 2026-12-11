@@ -5,7 +5,6 @@ import { BarChart3, CalendarDays, Clock3, LayoutGrid } from "lucide-react";
 import type { Domain } from "@/web-client/domain/types";
 import {
   adminAuditSearchView,
-  adminPermissionsSearchView,
   adminRolesSearchView,
   adminSingletonSearchView,
   adminUsersSearchView,
@@ -69,13 +68,10 @@ export type AdminAuditDetailQueryState = AdminDetailQueryState;
 
 export type AdminUsersListViewId = "list" | "kanban" | "timeline" | "calendar" | "graph";
 export type AdminRolesListViewId = "list" | "timeline" | "calendar" | "graph";
-export type AdminPermissionsListViewId = "list" | "graph";
 export type AdminAuditListViewId = "list" | "timeline" | "calendar" | "graph";
 
 export type AdminUsersListQueryState = AdminCollectionQueryState<AdminUsersListViewId>;
 export type AdminRolesListQueryState = AdminCollectionQueryState<AdminRolesListViewId>;
-export type AdminPermissionsListQueryState =
-  AdminCollectionQueryState<AdminPermissionsListViewId>;
 export type AdminAuditListQueryState = AdminCollectionQueryState<AdminAuditListViewId>;
 
 const ADMIN_OVERVIEW_PERMISSIONS = {
@@ -107,11 +103,6 @@ const ADMIN_ROLES_PERMISSIONS = {
   canEdit: "roles.manage",
   canDelete: "roles.manage",
   canAudit: "audit.read",
-  canExport: "roles.manage",
-};
-
-const ADMIN_PERMISSIONS_PERMISSIONS = {
-  canRead: "roles.manage",
   canExport: "roles.manage",
 };
 
@@ -222,16 +213,6 @@ const roleFieldMap = {
   permissionKeys: { label: "Permissoes" },
   permissionCount: { label: "Qtd. permissoes", type: "number" },
   moduleCount: { label: "Qtd. modulos", type: "number" },
-  createdAt: { label: "Criado em", type: "date" },
-  updatedAt: { label: "Atualizado em", type: "date" },
-};
-
-const permissionFieldMap = {
-  key: { label: "Chave" },
-  description: { label: "Descricao" },
-  moduleKey: { label: "Modulo" },
-  moduleLabel: { label: "Modulo" },
-  action: { label: "Acao" },
   createdAt: { label: "Criado em", type: "date" },
   updatedAt: { label: "Atualizado em", type: "date" },
 };
@@ -666,93 +647,6 @@ export const adminRoleDetailModuleDefinition = defineRecordModule<
   detailLayout: adminRoleDetailLayout,
 });
 
-export const adminPermissionsListModuleDefinition = defineRecordModule<AdminPermissionsListQueryState>({
-  moduleId: "admin.permissions.list",
-  basePath: ADMIN_ROUTES.permissions,
-  featureFlags: createStandardFeatureFlags({
-    list: true,
-    graph: true,
-    export: true,
-  }),
-  actionKey: "admin.permissions.list.screen",
-  favoriteKey: "admin.permissions.list.favorites",
-  permissions: ADMIN_PERMISSIONS_PERMISSIONS,
-  actions: {
-    view: {
-      key: "view",
-      label: "Visualizar permissoes",
-      permissionKey: "canRead",
-      scope: "list",
-    },
-    refresh: STANDARD_LIST_ACTIONS.refresh,
-  },
-  queryAdapters: {
-    listDataProvider: { model: "admin.permissions" },
-  },
-  domainAdapter: {
-    entity: { singular: "Permissao", plural: "Permissoes" },
-    list: {
-      searchPlaceholder: "Pesquisar permissoes",
-      totalLabel: "Total",
-      emptyStateLabel: "Nenhuma permissao encontrada.",
-    },
-    fields: permissionFieldMap,
-  },
-  searchConfig: adminPermissionsSearchView,
-  views: [
-    createStandardListView({
-      params: {
-        searchable: true,
-        sortable: true,
-        paginated: true,
-        sortFields: ["key", "moduleKey", "action"],
-      },
-    }),
-    {
-      id: "graph",
-      title: "Grafico",
-      viewType: "graph",
-      icon: <BarChart3 className="size-4" />,
-      params: {
-        builder: {
-          fields: [
-            { field: "moduleKey", label: "Modulo", kind: "dimension" },
-            { field: "action", label: "Acao", kind: "dimension" },
-          ],
-          defaultState: {
-            groupBy: "moduleKey",
-            metric: { field: null, op: "count" },
-            timeField: null,
-            timeBucket: null,
-            chartType: "bar",
-            filters: {},
-          },
-          maxGroups: 16,
-          downloadFileName: "permissoes",
-        },
-      },
-    },
-  ],
-  defaultView: "list",
-  defaultQueryState: createStandardListQueryState<AdminPermissionsListQueryState>({
-    pageSize: 20,
-    timelineField: "createdAt",
-    timelineSortDirection: "desc",
-    calendarField: "createdAt",
-    calendarMode: "month",
-    rangeFrom: "",
-    rangeTo: "",
-    graph: {
-      groupBy: "moduleKey",
-      metric: { field: null, op: "count" },
-      timeField: null,
-      timeBucket: null,
-      chartType: "bar",
-      filters: {},
-    },
-  }),
-});
-
 export const adminAuditListModuleDefinition = defineRecordModule<AdminAuditListQueryState>({
   moduleId: "admin.audit.list",
   basePath: ADMIN_ROUTES.audit,
@@ -911,7 +805,6 @@ export const adminAuditDetailModuleDefinition = defineRecordModule<
 export type AdminAnyModuleDefinition =
   | RecordModuleDefinition<AdminUsersListQueryState>
   | RecordModuleDefinition<AdminRolesListQueryState>
-  | RecordModuleDefinition<AdminPermissionsListQueryState>
   | RecordModuleDefinition<AdminAuditListQueryState>
   | RecordModuleDefinition<AdminAuditDetailQueryState, AdminAuditDetailLayoutContext>
   | RecordModuleDefinition<AdminDetailQueryState, AdminOverviewLayoutContext>

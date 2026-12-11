@@ -39,6 +39,8 @@ function buildUserDraft(record: AdminUserRecord): AdminUserFormDraft {
     isActive: record.isActive,
     roleIds: record.roleIds ?? [],
     avatarUrl: record.avatarUrl ?? null,
+    tags: record.tags ?? [],
+    internalNotes: record.internalNotes ?? "",
   };
 }
 
@@ -55,6 +57,8 @@ function normalizeUserDraft(draft: AdminUserFormDraft): AdminUserFormDraft {
         : typeof draft.avatarUrl === "string"
           ? draft.avatarUrl.trim()
           : null,
+    tags: draft.tags,
+    internalNotes: draft.internalNotes,
   };
 }
 
@@ -143,6 +147,8 @@ export function AdminUserDetailEngineClientPage() {
           isActive: normalized.isActive,
           roleIds: normalized.roleIds,
           ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+          tags: normalized.tags,
+          internalNotes: normalized.internalNotes,
         },
       );
       const savedDraft = buildUserDraft(updated);
@@ -345,12 +351,13 @@ export function AdminUserDetailEngineClientPage() {
     setRolePickerOpen(false);
   }, [commitDraft, draft, rolePickerSelection]);
 
-  const handleRemoveRoleId = React.useCallback(
-    (roleId: string) => {
+  const handleBulkRemoveRoleIds = React.useCallback(
+    (roleIds: string[]) => {
       if (!draft) return;
+      const toRemove = new Set(roleIds);
       const nextDraft = {
         ...draft,
-        roleIds: draft.roleIds.filter((entry) => entry !== roleId),
+        roleIds: draft.roleIds.filter((entry) => !toRemove.has(entry)),
       };
       setDraft(nextDraft);
       commitDraft(nextDraft);
@@ -396,7 +403,7 @@ export function AdminUserDetailEngineClientPage() {
     onResetMfa: handleResetMfa,
     onAvatarFileSelect: (file) => handleAvatarUpdate(file),
     onOpenRolePicker: handleOpenRolePicker,
-    onRemoveRoleId: handleRemoveRoleId,
+    onBulkRemoveRoleIds: handleBulkRemoveRoleIds,
     onOpenRoleDetail: handleOpenRoleDetail,
     onCommitField: commitField,
     onCommitDraft: commitDraft,
@@ -424,6 +431,17 @@ export function AdminUserDetailEngineClientPage() {
         ]}
         headerActionsSlot={
           <div className="flex items-center gap-2">
+            {canEdit && user.mfaTotpEnabled ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleResetMfa()}
+                disabled={saving || resettingMfa}
+              >
+                {resettingMfa ? "Resetando..." : "Resetar MFA"}
+              </Button>
+            ) : null}
             {canDelete ? (
               <Button variant="ghost" size="sm" onClick={() => void handleDelete()} disabled={saving || deleting}>
                 {deleting ? "Excluindo..." : "Excluir"}

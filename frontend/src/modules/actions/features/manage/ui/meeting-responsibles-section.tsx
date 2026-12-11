@@ -13,18 +13,29 @@ import {
   removeMeetingTeamParticipation,
   type ApiMeetingTeamParticipation,
 } from "@/modules/actions/api";
-import { ACTION_PEOPLE_PARTICIPATION_ROLE_LABELS } from "@/modules/actions/shared/domain/actions.constants";
+import { ACTION_PEOPLE_PARTICIPATION_ROLE_LABELS, ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS } from "@/modules/actions/shared/domain/actions.constants";
 import { PersonIdentityAvatarTrigger } from "@/modules/people/shared/ui/person-identity-card";
+import { RelationListHost } from "@/web-client/relation/RelationListHost";
 import { ListView } from "@/web-client/views/ListView";
+import { matchesDomainRecord } from "@/web-client/domain/evaluate";
+import type { Domain } from "@/web-client/domain/types";
+import type { SearchFieldDefinition } from "@/web-client/search/types";
 import { TeamMemberPickerDialog } from "./team-member-picker-dialog";
 
 const MEETING_TEAM_MAX = 10;
 
-function buildColumns(params: {
-  tenantSlug: string | null;
-  canUpdate: boolean;
-  onRemove: (participationId: string) => void;
-}): ColumnDef<ApiMeetingTeamParticipation>[] {
+function filterResponsibleRows(rows: ApiMeetingTeamParticipation[], query: string) {
+  const normalized = query.trim().toLocaleLowerCase("pt-BR");
+  if (!normalized) return rows;
+  return rows.filter((row) => {
+    const values = [row.person.fullName, row.person.status ?? "", ACTION_PEOPLE_PARTICIPATION_ROLE_LABELS[row.role]]
+      .join(" ")
+      .toLocaleLowerCase("pt-BR");
+    return values.includes(normalized);
+  });
+}
+
+function buildColumns(params: { tenantSlug: string | null }): ColumnDef<ApiMeetingTeamParticipation>[] {
   return [
     {
       id: "person",
@@ -44,6 +55,12 @@ function buildColumns(params: {
       ),
     },
     {
+      id: "status",
+      header: "Status",
+      accessorFn: (row) => row.person.status ?? "",
+      cell: ({ row }) => <span className="text-sm text-foreground">{row.original.person.status?.trim() || "-"}</span>,
+    },
+    {
       id: "role",
       header: "Papel",
       accessorFn: (row) => ACTION_PEOPLE_PARTICIPATION_ROLE_LABELS[row.role],
@@ -52,27 +69,6 @@ function buildColumns(params: {
           {ACTION_PEOPLE_PARTICIPATION_ROLE_LABELS[row.original.role]}
         </span>
       ),
-    },
-    {
-      id: "actions",
-      header: "",
-      cell: ({ row }) =>
-        params.canUpdate ? (
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8 rounded-none border-b border-border/60 px-1"
-              onClick={(event) => {
-                event.stopPropagation();
-                params.onRemove(row.original.id);
-              }}
-            >
-              Remover
-            </Button>
-          </div>
-        ) : null,
     },
   ];
 }
@@ -100,6 +96,10 @@ export function MeetingResponsiblesSection({
   const [rows, setRows] = React.useState<ApiMeetingTeamParticipation[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [pickerOpen, setPickerOpen] = React.useState(false);
+  const [searchText, setSearchText] = React.useState("");
+  const [domain, setDomain] = React.useState<Domain>(null);
+  const [selectedRows, setSelectedRows] = React.useState<ApiMeetingTeamParticipation[]>([]);
+  const [bulkRemoving, setBulkRemoving] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -163,66 +163,124 @@ export function MeetingResponsiblesSection({
     [token, projectId, actionId, occurrenceId, toast, load],
   );
 
-  const handleRemove = React.useCallback(
-    async (participationId: string) => {
-      const confirmed = await confirm({
-        title: "Remover responsável",
-        description: "Remover este vínculo de responsável deste encontro? Não afeta a equipe da Oficina ou do Projeto.",
-        confirmLabel: "Remover",
-        confirmVariant: "destructive",
-      });
-      if (!confirmed) return;
-      try {
-        await removeMeetingTeamParticipation(token, projectId, actionId, occurrenceId, participationId);
-        await load();
-      } catch (err) {
-        const message =
-          err && typeof err === "object" && "message" in err
-            ? String((err as { message?: string }).message)
-            : "Falha ao remover responsável.";
-        toast({ variant: "destructive", title: "Erro", description: message });
-      }
-    },
-    [confirm, token, projectId, actionId, occurrenceId, toast, load],
+  const columns = React.useMemo(() => buildColumns({ tenantSlug }), [tenantSlug]);
+
+  const filterFields = React.useMemo<SearchFieldDefinition[]>(
+    () => [
+      { name: "status", label: "Status", type: "text" },
+      { name: "role", label: "Papel", type: "select", options: ACTION_PEOPLE_PARTICIPATION_ROLE_OPTIONS },
+    ],
+    [],
   );
 
-  const columns = React.useMemo(
-    () => buildColumns({ tenantSlug, canUpdate, onRemove: (id) => void handleRemove(id) }),
-    [tenantSlug, canUpdate, handleRemove],
+  const buildSearchRecord = React.useCallback(
+    (row: ApiMeetingTeamParticipation) => ({ status: row.person.status ?? null, role: row.role }),
+    [],
   );
+
+  const filteredRows = React.useMemo(() => {
+    const matchedByDomain = rows.filter((row) =>
+      matchesDomainRecord(buildSearchRecord(row), domain, (record, field) => record[field as keyof typeof record]),
+    );
+    return filterResponsibleRows(matchedByDomain, searchText);
+  }, [rows, searchText, domain, buildSearchRecord]);
+
+  // ListView recalcula a selecao (novo array, mesmo conteudo) a cada
+  // render e notifica via efeito - updater funcional evita loop infinito
+  // (mesma lógica de `action-occurrences-section.tsx`).
+  const handleSelectionChange = React.useCallback((nextRows: ApiMeetingTeamParticipation[]) => {
+    setSelectedRows((previous) => {
+      if (
+        previous.length === nextRows.length &&
+        previous.every((row, index) => row.id === nextRows[index]?.id)
+      ) {
+        return previous;
+      }
+      return nextRows;
+    });
+  }, []);
+
+  const handleBulkRemove = React.useCallback(async () => {
+    if (selectedRows.length === 0) return;
+    const confirmed = await confirm({
+      title: "Remover responsáveis",
+      description: `Remover ${selectedRows.length} responsável(is) deste encontro? Não afeta a equipe da Oficina ou do Projeto.`,
+      confirmLabel: "Remover",
+      confirmVariant: "destructive",
+    });
+    if (!confirmed) return;
+
+    setBulkRemoving(true);
+    let removed = 0;
+    let failed = 0;
+    try {
+      for (const participation of selectedRows) {
+        try {
+          await removeMeetingTeamParticipation(token, projectId, actionId, occurrenceId, participation.id);
+          removed += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      toast({
+        title: "Responsáveis atualizados",
+        description: [removed ? `Removidos: ${removed}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" — "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
+      setSelectedRows([]);
+      await load();
+    } finally {
+      setBulkRemoving(false);
+    }
+  }, [confirm, selectedRows, token, projectId, actionId, occurrenceId, toast, load]);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">
-          {rows.length} de {MEETING_TEAM_MAX} responsável(is)
-        </span>
-        {canUpdate ? (
-          <Button
-            type="button"
-            size="sm"
-            className="shrink-0"
-            disabled={rows.length >= MEETING_TEAM_MAX}
-            onClick={() => setPickerOpen(true)}
-          >
-            Novo
-          </Button>
-        ) : null}
-      </div>
-
+    <RelationListHost<ApiMeetingTeamParticipation>
+      flushToolbar
+      data={filteredRows}
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      domain={domain}
+      onDomainChange={setDomain}
+      searchPlaceholder="Pesquisar responsáveis"
+      filteredCount={filteredRows.length}
+      filterFields={filterFields}
+      buildSearchRecord={buildSearchRecord}
+      searchActionId="actions.meeting.responsibles"
+      columns={columns}
+      onAdd={canUpdate && rows.length < MEETING_TEAM_MAX ? () => setPickerOpen(true) : undefined}
+    >
       {loading ? (
-        <p className="text-xs text-muted-foreground">Carregando...</p>
-      ) : rows.length === 0 ? (
-        <p className="px-1 py-6 text-sm text-muted-foreground">
-          Nenhum responsável registrado para este encontro ainda.
+        <p className="px-4 py-6 text-sm text-muted-foreground">Carregando...</p>
+      ) : filteredRows.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-muted-foreground">
+          {rows.length === 0
+            ? "Nenhum responsável registrado para este encontro ainda."
+            : "Nenhum resultado para a busca/filtro atual."}
         </p>
       ) : (
         <ListView<ApiMeetingTeamParticipation>
-          data={rows}
+          data={filteredRows}
           columns={columns}
           getRowId={(row) => row.id}
+          enableRowSelection={canUpdate}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={() => (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={bulkRemoving}
+              onClick={() => void handleBulkRemove()}
+            >
+              {bulkRemoving ? "Removendo..." : "Remover selecionados"}
+            </Button>
+          )}
           showColumnVisibilityButton={false}
           bordered={false}
+          stickyHeaderOffsetPx={117}
         />
       )}
 
@@ -235,6 +293,6 @@ export function MeetingResponsiblesSection({
         title="Adicionar responsável pelo encontro"
         onConfirm={handleConfirmAdd}
       />
-    </div>
+    </RelationListHost>
   );
 }

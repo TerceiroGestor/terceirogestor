@@ -342,7 +342,10 @@ sido desenhado pra resolver):
 - **Tarefa D4:** não feita - depende do Bloco E ter um picker
   consolidado pro tipo de entidade certo (nenhum campo de
   `peopleSearchView` hoje é do tipo "referência a outra entidade", então
-  não bloqueou nada até agora).
+  não bloqueou nada até agora). **Revisado pelo usuário em 2026-12-11**
+  (`FilterFieldList.tsx` - "está ok") - fica como está, sem
+  implementação de D4, até existir um campo de referência real pra
+  filtrar (ver `docs/backlog.md`).
 - **Tarefa D5 ✅:** o dialog "Filtro personalizado" em
   `SearchPanelMenu.tsx` agora abre no fluxo novo por padrão (campo →
   valor, com confirmação já aplicando a condição e voltando pra lista
@@ -442,7 +445,7 @@ preview do valor ativo por campo). `FilterFieldValueEditor.tsx` e
 `AdvancedFilterBuilder.tsx` não precisaram de mudança - o mecanismo de
 valor já estava certo, só a casca em volta mudou.
 
-### Bloco E — Consolidar diálogos de picker de vínculo — ✅ piloto testado em 2026-12-06, rollout completo (11/11 pickers) em 2026-12-09 - aguardando teste manual real do usuário
+### Bloco E — Consolidar diálogos de picker de vínculo — ✅ piloto testado em 2026-12-06, rollout completo (11/11 pickers) em 2026-12-09, **teste manual real do usuário confirmado em 2026-12-11 ("está ok")**
 
 (Mesmo conteúdo do Bloco "Fase 4" do plano anterior, repetido aqui por
 ser pré-requisito direto da Tarefa D4.)
@@ -950,7 +953,7 @@ alfabética) + uma barra "Outros"; exportar CSV e confirmar que o
 cabeçalho da 1ª coluna é o nome do campo, não "x"; gráfico com 6+
 séries mostra legenda e cores sem repetir.
 
-### Bloco G — Telas de administração (Tenant, Perfil, Permissões/Papéis)
+### Bloco G — Telas de administração (Tenant, Perfil, Permissões/Papéis) — ✅ feito e testado pelo usuário em 2026-12-10
 
 (Mesmo conteúdo do Bloco "Fase 5" do plano anterior — sem mudança,
 repetido aqui só pra manter a lista de blocos completa num lugar.)
@@ -968,8 +971,538 @@ repetido aqui só pra manter a lista de blocos completa num lugar.)
 - **Tarefa G3:** matriz de permissão (`AdminPermissionMatrix`) —
   `sticky top-0` no cabeçalho, campo de busca por nome de módulo
   (filtra linhas), botões "marcar/desmarcar tudo" por coluna de ação.
-  Comparação papel×papel fica de fora (registrar em `docs/backlog.md`,
-  gatilho "se um admin reportar dificuldade real de comparar papéis").
+  Comparação papel×papel fica de fora - decisão do usuário em
+  2026-12-10: funcionalidade desnecessária, não vale nem como item de
+  backlog.
+
+**Tarefa G1 - feita.** `frontend/src/modules/core/admin/config/admin-detail-layouts.tsx`:
+`TenantSide`/`UserSide`/`RoleSide` (os 3 `sideSlot` de
+Tenant/User/Role Detail) ganharam `tabOrder`. **Desvio deliberado do
+texto original da tarefa:** em vez de copiar
+`tabOrder={["activity"]}` igual ao Attendance (que escondia Histórico
+*e* Contexto), usei `tabOrder={["activity", "context"]}` (escondendo
+só Histórico) - motivo: ao investigar o componente
+(`StandardDetailMetadataSide.tsx`), descobri que, diferente do
+Attendance (onde a aba Contexto cai no fallback genérico "Nenhum
+contexto disponível" porque nenhum `contextPanel` é passado), aqui o
+`contextPanel` de cada um tem conteúdo real e não-duplicado: a aba
+Contexto do `UserSide` é o único lugar com o botão "Resetar MFA" e o
+campo Bio - escondê-la junto com o Histórico removeria essa
+funcionalidade sem necessidade. A aba Histórico (2 eventos genéricos
+"criado"/"atualizado") já é redundante com a aba Auditoria real
+(`detailAudit`, que já existe e funciona pras 3 entidades via
+`auditSources`), essa sim foi removida - e o código morto que a
+alimentava (`history={{ items: buildMetadataHistoryItems([...]) }}`)
+foi apagado das 3 funções em vez de deixado sem uso.
+
+**Tarefa G2 - feita.** `frontend/src/modules/core/features/profile/ui/`:
+
+- `profile-settings-card.tsx` e `totp-settings-card.tsx`: wrapper
+  trocado de `<div className="rounded-xl border ...">` + cabeçalho
+  manual pra `<ModuleSurface>` + `<ModuleSectionHeader>` (mesmos
+  primitivos de `web-client/ui/ModulePrimitives.tsx` usados por todo
+  módulo).
+- `profile-header.tsx`: o `DropdownMenu` customizado que trocava entre
+  Perfil/Segurança/Acessos foi substituído pela barra de abas canônica
+  (`Tabs`/`TabsList`/`TabsTrigger` com `MODULE_TABS_LIST_CLASS_NAME`/
+  `MODULE_TAB_TRIGGER_CLASS_NAME`, o mesmo "fichário" visual usado nas
+  abas de qualquer tela de detalhe via `DetailLayoutSections.tsx`) -
+  `ChevronDown` e os componentes de `dropdown-menu` saíram, não ficaram
+  como código morto.
+- `access-logs-panel.tsx`: a busca solta (`Input` + estado manual) e os
+  botões "Anterior"/"Proxima" feitos à mão saíram; entraram `SearchBar`
+  (`web-client/control-panel/SearchBar.tsx`) e `PaginationBar`
+  (`web-client/ui/PaginationBar.tsx`), os mesmos componentes
+  compartilhados usados por Pantry/Deposit Histórico (Bloco B), dentro
+  de um `ModuleSurface`/`ModuleSectionHeader`. **Decisão de escopo:**
+  não migrei pro `EntityModuleShell`/`useModuleQueryState` completo (o
+  padrão "módulo de lista" de verdade, com domain filter/groupBy/graph/
+  calendário/timeline e registro em `modules/registry.ts`) - esse
+  painel mostra só os acessos do próprio usuário logado (sem filtro por
+  campo, sem agrupamento, sem necessidade de URL com estado), então o
+  padrão completo seria peso morto; `SearchBar` e `PaginationBar` já
+  são componentes autônomos (não dependem do `EntityModuleShell` pra
+  funcionar), então dava pra reusar só o necessário.
+
+**Tarefa G3 - feita.** `AdminPermissionMatrix` (mesmo arquivo
+`admin-detail-layouts.tsx`) ganhou: campo `Input` "Buscar módulo..."
+(filtra as linhas por `moduleLabel`/`moduleKey`); cabeçalho da tabela
+com `sticky top-0` (**mudança de estrutura necessária pra isso
+funcionar**: a tabela passou a ter seu próprio container de scroll
+fechado, `max-h-[50vh] overflow-auto`, em vez de só
+`overflow-x-auto` - testei e confirmei que `overflow-x-auto` sozinho
+vira, pela spec do CSS Overflow, um container de scroll também no
+eixo Y [já que um eixo "visible" ao lado de outro que não é "visible"
+é forçado pra "auto"], então o `sticky` ficaria relativo a essa div
+sem altura fixa - ou seja, sem efeito visual nenhum; com
+`max-h-[50vh]` explícito isso passa a funcionar de verdade, tanto
+dentro do `DetailRelationItemDialog` [que embrulha a matriz nos dois
+pontos de uso, `admin-role-detail-engine-client-page.tsx` e
+`admin-role-create-page.tsx`] quanto em qualquer outro lugar que vier
+a usar o componente); e em cada cabeçalho de coluna de ação, um botão
+com checkbox que marca/desmarca todas as permissões **visíveis
+(respeitando o filtro de módulo ativo)** daquela coluna de uma vez
+(`toggleColumnSelection`). Comparação papel×papel ficou de fora -
+decisão do usuário em 2026-12-10, funcionalidade desnecessária.
+
+**Evidência (G1+G2+G3):** `cd frontend && npx tsc --noEmit` → 0 erros;
+`npx eslint src/modules/core/admin/config/admin-detail-layouts.tsx
+src/modules/core/features/profile/ui/profile-header.tsx
+src/modules/core/features/profile/ui/profile-settings-card.tsx
+src/modules/core/features/profile/ui/totp-settings-card.tsx
+src/modules/core/features/profile/ui/access-logs-panel.tsx` → só os 3
+problemas pré-existentes de sempre (`react-hooks/set-state-in-effect`
+x2 em `access-logs-panel.tsx`, `react-hooks/preserve-manual-memoization`
+em `totp-settings-card.tsx` - confirmados idênticos rodando o lint na
+versão antes da mudança via `git stash`); `npm run build` → sucesso.
+
+**Ainda falta:** teste visual real do usuário no navegador (login
+real) nas 3 telas - Tenant/User/Role Detail (abas da lateral), Perfil
+(`/profile`, as 3 seções + troca de aba), e a matriz de permissão
+dentro do dialog "Vincular permissões" de um Perfil.
+
+**Correção pedida pelo usuário em 2026-12-09, depois do teste manual
+real (ver `feedback_dont_rollout_before_real_visual_test` na memória -
+exatamente o tipo de achado que só aparece testando de verdade):**
+"Todas as telas devem seguir o mesmo padrão de todos os modulos.
+Detail com padding, com abas começando por detalhes e seguindo pelas
+abas de relacionamento. Metadata com todos: tag, notas, anexos e
+auditoria."
+
+- **Padding + aba "Detalhes" primeiro:** achado o motivo raiz - as 5
+  telas de admin (`adminOverviewLayout`, `adminTenantDetailLayout`,
+  `adminUserDetailLayout`, `adminRoleDetailLayout`,
+  `adminAuditDetailLayout`) eram as únicas no sistema sem `mainTab`
+  (confirmado via grep: todo outro módulo - trilhas, salas, people,
+  attendances, projects, tasks, pantry, deposit, actions/meetings,
+  eixos, percursos, pendencias, occurrences, cases, referrals,
+  people-groups, programs - já usa `mainTab: true` ou `mainTab: {key,
+  label}`). Sem isso, `DetailShellEngine.tsx` (`composedMainSlot`)
+  renderiza o `main` cru, sem o `px-4` que o wrapper de aba
+  (`DetailLayoutSections.tsx`, `tab.flushContent ? "mt-0
+  overflow-hidden" : "mt-4 overflow-hidden px-4"`) aplica - daí o
+  "falta padding". Adicionado `mainTab: true` nas 5. Mudança 100%
+  frontend, sem risco.
+- **Metadata com tags+notas+anexos+auditoria:** antes de implementar,
+  perguntei ao usuário (`AskUserQuestion`) porque "anexos" pra
+  Tenant/Usuário/Perfil não existe em lugar nenhum do schema hoje -
+  precisaria de 3 modelos novos (`TenantAttachment`/etc.) + endpoint de
+  upload por entidade, bem mais invasivo que tags/notas (que são só 2
+  colunas de texto, aditivas, no mesmo formato que `Program`/`Project`/
+  etc. já usam). **Decisão do usuário:** tags+notas agora, anexos vai
+  pro backlog (ver `docs/backlog.md`).
+  - **Backend:** migration aditiva
+    `20261209183204_add_tags_notes_to_tenant_user_role` (`tags
+    String? @db.Text` + `internalNotes String? @db.Text` em `Tenant`,
+    `User`, `Role` - só `ADD COLUMN`, confirmado no SQL gerado).
+    `tenants.service.ts`, `users.service.ts`, `roles.service.ts`
+    ganharam `normalizeTags`/`parseTags` (mesmo par de helpers já
+    duplicado em `programs.service.ts`/`actions.service.ts`/
+    `projects.service.ts`/`people-groups.service.ts` - segui a mesma
+    convenção local em vez de criar um util compartilhado novo) e os
+    métodos de leitura/escrita (`getTenant`/`updateTenant`,
+    `getUserDetail`/`getProfile`/`createUser`/`updateUser`,
+    `listRoles`/`createRole`/`updateRole`/`getRoleDetail`) passaram a
+    ler/escrever `tags`/`internalNotes`. DTOs (`UpdateTenantDto`,
+    `CreateUserDto`/`UpdateUserDto`, `CreateRoleDto`/`UpdateRoleDto`)
+    ganharam os 2 campos opcionais.
+  - **Frontend:** `TenantProfile` (`features/auth/api.ts`), `AdminUser`/
+    `RoleSummary` (`features/admin/api.ts`), `AdminUserRecord`/
+    `AdminRoleRecord`/`AdminTenantRecord` + os 3 `*FormDraft`
+    (`admin.types.ts`) ganharam `tags`/`internalNotes`; os payloads de
+    create/update em `features/admin/api.ts` e
+    `web-client/data-provider/rest/admin.ts` idem.
+    `admin-institution-detail-client-page.tsx`,
+    `admin-user-detail-engine-client-page.tsx`,
+    `admin-user-create-page.tsx`,
+    `admin-role-detail-engine-client-page.tsx`,
+    `admin-role-create-page.tsx` - os `build*Draft`/`normalize*Draft`/
+    `persistDraft`/`handleCreate` de cada um passaram a mapear os 2
+    campos novos nos dois sentidos (record→draft, draft→payload).
+  - **`admin-detail-layouts.tsx`:** `TenantSide`/`UserSide`/`RoleSide`
+    ganharam `draft`/`onDraftChange`/`onCommitField` (já existiam no
+    contexto da `DetailShellEngine`, só não chegavam até o `sideSlot`)
+    e passaram a renderizar `tags={{...}}`/`notes={{...}}` no
+    `StandardDetailMetadataSide`, com `tabOrder={["tags", "notes",
+    "activity", "context"]}` (mesma ordem que `Program` já usa, menos
+    `attachments`, que ficou de fora por decisão do usuário).
+    `TenantSide`/`RoleSide` deixaram de ter `readOnly` fixo em `true` -
+    agora é `readOnly={!canEdit}`, senão os campos novos nunca seriam
+    editáveis.
+- **Achado em `mapAdminRoleRecord` durante o checkpoint:** o spread
+  `...role` (tipo `RoleSummary`, `tags?: string[]`) não satisfazia
+  `AdminRoleRecord.tags: string[]` (obrigatório) - `tsc` pegou isso
+  direto, corrigido com `tags: role.tags ?? []` na própria função de
+  mapeamento.
+
+**Evidência:** `cd backend && npx prisma migrate dev --name
+add_tags_notes_to_tenant_user_role` → aplicada (SQL só com `ADD
+COLUMN`); `npx tsc --noEmit -p tsconfig.build.json` → 0 erros; `npm
+run build` → sucesso; `npm test` → 43 suites, 244 testes, todos
+passando; `npx eslint` nos 6 arquivos tocados → 3 erros novos, todos
+`no-unsafe-assignment` em `JSON.parse` dentro do `parseTags` que acabei
+de duplicar (mesma categoria já presente em 4 outros services,
+confirmada via `git stash` que o resto é baseline idêntico). `cd
+frontend && npx tsc --noEmit` → 0 erros; `npx eslint` nos 10 arquivos
+tocados → só os 5 `react-hooks/set-state-in-effect` de sempre
+(confirmados idênticos pré-existentes via `git stash`); `npm run
+build` → sucesso.
+
+**Ainda falta:** teste visual real do usuário no navegador - as 5
+telas de admin com a aba "Detalhes" aparecendo primeiro e com padding,
+e tags/notas editáveis e persistindo em Tenant/Usuário/Perfil.
+
+**2ª correção pedida pelo usuário em 2026-12-09** (depois do teste da
+correção anterior): "corrigir as permissões e picker de permissões na
+tela de perfil, para que sempre tenha os nomes traduzidos em pt-BR.
+Permissões não precisa existir pois não é uma area que o usuário vai
+alterar. Em perfil na aba permissões, não precisa ter a chave pois é
+um termo técnico. Botão de adicionar deve ser o padrão 'Novo'. No
+picker para selecionar as permissões precisa alinhar as colunas para
+ficar bem fácil de entender o que é 'visualizar, editar....'. Os nome
+dos módulos devem ser em pt-BR e inicial maiuscula."
+
+- **Removida a tela "Permissões" do admin** (nav, rota
+  `/admin/permissions`, action `admin.permissions.list`, módulo
+  `adminPermissionsListModuleDefinition` e o client-page que a
+  renderizava) - não é uma tela que o usuário edita (permissões são
+  seed fixo do sistema, só se vinculam a Perfis). Removida de verdade,
+  não só escondida: apaguei também tudo que ficou órfão só por causa
+  dela - `searchAdminPermissions`/`mapPermissionRecord` (cópia local em
+  `data-provider/rest/admin.ts`, diferente da função homônima em
+  `admin-role-detail-engine-client-page.tsx`, que continua em uso) /
+  `filterPermissions`/`searchPermissionsLocally` em
+  `web-client/data-provider/rest/admin.ts`, o `case "admin.permissions"`
+  em `provider.ts`, `adminPermissionsSearchView` (+
+  `permissionModuleOptions`/`permissionActionOptions`) em
+  `registry/searchViews/admin.ts`, as entradas em
+  `registry/index.ts`/`module-standard-smoke.ts`, e os 2 pontos de nav
+  que linkavam pra lá (`core/manifest.ts` e o dropdown solto de
+  `admin-settings-header.tsx`, que duplica essa navegação
+  independentemente do manifest - achado nesta sessão, não é duplicação
+  que eu introduzi). Fiquei com `listPermissions`/`AdminPermissionRecord`
+  porque o picker de permissões do Perfil ainda depende deles.
+- **Aba "Permissões" do Perfil:** coluna "Chave" removida de
+  `rolePermissionRelationColumns` (era só o `permission.key` técnico,
+  ex. `programs.read`); botão "Vincular permissão" renomeado pra "Novo"
+  (padrão já usado em `tasks-detail-layout-contract.tsx` pra botão de
+  adicionar item de relação).
+- **Picker de permissões (`AdminPermissionMatrix`):** cabeçalho de cada
+  coluna de ação tinha o checkbox de "marcar tudo" ao lado do rótulo
+  (`inline-flex items-center`) - como o checkbox de cada célula do
+  corpo da tabela fica centralizado na coluna, o checkbox do cabeçalho
+  ficava deslocado pra esquerda do centro (por causa do rótulo ao
+  lado), parecendo fora de alinhamento com a coluna que ele representa.
+  Troquei pra pilha vertical (rótulo acima, checkbox abaixo, ambos
+  centralizados - `flex-col items-center`), alinhando o checkbox do
+  cabeçalho exatamente acima dos checkboxes do corpo. `min-w` da
+  coluna também aumentado (88px → 104px) pra "Visualizar"/"Gerenciar"
+  não ficarem espremidos.
+- **Módulos em pt-BR com inicial maiúscula:** `RBAC_MODULE_LABELS`
+  (`features/admin/config/rbac.constants.ts`) só tinha tradução pra
+  uma parte dos módulos reais (confirmado contra
+  `backend/src/modules/permissions/core-permissions.ts`, a lista real
+  de `CORE_PERMISSIONS`) - faltavam `occurrences`, `attendances`,
+  `referrals`, `cases`, `eixos`, `percursos`, `salas`, `trilhas`,
+  `pendencias`, `deposit`, `tasks`. Sem entrada, o código cai no
+  fallback `RBAC_MODULE_LABELS[moduleKey] ?? moduleKey` e mostra a
+  chave técnica crua (ex. "eixos" em vez de "Eixos") - isso aparecia
+  tanto na matriz de permissões quanto na aba Permissões do Perfil.
+  Adicionadas as 11 traduções faltantes. Também removida
+  `RBAC_MODULE_ACTIONS` (tabela irmã, confirmada sem nenhum import em
+  lugar nenhum do frontend - código morto que ficaria desatualizado se
+  eu só adicionasse os módulos novos em `RBAC_MODULE_LABELS` e
+  esquecesse dela).
+
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+eslint` nos 12 arquivos tocados → 0 problemas; `npm run build` →
+sucesso, confirmado por grep que `/admin/permissions` não aparece mais
+na lista de rotas geradas.
+
+**Ainda falta:** teste visual real do usuário no navegador - a aba
+Permissões do Perfil sem a coluna Chave e com o botão "Novo", o picker
+de permissões com as colunas alinhadas (rótulo + checkbox abaixo) e
+todos os módulos traduzidos, e confirmar que "Permissões" não aparece
+mais em nenhum menu.
+
+**3ª correção pedida pelo usuário em 2026-12-09** (depois do teste real
+da 2ª correção): "Precisa revisar as permissões pois existem modulos
+no picker que já não existe mais."
+
+Investiguei antes de apagar qualquer coisa (apagar uma permissão de
+verdade quebraria endpoints que ainda funcionam) - comparei as
+permissões do **banco** (consulta direta via Prisma), as permissões do
+**código** (`backend/src/modules/permissions/core-permissions.ts`,
+sincronizado a cada boot por `permissions-sync.service.ts`) e as
+**rotas reais do app** (manifests de navegação + controllers). As três
+bateram exatamente - nenhuma permissão órfã no banco. Perguntei ao
+usuário (`AskUserQuestion`) qual módulo especificamente parecia não
+existir, pra não apagar algo em uso. Resposta: **"Ações"**.
+
+**Achado:** não era uma permissão órfã - era um **rótulo errado**.
+`RBAC_MODULE_LABELS.actions` dizia "Ações", mas o módulo cujo prefixo
+de permissão é `actions.*` se chama **"Oficinas"** na tela de verdade
+(confirmado em `modules/actions/manifest.ts`: `title: "Oficinas", href:
+"/actions"`, e também no label da aba de relação dentro do Projeto:
+`label: "Oficinas"`). Ou seja, o módulo nunca deixou de existir - só
+estava rotulado com um nome que não corresponde a nenhuma tela do
+sistema, parecendo "fantasma" pra quem está vendo o picker sem saber
+que `actions` (nome interno/pasta) = Oficinas (nome real).
+
+Pra não deixar outro caso desses, conferi **todos** os módulos que têm
+permissão (16 chaves) contra o `title` real declarado no manifest de
+cada um - só `actions` estava errado. Troquei
+`RBAC_MODULE_LABELS.actions` de "Ações" pra "Oficinas". De passagem,
+também corrigi `enrollments` de "Projetos / Matrículas" pra "Projetos
+/ Participantes" - a aba real dentro do Projeto que esse grupo de
+permissões controla se chama "Participantes"
+(`projects-detail-layout-contract.tsx`), não "Matrículas".
+`project-structure` ("Projetos / Estrutura") ficou como estava - é um
+rótulo guarda-chuva deliberado pra 5 abas diferentes (Equipe, Metas,
+Etapas, Financiamento, Grupos), não corresponde a 1 aba só, mas também
+não é um nome inventado nem incorreto.
+
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+eslint src/features/admin/config/rbac.constants.ts` → 0 problemas.
+
+**Ainda falta:** teste visual real do usuário - confirmar que o
+módulo antes chamado "Ações" agora aparece como "Oficinas" no picker e
+na aba Permissões do Perfil, e que nenhum outro nome estranho
+restou.
+
+**4ª correção pedida pelo usuário em 2026-12-10:** "faltou remover a
+barra de informações das telas de administração, isso foi algo que já
+definimos antes, o padrão é o Header e logo abaixo as abas." As 5
+telas de admin (Overview, Tenant, Usuário, Perfil, Auditoria) tinham
+um `header.slot` - uma faixa horizontal com estatísticas rápidas
+(Status/Slug/Atualizado, Status/Perfis/MFA/Criado, Permissões/Módulos,
+Usuário/Entidade/Ação/Data) renderizada entre o título do cabeçalho e
+as abas. Confirmei (grep em todos os `*-detail-layout-contract.tsx` do
+app) que **nenhum outro módulo usa `header.slot`** - o padrão real já
+em uso em todo o resto do sistema é só `title` (+ `leadingSlot` pra
+avatar/logo, que não é a mesma coisa e continua). Essa faixa também
+era 100% redundante: todo valor que ela mostrava já aparece na aba
+Contexto do painel lateral (`TenantSide`/`UserSide`/`RoleSide`,
+revisado na 1ª correção deste Bloco). Removido o `slot` das 5 (mantido
+`title` e, em Tenant/Usuário, o `leadingSlot` do avatar/logo).
+`formatDateOnlyPtBR` ficou sem nenhum uso no arquivo depois da
+remoção, então tirei do import em vez de deixar como código morto.
+
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+eslint src/modules/core/admin/config/admin-detail-layouts.tsx` → 0
+problemas; `npm run build` → sucesso.
+
+**Ainda falta:** teste visual real do usuário - as 5 telas de admin
+só com Header (título) e as abas logo abaixo, sem a faixa de
+estatísticas no meio.
+
+**5ª correção pedida pelo usuário em 2026-12-10:** "Agora devemos
+pensar sobre o Metadata. Em algumas telas não precisa ter como: Geral,
+Detail de Auditoria. Em algumas ainda tem o 'Contexto' pode remover
+pois não será mais utilizado." (Pedido anterior sobre anexo do Tenant
+foi interrompido pelo próprio usuário antes desta mensagem - não
+implementado, fica pra quando ele retomar.)
+
+- **Overview ("Geral") e Audit Detail perderam o painel lateral por
+  completo** (`side` removido dos dois layouts, não só a aba Contexto)
+  - são os 2 casos que não são "um registro" de verdade: Overview é um
+    dashboard-resumo, Audit Detail é o detalhe de UM evento de
+    auditoria (auditar a própria auditoria não faz sentido). Antes de
+    apagar, conferi que nada se perdia: o conteúdo do `OverviewSide`
+    (Usuários ativos/inativos, Perfis, Permissões, flags de acesso) já
+    está duplicado no `ModuleMetricsStrip` do `OverviewMain`; o
+    `AuditDetailSide` tinha `entityId`/`userName`/`userEmail` (também
+    já duplicados no corpo principal) e mais 2 campos que não
+    apareciam em nenhum outro lugar (`requestId`, `IP`) - esses dois
+    eu movi pro grid do `AuditDetailMain` em vez de deixar
+    desaparecer, já que são dados forenses reais (não só decoração).
+    `OverviewSide`/`AuditDetailSide` e o helper
+    `buildMetadataHistoryItems` (só eram usados por esses dois) foram
+    apagados, não deixados mortos.
+- **Tenant/Usuário/Perfil perderam a aba "Contexto"** (ficou só
+  Tags/Notas/Auditoria) - o conteúdo de cada um era puramente
+  informativo e redundante (Tenant: Slug já está no formulário
+  principal, Status/Atualizado/Criado eram só leitura; Perfil:
+  contagem de permissões/módulos já está na própria aba "Permissões"
+  da tela), **exceto** o botão "Resetar MFA" do Usuário, que é uma
+  ação real (desbloqueia um usuário travado no MFA) - esse eu não
+  apaguei, só mudei de lugar: agora fica no cabeçalho, ao lado do
+  botão "Excluir" (mesmo padrão de posição que outras ações de
+  cabeçalho já usam no app).
+- **Limpeza de código morto decorrente:** `UserSide` parou de receber
+  `user`/`resettingMfa`/`onResetMfa` (não precisa mais deles sem o
+  Contexto); `TenantSide` parou de receber `record`; `RoleSide` parou
+  de receber `role`/`permissionKeys`. Isso deixou `Avatar`/
+  `AvatarFallback`/`AvatarImage`, `resolveMediaUrl`, `getInitials`,
+  `BooleanBadge` e `normalizePermissionModules` sem nenhum uso no
+  arquivo - todos apagados (eslint apontou exatamente esses 8 avisos
+  de `no-unused-vars` depois da mudança principal, antes de eu limpar).
+
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+eslint src/modules/core/admin/config/admin-detail-layouts.tsx
+src/modules/core/admin/ui/admin-user-detail-engine-client-page.tsx` →
+0 avisos/erros novos (só o `react-hooks/set-state-in-effect` de sempre,
+pré-existente, confirmado em correções anteriores deste mesmo bloco);
+`npm run build` → sucesso.
+
+**Teste visual confirmado pelo usuário em 2026-12-10** - todas as
+correções acima (G1/G2/G3 originais + as 5 rodadas de correção:
+tags/notas, remoção da tela "Permissões", tradução dos módulos,
+remoção da barra de informações, remoção da aba "Contexto") revisadas
+no navegador e aprovadas ("já está bom").
+
+**6ª correção / pedido novo em 2026-12-10:** anexo (upload de arquivo)
+pro Tenant - retomado depois de ter sido interrompido antes. Motivo
+dado pelo usuário: instituições (ONGs) precisam manter documentos
+atualizados como Estatuto, Balancete e Prestações de Contas, e a
+melhor solução é o mesmo mecanismo que já existe em todo módulo (a
+aba Anexos do metadata), na mesma ordem: tags, notas, anexos,
+auditoria.
+
+- **Backend:** modelo `TenantAttachment` novo (migration aditiva
+  `20261210131350_add_tenant_attachment`, mesmo shape que
+  `ProgramAttachment` - `label`/`filePath`/`mimeType`/`fileSizeBytes`/
+  `uploadedByUserId`), com `include` em `getTenant`/`updateTenant`
+  (`tenants.service.ts`) pra sempre devolver a lista junto do resto do
+  perfil da instituição, igual ao padrão de `serializeProgram`.
+  `tenants.controller.ts` ganhou `POST`/`DELETE
+  /tenants/me/attachments[/:attachmentId]` (permissão `tenants.update`,
+  mesma da edição normal). **Atenção de segurança que valeu conferir
+  antes de codar:** a categoria de upload `tenants` já existe em
+  `core/files/upload-paths.ts`, mas é **pública** (`PUBLIC_UPLOAD_CATEGORIES`)
+  porque serve o logo da instituição na tela de login, sem
+  autenticação - reusá-la pros anexos novos (Estatuto, Balancete...)
+  teria deixado documentos sensíveis da instituição baixáveis sem
+  login. Criada uma categoria nova e separada, `tenant-attachments`,
+  **fora** de `PUBLIC_UPLOAD_CATEGORIES` - fica protegida por URL
+  assinada automaticamente, igual toda outra categoria sensível (o
+  `SignUploadsInterceptor` já assina qualquer caminho
+  `/uploads/<categoria>/...` que não esteja na lista pública, sem
+  precisar de nenhum código novo pra isso). Endpoint de upload
+  `POST /files/tenant-attachments` em `files.controller.ts`, copiado
+  exatamente do padrão de `program-attachments` (mesmo allowlist de
+  extensão, mesmo limite de 10MB, mesma checagem de assinatura de
+  arquivo contra a extensão).
+- **Frontend:** `TenantProfile` (`features/auth/api.ts`) ganhou
+  `attachments?: ApiTenantAttachment[]`; novas funções
+  `addTenantAttachment`/`deleteTenantAttachment` (mesmo arquivo) e
+  `uploadTenantAttachment` (`features/uploads/api.ts`), todas copiadas
+  do padrão de Program. `TenantSide` (`admin-detail-layouts.tsx`)
+  ganhou a prop `attachments` do `StandardDetailMetadataSide` e
+  `tabOrder={["tags", "notes", "attachments", "activity"]}` - mesma
+  ordem usada em todo outro módulo com anexo (Program, Project, etc.).
+  `admin-institution-detail-client-page.tsx` ganhou o input de arquivo
+  escondido + `handleSelectAttachment`/`handleDeleteAttachment`,
+  mesmo padrão que `programs-detail-engine-client-page.tsx` já usa.
+
+**Evidência:** `cd backend && npx prisma migrate dev --name
+add_tenant_attachment` → aplicada (SQL só com `CREATE TABLE`/
+`AddForeignKey`, sem alterar tabela existente); `npx tsc --noEmit -p
+tsconfig.build.json` → 0 erros; `npm test -- tenants` → 2 suites, 2
+testes passando; `npm test` (suíte completa) → 43 suites, 244 testes,
+todos passando; `npx eslint` nos arquivos tocados → só o
+`no-unsafe-assignment` de sempre em `parseTags`/`JSON.parse` (mesma
+categoria pré-existente já documentada nas correções anteriores deste
+bloco), resto limpo depois de `eslint --fix` pras formatações; `npm
+run build` → sucesso. `cd frontend && npx tsc --noEmit` → 0 erros;
+`npx eslint` nos 4 arquivos tocados → só o
+`react-hooks/set-state-in-effect` de sempre, pré-existente; `npm run
+build` → sucesso.
+
+**Teste visual do usuário em 2026-12-10:** confirmado funcionando
+(upload, listagem e exclusão). Bug encontrado e corrigido durante o
+teste: ao clicar em "Novo anexo", o diálogo nativo de arquivo do
+sistema operacional tira o foco da janela; quando o usuário escolhia o
+arquivo e a janela recuperava o foco, o listener de
+`focus`/`visibilitychange` de `CurrentUserProvider`
+(`features/auth/current-user-context.tsx`) disparava um
+`refreshIfStale()` que marcava `userLoading=true` -
+`admin-institution-detail-client-page.tsx` reagia a isso com seu
+próprio `loading=true` e re-renderizava a página inteira (substituindo
+toda a árvore, inclusive o `<input type="file">` escondido) antes do
+evento nativo `change` do input ser entregue ao React - upload
+silenciosamente descartado, sem nenhum erro, sem nenhuma chamada de
+rede. Esse exato guard (`suspendDetailAutoSave`/`resumeDetailAutoSave`
+de `web-client/detail/detail-media-autosave-guard.ts`) já existe e já
+é usado pelo anexo de Program; só faltava chamá-lo também no fluxo de
+anexo do Tenant. Corrigido chamando `suspendDetailAutoSave()` antes de
+abrir o seletor de arquivo e `resumeDetailAutoSave()` ao final do
+upload (sucesso ou erro).
+
+**7ª correção em 2026-12-10:** exclusão de anexo do Tenant usava
+`window.confirm()` nativo; trocado por `ConfirmActionDialog`
+(`components/confirm-action-dialog.tsx`, componente já existia mas não
+tinha nenhum uso real no app até agora) em
+`admin-institution-detail-client-page.tsx`. Resto dos fluxos de
+exclusão do app (Tenant/Usuário/Perfil, anexo de Program, etc.) seguem
+com `window.confirm()` - não fazia parte do pedido, fica como
+oportunidade futura se o usuário pedir.
+
+**Achado à parte, corrigido em 2026-12-10 (não fazia parte do pedido,
+mas apareceu no console durante o teste):** aviso do Tiptap "Duplicate
+extension names found" em `RichText.tsx` - `StarterKit` já embute
+`document`/`paragraph`/`text`/`listItem`, mas esses 4 extensões também
+eram importadas e adicionadas separadamente sem desabilitar a cópia do
+`StarterKit`. Corrigido adicionando `document: false, paragraph: false,
+text: false, listItem: false` ao `StarterKit.configure(...)` (já
+desabilitava `heading`/`bulletList`/`orderedList`). Componente
+compartilhado por vários módulos, então o conserto vale pro app
+inteiro.
+
+**8ª correção / pedido novo em 2026-12-10/11:** repaginação da tela de
+Auditoria (lista e detalhe) pra leitura mais fácil - hoje aparecia só
+termos técnicos (`CREATE`/`UPDATE`/`DELETE`, nome do model do Prisma
+em inglês, "Before"/"After").
+
+- Novo módulo `web-client/detail/audit-entity-labels.ts`:
+  `AUDIT_ENTITY_LABELS` (mapa `~120` models do Prisma → nome em pt-BR,
+  ex. `Tenant` → "Instituição", `User` → "Usuário", `Person` →
+  "Pessoa", `ProjectEnrollment` → "Participante" - escolhido esse nome
+  e não "Matrícula" por bater com o nome real da aba já usada na tela
+  de Projetos) + `resolveAuditEntityLabel()` (com fallback que separa
+  PascalCase em palavras pra um model novo que ainda não tenha
+  tradução); e `AUDIT_COMMON_FIELD_LABELS` + `resolveAuditFieldLabel()`
+  pros nomes de campo mais comuns do diff (`name`, `status`, `email`,
+  etc.).
+- Reaproveitado o utilitário que já existia e já era usado só pela aba
+  "Auditoria" do metadata de cada registro
+  (`web-client/detail/audit-feed-utils.ts`): `resolveAuditActionLabel`
+  (`CREATE`→"Criado", `UPDATE`→"Atualizado", `DELETE`→"Removido") e
+  `resolveAuditTone` (cor por ação, verde/vermelho/azul) pro badge de
+  ação; `formatAuditValueStable` pra formatar os valores do diff
+  (datas, números, booleano) em vez do `JSON.stringify` cru de antes.
+- `admin-detail-layouts.tsx` (`AuditDetailMain`): reorganizado -
+  cabeçalho com badge de ação colorido + entidade traduzida + "por
+  Fulano em DD/MM/AAAA"; seção "Alterações" com nome de campo
+  traduzido; dados técnicos (ID da entidade, email, Request ID, IP)
+  agrupados numa seção separada e discreta; o dump bruto de
+  antes/depois (JSON completo) virou um `<details>` recolhido por
+  padrão ("Dados completos (antes / depois)"), já não compete
+  visualmente com o resumo. Título do header/breadcrumb também
+  traduzido (`adminAuditDetailLayout` e
+  `admin-audit-detail-engine-client-page.tsx`).
+- `admin-audit-list-module-client-page.tsx`: coluna "Ação" da lista
+  (e os cards do Calendário/Timeline) passam a mostrar um badge
+  colorido com o texto traduzido; coluna "Entidade" traduzida.
+- **Fora do escopo, não tocado:** `core-dashboard-client-page.tsx` tem
+  seu próprio mapa de entidades e sua própria tradução de ação
+  (`describeAuditAction`, verbos no ativo - "Criou"/"Atualizou" -
+  diferente do padrão passivo usado aqui e no `audit-feed-utils.ts`
+  existente), incluindo uma entrada errada (`ProjectAction` → "Ação" -
+  não existe model com esse nome, o real é `Activity`). Ficou de fora
+  porque o pedido foi só nas telas de Administração > Auditoria; vale
+  um item de `docs/backlog.md` pra um dia unificar os três lugares que
+  hoje traduzem ação/entidade de auditoria cada um do seu jeito.
+
+**Evidência:** `cd frontend && npx tsc --noEmit` → 0 erros; `npx
+eslint` nos 4 arquivos tocados → só o `react-hooks/set-state-in-effect`
+pré-existente em `admin-audit-list-module-client-page.tsx` e
+`admin-audit-detail-engine-client-page.tsx` (confirmado comparando com
+a versão antes da mudança via `git stash`, não foi introduzido agora);
+`npm run build` → sucesso.
+
+**Teste visual do usuário em 2026-12-11:** confirmado ok (lista e
+detalhe de Auditoria).
 
 ---
 
@@ -1035,7 +1568,10 @@ mas específica por módulo, não automática.
    arquivos.
 9. F5/F6 e o rollout de `GraphView` pros módulos que não têm (Parte 2,
    coluna F "novo") — por último, são os itens de maior esforço
-   relativo por módulo.
+   relativo por módulo. **Decisão do usuário em 2026-12-11:** adiado
+   pra outro momento, e quando entrar não é rollout em lote nos 7
+   módulos de uma vez - só nas telas em que fizer sentido ter
+   `GraphView`, módulo por módulo (ver `docs/backlog.md`).
 
 Cada passo acima é testável sozinho (`tsc`/`eslint`/`build` +
 confirmação visual) antes de avançar pro próximo — nenhum passo exige

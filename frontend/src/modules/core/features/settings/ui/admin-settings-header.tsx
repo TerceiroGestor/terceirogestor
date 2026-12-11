@@ -4,7 +4,6 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
-  KeyRound,
   ScrollText,
   Shield,
   Users,
@@ -54,12 +53,6 @@ const NAV_ITEMS: NavItem[] = [
     href: "/admin/roles",
     permission: "roles.manage",
     icon: Shield,
-  },
-  {
-    title: "Permissões",
-    href: "/admin/permissions",
-    permission: "roles.manage",
-    icon: KeyRound,
   },
   {
     title: "Auditoria",

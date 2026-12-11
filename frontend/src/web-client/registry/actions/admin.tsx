@@ -9,7 +9,6 @@ import {
   adminAuditDetailModuleDefinition,
   adminInstitutionModuleDefinition,
   adminOverviewModuleDefinition,
-  adminPermissionsListModuleDefinition,
   adminRoleDetailModuleDefinition,
   adminRolesListModuleDefinition,
   adminUserDetailModuleDefinition,
@@ -19,7 +18,6 @@ import { AdminAuditDetailEngineClientPage } from "@/modules/core/admin/ui/admin-
 import { AdminAuditListModuleClientPage } from "@/modules/core/admin/ui/admin-audit-list-module-client-page";
 import { AdminInstitutionDetailClientPage } from "@/modules/core/admin/ui/admin-institution-detail-client-page";
 import { AdminOverviewClientPage } from "@/modules/core/admin/ui/admin-overview-client-page";
-import { AdminPermissionsListModuleClientPage } from "@/modules/core/admin/ui/admin-permissions-list-module-client-page";
 import { AdminRoleCreatePage } from "@/modules/core/admin/ui/admin-role-create-page";
 import { AdminRoleDetailEngineClientPage } from "@/modules/core/admin/ui/admin-role-detail-engine-client-page";
 import { AdminRolesListModuleClientPage } from "@/modules/core/admin/ui/admin-roles-list-module-client-page";
@@ -101,14 +99,6 @@ export const adminRolesCreateAction = createModuleWindowAction({
   breadcrumbs: [{ label: "Perfis", href: ADMIN_ROUTES.roles }],
   hideBreadcrumb: true,
   render: () => <AdminRoleCreatePage />,
-});
-
-export const adminPermissionsListAction = createModuleWindowAction({
-  id: ADMIN_ACTION_IDS.permissionsList,
-  moduleDefinition: adminPermissionsListModuleDefinition,
-  titleVariant: "list",
-  breadcrumbs: [{ label: "Permissoes", href: ADMIN_ROUTES.permissions }],
-  render: () => <AdminPermissionsListModuleClientPage />,
 });
 
 export const adminAuditListAction = createModuleWindowAction({

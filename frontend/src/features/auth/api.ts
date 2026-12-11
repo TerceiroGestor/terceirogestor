@@ -38,6 +38,22 @@ export type CurrentUserProfile = {
   updatedAt: string;
 };
 
+export type ApiTenantAttachment = {
+  id: string;
+  label: string;
+  filePath: string;
+  mimeType: string | null;
+  fileSizeBytes: number | null;
+  uploadedBy: {
+    id: string | null;
+    name: string;
+    email?: string | null;
+    avatarUrl?: string | null;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type TenantProfile = {
   id: string;
   name: string;
@@ -46,9 +62,19 @@ export type TenantProfile = {
   cnpj?: string | null;
   startYear?: number | null;
   description?: string | null;
+  tags?: string[];
+  internalNotes?: string | null;
   status?: string;
   createdAt?: string;
   updatedAt?: string;
+  attachments?: ApiTenantAttachment[];
+};
+
+export type TenantAttachmentInput = {
+  label: string;
+  filePath: string;
+  mimeType?: string | null;
+  fileSizeBytes?: number | null;
 };
 
 export type AccessLogListResponse = {
@@ -121,6 +147,8 @@ export async function updateTenantProfile(
     cnpj?: string;
     startYear?: number;
     description?: string;
+    tags?: string[];
+    internalNotes?: string;
   },
 ) {
   return apiRequest<TenantProfile>(
@@ -129,6 +157,31 @@ export async function updateTenantProfile(
       method: 'PATCH',
       body: JSON.stringify(payload),
     },
+    token,
+  );
+}
+
+export async function addTenantAttachment(
+  token: string,
+  payload: TenantAttachmentInput,
+) {
+  return apiRequest<TenantProfile>(
+    '/tenants/me/attachments',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token,
+  );
+}
+
+export async function deleteTenantAttachment(
+  token: string,
+  attachmentId: string,
+) {
+  return apiRequest<TenantProfile>(
+    `/tenants/me/attachments/${attachmentId}`,
+    { method: 'DELETE' },
     token,
   );
 }

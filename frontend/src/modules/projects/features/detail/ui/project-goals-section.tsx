@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Target, Trash2 } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,12 +21,46 @@ import {
   listProjectGoals,
   type ApiGoal,
 } from "@/modules/projects/api";
+import { RelationListHost } from "@/web-client/relation/RelationListHost";
+import { ListView } from "@/web-client/views/ListView";
+import { TruncatedTextCell } from "@/web-client/ui/TruncatedTextCell";
+import { matchesDomainRecord } from "@/web-client/domain/evaluate";
+import type { Domain } from "@/web-client/domain/types";
+import type { SearchFieldDefinition } from "@/web-client/search/types";
 
 type ProjectGoalsSectionProps = {
   projectId: string;
   readOnly?: boolean;
   onCountChange?: (count: number) => void;
 };
+
+function filterGoalRows(rows: ApiGoal[], query: string) {
+  const normalized = query.trim().toLocaleLowerCase("pt-BR");
+  if (!normalized) return rows;
+  return rows.filter((row) => {
+    const values = [row.title, row.description ?? ""]
+      .join(" ")
+      .toLocaleLowerCase("pt-BR");
+    return values.includes(normalized);
+  });
+}
+
+function buildColumns(): ColumnDef<ApiGoal>[] {
+  return [
+    {
+      id: "title",
+      header: "Título",
+      accessorFn: (row) => row.title,
+      cell: ({ row }) => <TruncatedTextCell text={row.original.title} />,
+    },
+    {
+      id: "description",
+      header: "Descrição",
+      accessorFn: (row) => row.description ?? "",
+      cell: ({ row }) => <TruncatedTextCell text={row.original.description} />,
+    },
+  ];
+}
 
 export function ProjectGoalsSection({
   projectId,
@@ -43,6 +77,10 @@ export function ProjectGoalsSection({
   const [saving, setSaving] = React.useState(false);
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const [searchText, setSearchText] = React.useState("");
+  const [domain, setDomain] = React.useState<Domain>(null);
+  const [selectedRows, setSelectedRows] = React.useState<ApiGoal[]>([]);
+  const [bulkDeleting, setBulkDeleting] = React.useState(false);
 
   const load = React.useCallback(async () => {
     if (!token) return;
@@ -64,6 +102,28 @@ export function ProjectGoalsSection({
   React.useEffect(() => {
     onCountChange?.(goals.length);
   }, [goals, onCountChange]);
+
+  const columns = React.useMemo(() => buildColumns(), []);
+
+  const filterFields = React.useMemo<SearchFieldDefinition[]>(
+    () => [
+      { name: "title", label: "Título", type: "text" },
+      { name: "description", label: "Descrição", type: "text" },
+    ],
+    [],
+  );
+
+  const buildSearchRecord = React.useCallback(
+    (row: ApiGoal) => ({ title: row.title, description: row.description ?? null }),
+    [],
+  );
+
+  const filteredRows = React.useMemo(() => {
+    const matchedByDomain = goals.filter((row) =>
+      matchesDomainRecord(buildSearchRecord(row), domain, (record, field) => record[field as keyof typeof record]),
+    );
+    return filterGoalRows(matchedByDomain, searchText);
+  }, [goals, searchText, domain, buildSearchRecord]);
 
   const handleCreate = async () => {
     if (!token) return;
@@ -94,73 +154,103 @@ export function ProjectGoalsSection({
     }
   };
 
-  const handleDelete = async (goal: ApiGoal) => {
-    if (!token) return;
+  // ListView recalcula a selecao (novo array, mesmo conteudo) a cada
+  // render e notifica via efeito - updater funcional evita loop infinito
+  // (mesma lógica de `action-occurrences-section.tsx`).
+  const handleSelectionChange = React.useCallback((nextRows: ApiGoal[]) => {
+    setSelectedRows((previous) => {
+      if (
+        previous.length === nextRows.length &&
+        previous.every((row, index) => row.id === nextRows[index]?.id)
+      ) {
+        return previous;
+      }
+      return nextRows;
+    });
+  }, []);
+
+  const handleBulkDelete = React.useCallback(async () => {
+    if (readOnly || selectedRows.length === 0 || !token) return;
     const confirmed = await confirm({
-      title: "Excluir meta",
-      description: `Remover a meta "${goal.title}"? Essa acao nao pode ser desfeita.`,
+      title: "Excluir metas selecionadas",
+      description: `Remover ${selectedRows.length} meta(s) selecionada(s)? Essa ação não pode ser desfeita.`,
       confirmLabel: "Excluir",
       confirmVariant: "destructive",
     });
     if (!confirmed) return;
+
+    setBulkDeleting(true);
+    let removed = 0;
+    let failed = 0;
     try {
-      await deleteProjectGoal(token, projectId, goal.id);
-      toast({ title: "Meta removida" });
+      for (const goal of selectedRows) {
+        try {
+          await deleteProjectGoal(token, projectId, goal.id);
+          removed += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      toast({
+        title: "Exclusão concluída",
+        description: [removed ? `Excluídas: ${removed}` : null, failed ? `Falharam: ${failed}` : null]
+          .filter(Boolean)
+          .join(" — "),
+        variant: failed > 0 ? "destructive" : "default",
+      });
+      setSelectedRows([]);
       await load();
-    } catch (error) {
-      const message =
-        error && typeof error === "object" && "message" in error
-          ? String((error as { message?: string }).message)
-          : "Nao foi possivel remover a meta.";
-      toast({ title: "Falha ao remover", description: message, variant: "destructive" });
+    } finally {
+      setBulkDeleting(false);
     }
-  };
+  }, [confirm, readOnly, selectedRows, token, projectId, toast, load]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          Metas do Plano de Trabalho deste projeto. Oficinas podem ser
-          vinculadas a uma meta para rastrear o cumprimento.
-        </p>
-        {!readOnly ? (
-          <Button size="sm" onClick={() => setDialogOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Nova meta
-          </Button>
-        ) : null}
-      </div>
-
+    <RelationListHost<ApiGoal>
+      flushToolbar
+      data={filteredRows}
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      domain={domain}
+      onDomainChange={setDomain}
+      searchPlaceholder="Pesquisar metas"
+      filteredCount={filteredRows.length}
+      filterFields={filterFields}
+      buildSearchRecord={buildSearchRecord}
+      searchActionId="project.goals"
+      columns={columns}
+      onAdd={!readOnly ? () => setDialogOpen(true) : undefined}
+    >
       {loading ? (
-        <p className="text-sm text-muted-foreground">Carregando...</p>
-      ) : goals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhuma meta cadastrada.</p>
+        <p className="px-4 py-6 text-sm text-muted-foreground">Carregando metas...</p>
+      ) : filteredRows.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-muted-foreground">
+          {goals.length === 0
+            ? "Nenhuma meta cadastrada. Oficinas podem ser vinculadas a uma meta para rastrear o cumprimento."
+            : "Nenhum resultado para a busca/filtro atual."}
+        </p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-md border border-border/60">
-          {goals.map((goal) => (
-            <li key={goal.id} className="flex items-start justify-between gap-3 p-3">
-              <div className="flex items-start gap-2">
-                <Target className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                <div>
-                  <p className="text-sm font-medium">{goal.title}</p>
-                  {goal.description ? (
-                    <p className="text-sm text-muted-foreground">{goal.description}</p>
-                  ) : null}
-                </div>
-              </div>
-              {!readOnly ? (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => void handleDelete(goal)}
-                  aria-label="Excluir meta"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <ListView<ApiGoal>
+          data={filteredRows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          enableRowSelection={!readOnly}
+          onSelectionChange={handleSelectionChange}
+          bulkActions={() => (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={bulkDeleting}
+              onClick={() => void handleBulkDelete()}
+            >
+              {bulkDeleting ? "Excluindo..." : "Excluir selecionados"}
+            </Button>
+          )}
+          showColumnVisibilityButton={false}
+          bordered={false}
+          stickyHeaderOffsetPx={117}
+        />
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -199,6 +289,6 @@ export function ProjectGoalsSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </RelationListHost>
   );
 }
